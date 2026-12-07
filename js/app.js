@@ -1374,7 +1374,7 @@
   function render(anim) {
     tabs();
     app.innerHTML = state.tab === 'overview' ? overview() : state.tab === 'tasks' ? tasksView() : state.tab === 'content' ? contentView() : teamView();
-    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Prototype with sample data. Tasks and content are kept in this browser only. Sign-in is real; shared tasks and content are coming next.</p>');
+    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">' + (state.demo ? 'Demo mode: sample data saved in this browser only. Sign out and create an account to use the real tracker.' : 'Tasks and content are kept in this browser for now. Sign-in is real; shared tasks and content are coming next.') + '</p>');
     if (anim && !RM) enter();
   }
 
@@ -1382,12 +1382,14 @@
   // 'Owner' for the owner or the person's name, as the rest of the app expects.
   function startApp(p) {
     state.viewer = p.viewer;
+    state.demo = !!p.demo;
     state.tab = 'overview';
-    document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(p.display_name) + (p.is_owner ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
+    document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(p.display_name) + (p.is_owner ? ' (Owner)' : '') + '</b>' + (p.demo ? ' <span class="tag st3">Demo</span>' : '') + '</span><button class="btn ghost" id="so" type="button">Sign out</button>';
     document.getElementById('so').onclick = async function () {
       this.disabled = true;
       stopVoice();
-      try {
+      if (state.demo) Shaff.endDemo();
+      else try {
         await Shaff.sb.auth.signOut();
       } catch (e) {}
       location.replace('login.html');
@@ -1403,7 +1405,7 @@
 
   // Signed out in another tab, or the session could not be refreshed.
   Shaff.sb.auth.onAuthStateChange(function (event) {
-    if (event === 'SIGNED_OUT') toLogin();
+    if (event === 'SIGNED_OUT' && !state.demo) toLogin();
   });
 
   document.body.style.visibility = 'hidden';
