@@ -1374,54 +1374,40 @@
   function render(anim) {
     tabs();
     app.innerHTML = state.tab === 'overview' ? overview() : state.tab === 'tasks' ? tasksView() : state.tab === 'content' ? contentView() : teamView();
-    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Prototype with sample data. Tasks and content are kept in this browser only. Sign-in is a demo and does not secure anything yet.</p>');
+    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Prototype with sample data. Tasks and content are kept in this browser only. Sign-in is real; shared tasks and content are coming next.</p>');
     if (anim && !RM) enter();
   }
 
-  var DEMOPW = 'shaff2026';
-  var ACC = [
-    ['shafeeq@shaffedits.com', 'Owner', 'Shafeeq', 'Owner'],
-    ['rukshanda@shaffedits.com', 'Rukshanda', 'Rukshanda', 'Content writer'],
-    ['juhaina@shaffedits.com', 'Juhaina', 'Juhaina', 'Graphic designer'],
-    ['adhi@shaffedits.com', 'Adhi', 'Adhi', 'Video editor'],
-    ['shuaib@shaffedits.com', 'Shuaib', 'Shuaib', 'Developer'],
-    ['sana@shaffedits.com', 'Sana', 'Sana', 'Meta ads manager'],
-    ['rifa@shaffedits.com', 'Rifa', 'Rifa', 'Media coordinator']
-  ];
-
-  var SKEY = 'shaff-session';
-
-  function accOf(em) {
-    em = String(em || '').trim().toLowerCase();
-    for (var i = 0; i < ACC.length; i++) if (ACC[i][0] === em) return ACC[i];
-    return null;
-  }
-
-  function getSess() {
-    try {
-      return sessionStorage.getItem(SKEY);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function startApp(a) {
-    state.viewer = a[1];
+  // Sign-in comes from Supabase (see js/supa.js). The profile's `viewer` is
+  // 'Owner' for the owner or the person's name, as the rest of the app expects.
+  function startApp(p) {
+    state.viewer = p.viewer;
     state.tab = 'overview';
-    document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(a[2]) + (a[1] === 'Owner' ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
-    document.getElementById('so').onclick = function () {
-      try {
-        sessionStorage.removeItem(SKEY);
-      } catch (e) {}
+    document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(p.display_name) + (p.is_owner ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
+    document.getElementById('so').onclick = async function () {
+      this.disabled = true;
       stopVoice();
+      try {
+        await Shaff.sb.auth.signOut();
+      } catch (e) {}
       location.replace('login.html');
     };
+    document.body.style.visibility = '';
     render(true);
   }
 
-  var sa = accOf(getSess());
-  if (sa) startApp(sa); else {
+  function toLogin() {
     document.body.style.visibility = 'hidden';
     location.replace('login.html');
   }
+
+  // Signed out in another tab, or the session could not be refreshed.
+  Shaff.sb.auth.onAuthStateChange(function (event) {
+    if (event === 'SIGNED_OUT') toLogin();
+  });
+
+  document.body.style.visibility = 'hidden';
+  Shaff.currentProfile().then(function (p) {
+    if (p) startApp(p); else toLogin();
+  }).catch(toLogin);
 })();

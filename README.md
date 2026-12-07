@@ -11,9 +11,14 @@ Open `login.html` in a browser, or in VS Code use the Live Server extension (rig
 - `login.html`: sign-in page. On success it redirects to `index.html`.
 - `index.html`: the tracker (Overview, Tasks, Content, Team). Redirects to `login.html` if nobody is signed in.
 
-## Demo sign-in
+## Sign-in (Supabase)
 
-Password for every account: `shaff2026`
+Sign-in uses Supabase Auth. Project settings are in `js/config.js` (URL and publishable key, which are safe in the browser). The shared client is in `js/supa.js`.
+
+One-time setup in the Supabase dashboard:
+
+1. Authentication > Users > Add user, for each team member (tick Auto Confirm User). Use the emails in the table below or edit them in the SQL.
+2. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. It links each account to its tracker role and lists everyone at the end.
 
 | Email | Role |
 |---|---|
@@ -25,10 +30,9 @@ Password for every account: `shaff2026`
 | sana@shaffedits.com | Meta ads manager |
 | rifa@shaffedits.com | Media coordinator |
 
-The account list (`ACC`) and password (`DEMOPW`) are duplicated at the top of the auth section in both HTML files. The session is stored in `sessionStorage` under `shaff-session`.
+To add someone later: create the user, add a row to the list in the SQL file, run it again. The session lasts until the tab is closed.
 
 ## Known limits (next steps)
 
-- Sign-in is a demo. Credentials are readable in the page source. Replace with real auth on a server.
 - Tasks (`shaff-tasks-v2`) and content (`shaff-content-v3`) are saved in each browser's localStorage, so team members do not see each other's changes. A backend and database are needed for a shared tracker.
 - All sample data is in the `RAW` array in `index.html`. Dates are relative to today.

@@ -52,49 +52,56 @@ button,select,input,textarea{font:inherit;color:inherit}
 .lc .btn{width:100%;padding:13px 16px;font-size:16px}
 .lerr{color:var(--bad);font-weight:700;font-size:13.5px;margin:0;min-height:0}
 .lerr:empty{display:none}
-.demo{border-top:1px solid var(--line);padding-top:12px}
-.demo summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--blue)}
-.demo p{margin:8px 0;font-size:12.5px;color:var(--muted)}
-.dl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.dl button{background:var(--soft);border:1.5px solid transparent;border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;font-size:13px;font-weight:700;color:var(--ink);transition:border-color .2s}
-.dl button:hover{border-color:var(--blue)}
-.dl small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+.lc .btn:disabled{opacity:.6;cursor:progress}
+.lhelp{margin:0;text-align:center}
 .who b{color:var(--white);font-weight:700}
 .who .btn{padding:6px 12px;font-size:13px;border-radius:999px}
 </style>
 </head>
 <body>
 <div id="login"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/supa.js"></script>
 <script>
 (function(){
-function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-/* Demo sign-in. Accounts and the password live in this file, so this gates the screen only. Real security needs a server. */
-var DEMOPW='shaff2026';
-var ACC=[['shafeeq@shaffedits.com','Owner','Shafeeq','Owner'],['rukshanda@shaffedits.com','Rukshanda','Rukshanda','Content writer'],['juhaina@shaffedits.com','Juhaina','Juhaina','Graphic designer'],['adhi@shaffedits.com','Adhi','Adhi','Video editor'],['shuaib@shaffedits.com','Shuaib','Shuaib','Developer'],['sana@shaffedits.com','Sana','Sana','Meta ads manager'],['rifa@shaffedits.com','Rifa','Rifa','Media coordinator']];
-var SKEY='shaff-session',fails=0,lockUntil=0,HOME='index.html';
-function accOf(em){em=String(em||'').trim().toLowerCase();for(var i=0;i<ACC.length;i++)if(ACC[i][0]===em)return ACC[i];return null}
-function getSess(){try{return sessionStorage.getItem(SKEY)}catch(e){return null}}
-function setSess(v){try{sessionStorage.setItem(SKEY,v)}catch(e){}}
-if(accOf(getSess())){location.replace(HOME);return}
+var HOME='index.html',fails=0,lockUntil=0,busy=false;
+var sb=Shaff.sb;
 var d=document.getElementById('login');
 d.innerHTML='<div class="lw"><div class="lbrand"><span class="dot"></span><h1>Shaff Edits <em>Work Tracker</em></h1></div>'+
  '<form class="lc" id="lf" novalidate><h2>Welcome back</h2><p class="sub">Sign in to see your tasks and content.</p>'+
  '<label>Email<input id="le" type="email" autocomplete="username" inputmode="email" placeholder="you@shaffedits.com" required></label>'+
  '<label>Password<span class="pw"><input id="lp" type="password" autocomplete="current-password" placeholder="Your password" required><button type="button" id="lsh" aria-pressed="false">Show</button></span></label>'+
- '<p class="lerr" id="lerr" role="alert"></p><button class="btn" type="submit">Sign in</button>'+
- '<details class="demo"><summary>Demo accounts</summary><p>Pick a person to fill the form, then press Sign in. Password for all: <b>'+DEMOPW+'</b></p><div class="dl">'+
- ACC.map(function(a,i){return '<button type="button" data-i="'+i+'">'+esc(a[2])+(a[1]==='Owner'?' (Owner)':'')+'<small>'+esc(a[3])+'</small></button>'}).join('')+'</div></details></form></div>';
-var f=document.getElementById('lf'),er=document.getElementById('lerr'),le=document.getElementById('le'),lp=document.getElementById('lp');
+ '<p class="lerr" id="lerr" role="alert"></p><button class="btn" type="submit" id="lbtn">Sign in</button>'+
+ '<p class="sub lhelp">Trouble signing in? Ask Shafeeq to check your account.</p></form></div>';
+var f=document.getElementById('lf'),er=document.getElementById('lerr'),le=document.getElementById('le'),lp=document.getElementById('lp'),lb=document.getElementById('lbtn');
 document.getElementById('lsh').onclick=function(){var h=lp.type==='password';lp.type=h?'text':'password';this.textContent=h?'Hide':'Show';this.setAttribute('aria-pressed',h)};
-f.querySelector('.dl').onclick=function(e){var b=e.target.closest('button');if(!b)return;var a=ACC[+b.dataset.i];le.value=a[0];lp.value=DEMOPW;er.textContent='';lp.focus()};
-f.onsubmit=function(e){
+function setBusy(on){busy=on;lb.disabled=on;lb.textContent=on?'Signing in…':'Sign in'}
+// Already signed in with a working profile: go straight to the tracker.
+Shaff.currentProfile().then(function(p){if(p)location.replace(HOME)}).catch(function(){});
+f.onsubmit=async function(e){
   e.preventDefault();
+  if(busy)return;
   var wait=Math.ceil((lockUntil-Date.now())/1000);if(wait>0){er.textContent='Too many tries. Wait '+wait+' seconds.';return}
   if(!le.value.trim()||!lp.value){er.textContent='Enter your email and password.';return}
-  var a=accOf(le.value);
-  if(a&&lp.value===DEMOPW){fails=0;setSess(a[0]);location.replace(HOME);return}
-  fails++;lp.value='';lp.focus();
-  if(fails>=5){lockUntil=Date.now()+15000;fails=0;er.textContent='Too many tries. Wait 15 seconds.'}else er.textContent='Email or password is incorrect.'
+  er.textContent='';setBusy(true);
+  try{
+    var r=await sb.auth.signInWithPassword({email:le.value.trim().toLowerCase(),password:lp.value});
+    if(r.error){
+      fails++;lp.value='';lp.focus();
+      if(r.error.status===400||/invalid/i.test(r.error.message)){
+        if(fails>=5){lockUntil=Date.now()+15000;fails=0;er.textContent='Too many tries. Wait 15 seconds.'}
+        else er.textContent='Email or password is incorrect.';
+      }else if(r.error.status===429){er.textContent='Too many sign-in attempts. Try again in a few minutes.'}
+      else er.textContent='Could not sign in: '+r.error.message;
+      return;
+    }
+    var p=await Shaff.currentProfile();
+    if(!p){await sb.auth.signOut();er.textContent='Your account is not set up in the tracker yet. Ask Shafeeq to add you.';return}
+    fails=0;location.replace(HOME);
+  }catch(err){
+    er.textContent=navigator.onLine===false?'You are offline. Check your connection and try again.':'Could not reach the server. Try again.';
+  }finally{setBusy(false)}
 };
 le.focus()
 })();
