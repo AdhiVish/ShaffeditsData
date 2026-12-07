@@ -54,6 +54,11 @@ button,select,input,textarea{font:inherit;color:inherit}
 .lerr:empty{display:none}
 .lc .btn:disabled{opacity:.6;cursor:progress}
 .lhelp{margin:0;text-align:center}
+.lok{background:#f4ffd8;border:1.5px solid var(--lime);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0;color:var(--ink)}
+.lok:empty{display:none}
+.lswitch{background:none;border:0;padding:6px 4px;min-height:44px;color:var(--blue);font-weight:700;font-size:13.5px;cursor:pointer;justify-self:center}
+.lswitch:hover{text-decoration:underline}
+.lc [hidden]{display:none}
 .who b{color:var(--white);font-weight:700}
 .who .btn{padding:6px 12px;font-size:13px;border-radius:999px}
 </style>
@@ -69,39 +74,90 @@ var HOME='index.html',fails=0,lockUntil=0,busy=false;
 var sb=Shaff.sb;
 var d=document.getElementById('login');
 d.innerHTML='<div class="lw"><div class="lbrand"><span class="dot"></span><h1>Shaff Edits <em>Work Tracker</em></h1></div>'+
- '<form class="lc" id="lf" novalidate><h2>Welcome back</h2><p class="sub">Sign in to see your tasks and content.</p>'+
+ '<form class="lc" id="lf" novalidate><h2 id="lh">Welcome back</h2><p class="sub" id="lsub">Sign in to see your tasks and content.</p>'+
+ '<p class="lok" id="lok" role="status"></p>'+
  '<label>Email<input id="le" type="email" autocomplete="username" inputmode="email" placeholder="you@shaffedits.com" required></label>'+
  '<label>Password<span class="pw"><input id="lp" type="password" autocomplete="current-password" placeholder="Your password" required><button type="button" id="lsh" aria-pressed="false">Show</button></span></label>'+
+ '<label id="lcw" hidden>Confirm password<input id="lc" type="password" autocomplete="new-password" placeholder="Type it again"></label>'+
  '<p class="lerr" id="lerr" role="alert"></p><button class="btn" type="submit" id="lbtn">Sign in</button>'+
- '<p class="sub lhelp">Trouble signing in? Ask Shafeeq to check your account.</p></form></div>';
-var f=document.getElementById('lf'),er=document.getElementById('lerr'),le=document.getElementById('le'),lp=document.getElementById('lp'),lb=document.getElementById('lbtn');
-document.getElementById('lsh').onclick=function(){var h=lp.type==='password';lp.type=h?'text':'password';this.textContent=h?'Hide':'Show';this.setAttribute('aria-pressed',h)};
-function setBusy(on){busy=on;lb.disabled=on;lb.textContent=on?'Signing in…':'Sign in'}
+ '<button type="button" class="lswitch" id="lsw">New here? Create an account</button>'+
+ '<p class="sub lhelp" id="lhelp">Trouble signing in? Ask Shafeeq to check your account.</p></form></div>';
+var f=document.getElementById('lf'),er=document.getElementById('lerr'),ok=document.getElementById('lok'),le=document.getElementById('le'),lp=document.getElementById('lp'),lc=document.getElementById('lc'),lb=document.getElementById('lbtn');
+var mode='in';
+document.getElementById('lsh').onclick=function(){var h=lp.type==='password';lp.type=h?'text':'password';lc.type=lp.type;this.textContent=h?'Hide':'Show';this.setAttribute('aria-pressed',h)};
+function label(){return busy?(mode==='up'?'Creating account…':'Signing in…'):(mode==='up'?'Create account':'Sign in')}
+function setBusy(on){busy=on;lb.disabled=on;lb.textContent=label()}
+function setMode(m){
+  mode=m;var up=m==='up';
+  document.getElementById('lh').textContent=up?'Create your account':'Welcome back';
+  document.getElementById('lsub').textContent=up?'Use your Shaff Edits work email. Only people on the team list can join.':'Sign in to see your tasks and content.';
+  document.getElementById('lcw').hidden=!up;
+  document.getElementById('lsw').textContent=up?'Already have an account? Sign in':'New here? Create an account';
+  document.getElementById('lhelp').textContent=up?'Not on the list yet? Ask Shafeeq to add your email.':'Trouble signing in? Ask Shafeeq to check your account.';
+  lp.setAttribute('autocomplete',up?'new-password':'current-password');
+  lp.placeholder=up?'At least 8 characters':'Your password';
+  er.textContent='';lb.textContent=label();lp.value='';lc.value='';
+  (le.value?lp:le).focus();
+}
+document.getElementById('lsw').onclick=function(){ok.textContent='';setMode(mode==='up'?'in':'up')};
 // Already signed in with a working profile: go straight to the tracker.
 Shaff.currentProfile().then(function(p){if(p)location.replace(HOME)}).catch(function(){});
+// Arrived from the confirmation email link.
+if(/type=signup|error_description/.test(location.hash)){
+  var hp=new URLSearchParams(location.hash.slice(1));
+  if(hp.get('error_description'))er.textContent='That link did not work: '+hp.get('error_description').replace(/\+/g,' ')+'. Sign in, or create the account again.';
+  else ok.textContent='Email confirmed. You can sign in now.';
+  history.replaceState(null,'',location.pathname);
+}
+async function signUp(email){
+  if(lp.value.length<8){er.textContent='Use at least 8 characters for your password.';lp.focus();return}
+  if(lp.value!==lc.value){er.textContent='The two passwords do not match.';lc.value='';lc.focus();return}
+  var r=await sb.auth.signUp({email:email,password:lp.value,options:{emailRedirectTo:location.origin+location.pathname}});
+  if(r.error){
+    var m=r.error.message||'';
+    if(/database error|not_on_team/i.test(m))er.textContent='This email is not on the team list. Ask Shafeeq to add it, then try again.';
+    else if(/already registered|already exists/i.test(m)){setMode('in');le.value=email;er.textContent='That email already has an account. Sign in instead.'}
+    else if(r.error.status===429)er.textContent='Too many attempts. Try again in a few minutes.';
+    else if(/password/i.test(m))er.textContent=m;
+    else er.textContent='Could not create the account: '+m;
+    return;
+  }
+  // With email confirmation on, Supabase hides whether the email exists: no identities means it does.
+  if(r.data.user&&r.data.user.identities&&r.data.user.identities.length===0){setMode('in');le.value=email;er.textContent='That email already has an account. Sign in instead.';return}
+  if(r.data.session){
+    var p=await Shaff.currentProfile();
+    if(p){location.replace(HOME);return}
+    await sb.auth.signOut();er.textContent='Your account was created but is not set up in the tracker. Ask Shafeeq.';return;
+  }
+  setMode('in');le.value=email;
+  ok.textContent='Account created. Check '+email+' for a confirmation email, click the link, then sign in here.';
+}
+async function signIn(email){
+  var wait=Math.ceil((lockUntil-Date.now())/1000);if(wait>0){er.textContent='Too many tries. Wait '+wait+' seconds.';return}
+  var r=await sb.auth.signInWithPassword({email:email,password:lp.value});
+  if(r.error){
+    if(r.error.code==='email_not_confirmed'||/not confirmed/i.test(r.error.message)){er.textContent='Confirm your email first: open the link we sent to '+email+'.';return}
+    fails++;lp.value='';lp.focus();
+    if(r.error.status===400||/invalid/i.test(r.error.message)){
+      if(fails>=5){lockUntil=Date.now()+15000;fails=0;er.textContent='Too many tries. Wait 15 seconds.'}
+      else er.textContent='Email or password is incorrect.';
+    }else if(r.error.status===429){er.textContent='Too many sign-in attempts. Try again in a few minutes.'}
+    else er.textContent='Could not sign in: '+r.error.message;
+    return;
+  }
+  var p=await Shaff.currentProfile();
+  if(!p){await sb.auth.signOut();er.textContent='Your account is not set up in the tracker yet. Ask Shafeeq to add you.';return}
+  fails=0;location.replace(HOME);
+}
 f.onsubmit=async function(e){
   e.preventDefault();
   if(busy)return;
-  var wait=Math.ceil((lockUntil-Date.now())/1000);if(wait>0){er.textContent='Too many tries. Wait '+wait+' seconds.';return}
-  if(!le.value.trim()||!lp.value){er.textContent='Enter your email and password.';return}
-  er.textContent='';setBusy(true);
-  try{
-    var r=await sb.auth.signInWithPassword({email:le.value.trim().toLowerCase(),password:lp.value});
-    if(r.error){
-      fails++;lp.value='';lp.focus();
-      if(r.error.status===400||/invalid/i.test(r.error.message)){
-        if(fails>=5){lockUntil=Date.now()+15000;fails=0;er.textContent='Too many tries. Wait 15 seconds.'}
-        else er.textContent='Email or password is incorrect.';
-      }else if(r.error.status===429){er.textContent='Too many sign-in attempts. Try again in a few minutes.'}
-      else er.textContent='Could not sign in: '+r.error.message;
-      return;
-    }
-    var p=await Shaff.currentProfile();
-    if(!p){await sb.auth.signOut();er.textContent='Your account is not set up in the tracker yet. Ask Shafeeq to add you.';return}
-    fails=0;location.replace(HOME);
-  }catch(err){
-    er.textContent=navigator.onLine===false?'You are offline. Check your connection and try again.':'Could not reach the server. Try again.';
-  }finally{setBusy(false)}
+  var email=le.value.trim().toLowerCase();
+  if(!email||!lp.value){er.textContent='Enter your email and password.';return}
+  er.textContent='';ok.textContent='';setBusy(true);
+  try{await (mode==='up'?signUp(email):signIn(email))}
+  catch(err){er.textContent=navigator.onLine===false?'You are offline. Check your connection and try again.':'Could not reach the server. Try again.'}
+  finally{setBusy(false)}
 };
 le.focus()
 })();

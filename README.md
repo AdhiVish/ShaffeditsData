@@ -17,8 +17,11 @@ Sign-in uses Supabase Auth. Project settings are in `js/config.js` (URL and publ
 
 One-time setup in the Supabase dashboard:
 
-1. Authentication > Users > Add user, for each team member (tick Auto Confirm User). Use the emails in the table below or edit them in the SQL.
-2. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. It links each account to its tracker role and lists everyone at the end.
+1. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. Do this first: it holds the team list and refuses sign-ups from any other email.
+2. Authentication > URL Configuration: set Site URL to where the tracker runs (for now `http://localhost:5500`) and add `http://localhost:5500/login.html` to Redirect URLs, so the confirmation email links back here.
+3. Each person opens the sign-in page, clicks "New here? Create an account", and uses their email from the list below. They confirm through the email Supabase sends, then sign in.
+
+Supabase's built-in email sender only sends a few emails per hour. If confirmations stop arriving, either connect your own SMTP (Authentication > Emails) or turn off Confirm email (Authentication > Sign In / Providers > Email). The team list still blocks other emails either way.
 
 | Email | Role |
 |---|---|
@@ -30,7 +33,7 @@ One-time setup in the Supabase dashboard:
 | sana@shaffedits.com | Meta ads manager |
 | rifa@shaffedits.com | Media coordinator |
 
-To add someone later: create the user, add a row to the list in the SQL file, run it again. The session lasts until the tab is closed.
+To add someone later: add their row to the team list in the SQL file, run it again, then they create their account. The session lasts until the tab is closed.
 
 ## Known limits (next steps)
 
