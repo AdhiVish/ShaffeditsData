@@ -7,61 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
-<style>
-/* Brand ratio: black 40% (page, header), white 30% (cards), lime 15% (action, progress, wins), blue 15% (info, secondary). */
-:root{--black:#000;--white:#fff;--lime:#aeff00;--blue:#2641ff;--soft:#f2f3f7;--ink:#0a0a0a;--muted:#5b6070;--line:#e4e6ed;--mute-inv:#9ea4b2;--bad:#d4271c;--display:"Sora",system-ui,sans-serif;--body:"DM Sans",system-ui,sans-serif;color-scheme:dark}
-*{box-sizing:border-box}
-html{background:var(--black)}
-body{margin:0;background:var(--black);color:var(--white);font:15px/1.45 var(--body);-webkit-text-size-adjust:100%}
-h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
-button,select,input,textarea{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-
-.dot{width:12px;height:12px;border-radius:4px;background:var(--lime);display:inline-block}
-.btn{background:var(--lime);color:#000;border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;transition:transform .15s}
-.btn:active{transform:scale(.96)}
-.sub{color:var(--muted);font-size:12.5px}
-
-#login{display:grid;min-height:100vh;place-items:center;padding:20px;background:radial-gradient(900px 500px at 85% -10%,rgba(38,65,255,.35),transparent 60%),radial-gradient(700px 420px at -10% 110%,rgba(174,255,0,.14),transparent 60%),var(--black)}
-.lw{width:100%;max-width:440px}
-.lbrand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-.lbrand h1{font-size:22px;letter-spacing:-.02em}
-.lbrand em{font-style:normal;color:var(--mute-inv);font-family:var(--body);font-weight:500;font-size:15px}
-.lc{background:var(--white);color:var(--ink);color-scheme:light;border-radius:20px;padding:24px 22px;display:grid;gap:14px}
-.lc[hidden]{display:none}
-.lc h2{font-size:22px;letter-spacing:-.02em}
-.lc .sub{margin:-8px 0 0}
-.lc label,.lc fieldset{display:grid;gap:5px;font-size:12.5px;font-weight:500;color:var(--muted)}
-.lc fieldset{border:0;margin:0;padding:0}
-.lc legend{padding:0;margin-bottom:5px}
-.lc .opt{font-weight:400}
-.lc input,.lc select{background:var(--soft);border:1.5px solid transparent;border-radius:10px;padding:12px;color:var(--ink);width:100%;min-width:0;font-size:16px;transition:border-color .2s,background .2s}
-.lc select{cursor:pointer}
-.lc input:focus,.lc select:focus{border-color:var(--blue);background:#fff;outline:none}
-.lc :focus-visible{outline-color:var(--blue)}
-.lc input[aria-invalid="true"],.lc select[aria-invalid="true"]{border-color:var(--bad)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media (max-width:420px){.two{grid-template-columns:1fr}}
-.pw{display:flex;gap:6px}
-.pw button{background:var(--soft);border:0;border-radius:10px;padding:0 14px;font-weight:700;font-size:13px;color:var(--ink);cursor:pointer;min-height:44px}
-.svc{display:flex;flex-wrap:wrap;gap:6px}
-.svc label{display:block;position:relative;margin:0}
-.svc input{position:absolute;opacity:0;width:1px;height:1px}
-.svc span{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;background:var(--soft);border:1.5px solid transparent;color:var(--ink);font-size:13.5px;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s}
-.svc input:checked+span{background:var(--lime);border-color:var(--lime);color:#000}
-.svc input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
-.svc span:hover{border-color:var(--blue)}
-.lc .btn{width:100%;padding:13px 16px;font-size:16px}
-.lc .btn:disabled{opacity:.6;cursor:progress}
-.lerr{color:var(--bad);font-weight:700;font-size:13.5px;margin:0}
-.lerr:empty{display:none}
-.lok{background:#f4ffd8;border:1.5px solid var(--lime);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0;color:var(--ink)}
-.lok:empty{display:none}
-.lswitch{background:none;border:0;padding:6px 4px;min-height:44px;color:var(--blue);font-weight:700;font-size:13.5px;cursor:pointer;justify-self:center}
-.lswitch:hover{text-decoration:underline}
-.lhelp{margin:0;text-align:center}
-</style>
+<link rel="stylesheet" href="css/login.css">
 </head>
 <body>
 <div id="login">
@@ -99,6 +45,8 @@ button,select,input,textarea{font:inherit;color:inherit}
       <button class="btn" type="submit">Create account</button>
       <button type="button" class="lswitch" data-go="in">Already have an account? Sign in</button>
     </form>
+
+    <p class="lfoot">Agency owner? <a href="owner.html">Owner sign-in</a></p>
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

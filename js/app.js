@@ -1503,7 +1503,7 @@
       try {
         await Shaff.sb.auth.signOut();
       } catch (e) {}
-      location.replace('login.html');
+      location.replace(p.is_owner ? 'owner.html' : 'login.html');
     };
     document.body.style.visibility = '';
     render(true);

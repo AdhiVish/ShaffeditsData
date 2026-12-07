@@ -73,6 +73,10 @@ create policy "profiles: owner updates"
   using (public.is_owner())
   with check (public.is_owner());
 
+-- Signed-in users may read profiles (the policy above limits which rows).
+-- Newer Supabase projects do not grant this by default.
+grant select on public.profiles to authenticated;
+
 -- The owner may change only these columns from the browser.
 revoke update on public.profiles from authenticated;
 grant update (full_name, role_title, phone, services, status, reviewed_at, reviewed_by) on public.profiles to authenticated;
@@ -91,7 +95,7 @@ as $$
 declare
   m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   em text := lower(new.email);
-  owner boolean := exists (select 1 from public.owner_emails where email = em);
+  is_own boolean := exists (select 1 from public.owner_emails where email = em);
   roles text[] := array['Content writer', 'Graphic designer', 'Video editor', 'Developer',
                         'Meta ads manager', 'Media coordinator', 'Google Ads & SEO specialist'];
   allowed_services text[] := array['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
@@ -101,7 +105,7 @@ declare
   sv text[];
 begin
   if nm = '' then nm := split_part(em, '@', 1); end if;
-  if owner then rl := 'Owner';
+  if is_own then rl := 'Owner';
   elsif not (rl = any (roles)) then rl := 'Team member';
   end if;
   select coalesce(array_agg(x), '{}') into sv
@@ -109,7 +113,7 @@ begin
   where x = any (allowed_services);
 
   insert into public.profiles (id, email, full_name, role_title, phone, services, status, is_owner)
-  values (new.id, em, nm, rl, ph, sv, case when owner then 'approved' else 'pending' end, owner)
+  values (new.id, em, nm, rl, ph, sv, case when is_own then 'approved' else 'pending' end, is_own)
   on conflict (id) do nothing;
 
   return new;

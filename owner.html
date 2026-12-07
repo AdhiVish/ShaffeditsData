@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Owner sign-in · Shaff Edits Work Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/login.css">
+</head>
+<body>
+<div id="login">
+  <div class="lw">
+    <div class="lbrand"><span class="dot"></span><h1>Shaff Edits <em>Work Tracker</em></h1></div>
+
+    <form class="lc owner" id="fin" novalidate>
+      <span class="obadge">OWNER</span>
+      <h2>Owner sign-in</h2>
+      <p class="sub">For the agency owner only. Team members use the member sign-in.</p>
+      <p class="lok" id="inok" role="status"></p>
+      <label>Owner email<input id="ine" type="email" autocomplete="username" inputmode="email" placeholder="owner@example.com" required></label>
+      <label>Password<span class="pw"><input id="inp" type="password" autocomplete="current-password" placeholder="Your password" required><button type="button" class="show" data-for="inp" aria-pressed="false">Show</button></span></label>
+      <p class="lerr" id="inerr" role="alert"></p>
+      <button class="btn" type="submit">Sign in as owner</button>
+      <button type="button" class="lswitch" data-go="up">First time here? Set up the owner account</button>
+    </form>
+
+    <form class="lc owner" id="fup" novalidate hidden>
+      <span class="obadge">OWNER</span>
+      <h2>Set up the owner account</h2>
+      <p class="sub">Only the owner email set in Supabase becomes the owner. You only do this once.</p>
+      <label>Your name<input id="upn" autocomplete="name" placeholder="e.g. Shafeeq" maxlength="80" required></label>
+      <label>Owner email<input id="upe" type="email" autocomplete="email" inputmode="email" placeholder="owner@example.com" required></label>
+      <label>Password<span class="pw"><input id="upp" type="password" autocomplete="new-password" placeholder="At least 8 characters" required><button type="button" class="show" data-for="upp" aria-pressed="false">Show</button></span></label>
+      <label>Confirm password<input id="upc" type="password" autocomplete="new-password" placeholder="Type it again" required></label>
+      <p class="lerr" id="uperr" role="alert"></p>
+      <button class="btn" type="submit">Create owner account</button>
+      <button type="button" class="lswitch" data-go="in">Already set up? Sign in</button>
+    </form>
+
+    <p class="lfoot">Team member? <a href="login.html">Member sign-in</a></p>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/supa.js"></script>
+<script>
+(function(){
+var HOME='index.html',fails=0,lockUntil=0,busy=false;
+var sb=Shaff.sb;
+var $=function(id){return document.getElementById(id)};
+var fin=$('fin'),fup=$('fup');
+var NOT_OWNER='This email is not the owner account. Team members sign in on the member page.';
+
+document.querySelectorAll('.show').forEach(function(b){b.onclick=function(){
+  var i=$(b.dataset.for),h=i.type==='password';i.type=h?'text':'password';
+  if(b.dataset.for==='upp')$('upc').type=i.type;
+  b.textContent=h?'Hide':'Show';b.setAttribute('aria-pressed',h)}});
+
+function show(m){
+  var up=m==='up';fin.hidden=up;fup.hidden=!up;
+  $('inerr').textContent='';$('uperr').textContent='';
+  (up?$('upn'):($('ine').value?$('inp'):$('ine'))).focus();
+}
+document.querySelectorAll('[data-go]').forEach(function(b){b.onclick=function(){$('inok').textContent='';show(b.dataset.go)}});
+fup.addEventListener('input',function(e){e.target.removeAttribute('aria-invalid')});
+
+function setBusy(form,on,label){busy=on;var b=form.querySelector('[type=submit]');b.disabled=on;b.textContent=label}
+function offline(){return navigator.onLine===false?'You are offline. Check your connection and try again.':'Could not reach the server. Try again.'}
+
+// Already signed in as the owner: go straight to the tracker.
+Shaff.currentProfile().then(function(p){if(p&&p.is_owner&&p.status==='approved')location.replace(HOME)}).catch(function(){});
+
+// Arrived from the confirmation email link.
+if(/type=signup|error_description/.test(location.hash)){
+  var hp=new URLSearchParams(location.hash.slice(1));
+  if(hp.get('error_description'))$('inerr').textContent='That link did not work: '+hp.get('error_description').replace(/\+/g,' ')+'.';
+  else $('inok').textContent='Email confirmed. Sign in as owner below.';
+  history.replaceState(null,'',location.pathname);
+}
+
+fin.onsubmit=async function(e){
+  e.preventDefault();if(busy)return;
+  var er=$('inerr'),email=$('ine').value.trim().toLowerCase(),pw=$('inp').value;
+  var wait=Math.ceil((lockUntil-Date.now())/1000);if(wait>0){er.textContent='Too many tries. Wait '+wait+' seconds.';return}
+  if(!email||!pw){er.textContent='Enter the owner email and password.';return}
+  er.textContent='';$('inok').textContent='';setBusy(fin,true,'Signing in…');
+  try{
+    var r=await sb.auth.signInWithPassword({email:email,password:pw});
+    if(r.error){
+      if(r.error.code==='email_not_confirmed'||/not confirmed/i.test(r.error.message)){er.textContent='Confirm the email first: open the link sent to '+email+'.';return}
+      fails++;$('inp').value='';$('inp').focus();
+      if(r.error.status===400||/invalid/i.test(r.error.message)){
+        if(fails>=5){lockUntil=Date.now()+15000;fails=0;er.textContent='Too many tries. Wait 15 seconds.'}
+        else er.textContent='Email or password is incorrect.';
+      }else if(r.error.status===429)er.textContent='Too many sign-in attempts. Try again in a few minutes.';
+      else er.textContent='Could not sign in: '+r.error.message;
+      return;
+    }
+    var p=await Shaff.currentProfile();
+    if(!p||!p.is_owner||p.status!=='approved'){await sb.auth.signOut();er.textContent=NOT_OWNER;return}
+    fails=0;location.replace(HOME);
+  }catch(err){er.textContent=offline()}
+  finally{setBusy(fin,false,'Sign in as owner')}
+};
+
+fup.onsubmit=async function(e){
+  e.preventDefault();if(busy)return;
+  var er=$('uperr');
+  function bad(el,msg){er.textContent=msg;el.setAttribute('aria-invalid','true');el.focus()}
+  var name=$('upn').value.trim().replace(/\s+/g,' '),email=$('upe').value.trim().toLowerCase(),pw=$('upp').value;
+  if(name.length<2)return bad($('upn'),'Enter your name.');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return bad($('upe'),'Enter a valid email address.');
+  if(pw.length<8)return bad($('upp'),'Use at least 8 characters for your password.');
+  if(pw!==$('upc').value){$('upc').value='';return bad($('upc'),'The two passwords do not match.')}
+  er.textContent='';setBusy(fup,true,'Creating owner account…');
+  try{
+    var r=await sb.auth.signUp({email:email,password:pw,options:{
+      emailRedirectTo:location.origin+location.pathname,
+      data:{full_name:name}
+    }});
+    if(r.error){
+      var m=r.error.message||'';
+      if(/already registered|already exists/i.test(m)){show('in');$('ine').value=email;$('inerr').textContent='This email already has an account. Sign in instead.'}
+      else if(r.error.status===429)er.textContent='Too many attempts. Try again in a few minutes.';
+      else if(/password/i.test(m))er.textContent=m;
+      else er.textContent='Could not create the account: '+m;
+      return;
+    }
+    if(r.data.user&&r.data.user.identities&&r.data.user.identities.length===0){show('in');$('ine').value=email;$('inerr').textContent='This email already has an account. Sign in instead.';return}
+    if(r.data.session){
+      var p=await Shaff.currentProfile();
+      if(p&&p.is_owner&&p.status==='approved'){location.replace(HOME);return}
+      await sb.auth.signOut();
+      er.textContent='Account created, but this email is not the owner email set in Supabase. It is waiting for approval like a member account.';
+      return;
+    }
+    fup.reset();show('in');$('ine').value=email;
+    $('inok').textContent='Owner account created. Open the confirmation email sent to '+email+', click the link, then sign in here.';
+  }catch(err){er.textContent=offline()}
+  finally{setBusy(fup,false,'Create owner account')}
+};
+
+$('ine').focus();
+})();
+</script>
+</body>
+</html>
