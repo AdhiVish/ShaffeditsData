@@ -32,5 +32,5 @@ Supabase's built-in email sender only sends a few emails per hour. If confirmati
 
 ## Known limits (next steps)
 
-- Tasks (`shaff-tasks-v2`) and content (`shaff-content-v3`) are still saved in each browser's localStorage, so team members do not see each other's changes yet. Moving them to Supabase is the next step.
-- Sample tasks and sample people are in the `RAW` array and `PEOPLE` list in `js/app.js`. Dates are relative to today.
+- Tasks (`shaff-tasks-v3`) and content (`shaff-content-v4`) are still saved in each browser's localStorage, so team members do not see each other's changes yet. Moving them to Supabase is the next step.
+- The tracker starts empty. Team members come from approved accounts; clients are typed in on each task or content entry.

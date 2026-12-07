@@ -1,56 +1,21 @@
 (function () {
   var STAT = ['To do', 'In progress', 'In review', 'Approved', 'Shared with client'];
   var SERV = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
-  var PEOPLE = {
-    'Rukshanda': 'Content writer',
-    'Juhaina': 'Graphic designer',
-    'Adhi': 'Video editor',
-    'Shuaib': 'Developer',
-    'Sana': 'Meta ads manager',
-    'Rifa': 'Media coordinator'
-  };
+  // Team members (name -> role). Filled from approved Supabase accounts at sign-in.
+  var PEOPLE = {};
   // How often the work is delivered to the client.
   var CAD = ['Daily', 'Weekly', 'Monthly'];
-  var CLIENTS = ['Kaveri Silks', 'Brew Lane Cafe', 'Nimbus Fitness', 'Orchid Dental'];
+  // Clients come from the work entered so far (no fixed list).
+  function clientList() {
+    var seen = {};
+    tasks.concat(content || []).forEach(function (x) {
+      var c = (x.client || '').trim();
+      if (c) seen[c] = true;
+    });
+    return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b); });
+  }
 
-  var RAW = [
-    ['December content calendar, 12 posts', 'Kaveri Silks', 'Content', 'Rukshanda', 'In review', 1],
-    ['Reel scripts x4', 'Brew Lane Cafe', 'Content', 'Rukshanda', 'In progress', -1],
-    ['Festive carousel copy', 'Kaveri Silks', 'Content', 'Rukshanda', 'Shared with client', -4, -5],
-    ['Blog: 5 signs you need a check-up', 'Orchid Dental', 'Content', 'Rukshanda', 'Approved', -2],
-    ['Ad copy variations, 10', 'Nimbus Fitness', 'Content', 'Rukshanda', 'In progress', 3],
-    ['New Year offer captions', 'Nimbus Fitness', 'Content', 'Rukshanda', 'To do', 6],
-    ['Instagram feed designs x12', 'Kaveri Silks', 'Design', 'Juhaina', 'In progress', 2],
-    ['Menu poster', 'Brew Lane Cafe', 'Design', 'Juhaina', 'Shared with client', -6, -6],
-    ['Story templates x5', 'Orchid Dental', 'Design', 'Juhaina', 'In review', 0],
-    ['Logo refresh options', 'Nimbus Fitness', 'Design', 'Juhaina', 'To do', 8],
-    ['Festival banner set', 'Kaveri Silks', 'Design', 'Juhaina', 'Approved', -1],
-    ['Brand reel edit, 30s', 'Brew Lane Cafe', 'Video', 'Adhi', 'In progress', -2],
-    ['Product launch video', 'Kaveri Silks', 'Video', 'Adhi', 'In review', 2],
-    ['Clinic tour video', 'Orchid Dental', 'Video', 'Adhi', 'To do', 5],
-    ['Trainer shorts x6', 'Nimbus Fitness', 'Video', 'Adhi', 'In progress', 4],
-    ['Testimonial edit', 'Orchid Dental', 'Video', 'Adhi', 'Shared with client', -5, -4],
-    ['Website homepage build', 'Orchid Dental', 'Website', 'Shuaib', 'In progress', 5],
-    ['Online ordering page', 'Brew Lane Cafe', 'Website', 'Shuaib', 'In review', -1],
-    ['SEO fixes and speed', 'Kaveri Silks', 'Website', 'Shuaib', 'Approved', 1],
-    ['Booking form setup', 'Nimbus Fitness', 'Website', 'Shuaib', 'To do', 9],
-    ['Landing page, New Year offer', 'Nimbus Fitness', 'Website', 'Shuaib', 'Shared with client', -3, -3],
-    ['Lead ad campaign setup', 'Nimbus Fitness', 'Meta Ads', 'Sana', 'In progress', 0],
-    ['Weekly performance report', 'Kaveri Silks', 'Meta Ads', 'Rifa', 'Shared with client', -2, -2],
-    ['Footfall campaign', 'Brew Lane Cafe', 'Meta Ads', 'Sana', 'In review', 1],
-    ['Retargeting audiences', 'Orchid Dental', 'Meta Ads', 'Sana', 'To do', 7],
-    ['Festive sale campaign', 'Kaveri Silks', 'Meta Ads', 'Sana', 'In progress', -3],
-    ['Weekly report', 'Orchid Dental', 'Meta Ads', 'Rifa', 'Approved', 0],
-    ['Search campaign setup', 'Orchid Dental', 'Google Ads & SEO', 'Sana', 'In progress', 2],
-    ['Local SEO audit, Chennai', 'Kaveri Silks', 'Google Ads & SEO', 'Shuaib', 'In review', 1],
-    ['Keyword and content plan', 'Brew Lane Cafe', 'Google Ads & SEO', 'Shuaib', 'To do', 6],
-    ['Monthly SEO report', 'Nimbus Fitness', 'Google Ads & SEO', 'Rifa', 'Shared with client', -4, -4],
-    ['Daily story post', 'Kaveri Silks', 'Content', 'Rukshanda', 'Shared with client', 0, 0],
-    ['Daily ad spend check', 'Nimbus Fitness', 'Meta Ads', 'Sana', 'Shared with client', -1, -1],
-    ['Daily community replies', 'Brew Lane Cafe', 'Content', 'Rukshanda', 'In progress', 0]
-  ];
-
-  // Sample cadence: from the title where it says so, otherwise by kind of work.
+  // Cadence for tasks saved before cadence existed: from the title, otherwise by kind of work.
   function guessCad(t) {
     var x = (t.title || '').toLowerCase();
     if (/daily/.test(x)) return 'Daily';
@@ -59,23 +24,8 @@
     return 'Weekly';
   }
 
-  var tasks = RAW.map(function (r, i) {
-    return {
-      id: i,
-      title: r[0],
-      client: r[1],
-      service: r[2],
-      owner: r[3],
-      status: r[4],
-      notes: '',
-      comments: [],
-      due: r[5],
-      done: r[6] === undefined ? null : r[6]
-    };
-  });
-  tasks.forEach(function (t) {
-    t.cadence = guessCad(t);
-  });
+  var tasks = [];
+  var content = [];
 
   var state = {
     tab: 'overview',
@@ -103,7 +53,7 @@
   var membersErr = '';
 
   function ownerName() {
-    return me && me.is_owner ? me.full_name : 'Shafeeq';
+    return me && me.is_owner ? me.full_name : 'Owner';
   }
 
   var app = document.getElementById('app');
@@ -111,14 +61,13 @@
   var now = new Date();
 
   loadT();
-  seedCm();
 
   function fmt(o) {
     var d = new Date(now.getTime() + o * 864e5);
     return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   }
 
-  document.getElementById('stamp').textContent = 'Live status as of ' + now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · sample data';
+  document.getElementById('stamp').textContent = 'Live status as of ' + now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
   function isDone(t) {
     return t.status === STAT[4];
@@ -246,12 +195,12 @@
       }).join('');
     }
 
-    h += '<section class="panel"><h2>By service</h2>' + rowsFor(SERV, 'service', false) + '</section>';
+    h += '<section class="panel"><h2>By service</h2>' + orEmpty(rowsFor(SERV, 'service', false), 'No tasks yet.') + '</section>';
     h += recentPanel(L);
     h += contentPanel();
     if (!mine) {
-      h += '<section class="panel"><h2>By client</h2>' + rowsFor(CLIENTS, 'client', false) + '</section>';
-      h += '<section class="panel"><h2>Team load</h2>' + rowsFor(Object.keys(PEOPLE), 'owner', true) + '</section>';
+      h += '<section class="panel"><h2>By client</h2>' + orEmpty(rowsFor(clientList(), 'client', false), 'Clients appear here once tasks have a client.') + '</section>';
+      h += '<section class="panel"><h2>Team load</h2>' + orEmpty(rowsFor(Object.keys(PEOPLE), 'owner', true), Object.keys(PEOPLE).length ? 'No work assigned yet.' : 'No approved team members yet. Approve sign-ups in the Team tab.') + '</section>';
     }
     return h + '</div>';
   }
@@ -266,6 +215,24 @@
       return '<button class="go cadc" ' + nav('tasks', { fStatus: 'Shared with client', fCad: c }) + ' aria-label="' + c + ': ' + q.done + ' of ' + q.total + ' shared"><span class="ck">' + c + '</span><b class="num">' + q.done + '<small> / ' + q.total + '</small></b><span class="sub">' +
         (q.total ? (q.ontime === null ? 'None shared yet' : q.ontime + '% on time') : 'No ' + c.toLowerCase() + ' tasks') + '</span></button>';
     }).join('') + '</div></section>';
+  }
+
+  // People who can be credited for content: the team, the owner, and whoever is set now.
+  function authorList(cur) {
+    var l = Object.keys(PEOPLE);
+    if (me && me.is_owner && l.indexOf(ownerName()) < 0) l.unshift(ownerName());
+    if (cur && l.indexOf(cur) < 0) l.unshift(cur);
+    return l;
+  }
+
+  // Client name box with suggestions from clients already used.
+  function clientInput(kind, val, dis) {
+    return '<input data-' + kind + '="client" list="clientlist" value="' + esc(val || '') + '" placeholder="Client name" autocomplete="off"' + (dis || '') + '>' +
+      '<datalist id="clientlist">' + clientList().map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>';
+  }
+
+  function orEmpty(html, msg) {
+    return html || '<p class="empty">' + esc(msg) + '</p>';
   }
 
   function tile(k, n, suf, s, c, go) {
@@ -295,7 +262,7 @@
     return state.viewer === 'Owner' || t.owner === state.viewer;
   }
 
-  var TKEY = 'shaff-tasks-v2';
+  var TKEY = 'shaff-tasks-v3';
   var HAD = false;
 
   function isoToOff(x) {
@@ -409,7 +376,7 @@
           (can ? '<select class="st" data-id="' + t.id + '" aria-label="Status of ' + esc(t.title) + '">' + STAT.map(function (x) {
             return '<option' + (x === t.status ? ' selected' : '') + '>' + x + '</option>';
           }).join('') + '</select>' : pill(t.status)) + '</td></tr>';
-      }).join('') : '<tr><td colspan="6" class="empty">No tasks match these filters.</td></tr>') +
+      }).join('') : '<tr><td colspan="6" class="empty">' + (scope().length ? 'No tasks match these filters.' : 'No tasks yet. Tap + New task to add one.') + '</td></tr>') +
       '</tbody></table></div>';
   }
 
@@ -442,7 +409,7 @@
     return topbar() + '<div class="filters"><button class="btn" data-act="tnew">+ New task</button><input id="q" type="search" placeholder="Search task or client" value="' + esc(state.q) + '" aria-label="Search">' +
       '<select id="fService" aria-label="Service">' + opts(SERV, state.fService, 'All services') + '</select>' +
       (mine ? '' : '<select id="fPerson" aria-label="Person">' + opts(Object.keys(PEOPLE), state.fPerson, 'Everyone') + '</select>') +
-      '<select id="fClient" aria-label="Client">' + opts(CLIENTS, state.fClient, 'All clients') + '</select>' +
+      '<select id="fClient" aria-label="Client">' + opts(clientList(), state.fClient, 'All clients') + '</select>' +
       '<select id="fCad" aria-label="Cadence">' + opts(CAD, state.fCad, 'Any cadence') + '</select>' +
       '<select id="fStatus" aria-label="Status">' + opts(['Overdue', 'Open', 'Due today', 'Shared this week'].concat(STAT), state.fStatus, 'Any status') + '</select></div><div id="tres">' + tasksTable() + '</div>';
   }
@@ -457,13 +424,13 @@
       }).join('') + '</select>';
     }
 
-    var owners = state.viewer === 'Owner' ? Object.keys(PEOPLE) : [t.owner];
+    var owners = state.viewer === 'Owner' ? [''].concat(Object.keys(PEOPLE)) : [t.owner];
 
     return '<div class="acts" style="margin-bottom:10px"><button class="btn ghost" data-act="tback">← All tasks</button><span id="sv" class="sv">Saved</span></div><div class="editor">' +
       (ed ? '' : '<div class="ro">Assigned to ' + esc(t.owner) + '. You can view this task but only the assignee or the owner can edit it.</div>') +
       '<label>Task<input class="ttl" data-tf="title" value="' + esc(t.title) + '" placeholder="e.g. Instagram feed designs x12"' + dis + '></label>' +
-      '<div class="fields"><label>Client' + sel('client', CLIENTS) + '</label><label>Service' + sel('service', SERV) + '</label><label>Assigned to' + '<select data-tf="owner"' + dis + '>' + owners.map(function (x) {
-        return '<option' + (x === t.owner ? ' selected' : '') + '>' + esc(x) + '</option>';
+      '<div class="fields"><label>Client' + clientInput('tf', t.client, dis) + '</label><label>Service' + sel('service', SERV) + '</label><label>Assigned to' + '<select data-tf="owner"' + dis + '>' + owners.map(function (x) {
+        return '<option value="' + esc(x) + '"' + (x === t.owner ? ' selected' : '') + '>' + (x ? esc(x) : 'Unassigned') + '</option>';
       }).join('') + '</select></label>' +
       '<label>Due date<input type="date" data-tf="due" value="' + iso(t.due) + '"' + dis + '></label><label>Status' + sel('status', STAT) + '</label><label>Cadence' + sel('cadence', CAD) + '</label></div>' +
       '<label>Notes or brief<textarea data-tf="notes" style="min-height:160px" placeholder="Add the brief, links to review, or anything the team should know."' + dis + '>' + esc(t.notes || '') + '</textarea></label>' + commentsHTML(t) +
@@ -516,6 +483,7 @@
   }
 
   function teamView() {
+    if (!Object.keys(PEOPLE).length) return membersPanel() + '<section class="panel"><h2>Team</h2><p class="empty">No approved team members yet. When people sign up, approve them above and they will appear here.</p></section>';
     return membersPanel() + '<div class="people">' + Object.keys(PEOPLE).map(function (p) {
       var l = tasks.filter(function (t) {
         return t.owner === p;
@@ -572,30 +540,7 @@
     return '<span class="tag st' + Math.max(i, 0) + '">' + esc(s) + '</span>';
   }
 
-  var CKEY = 'shaff-content-v3';
-
-  function seedC() {
-    function I(id, title, client, format, author, date, status, body, links) {
-      return { id: id, kind: 'ideation', title: title, client: client, format: format, platform: 'Instagram', author: author, date: iso(date), status: status, body: body, links: links || [], ideaId: null };
-    }
-
-    function C(id, title, client, format, author, date, status, body, ideaId) {
-      return { id: id, kind: 'copy', title: title, client: client, format: format, platform: format === 'Reel' && client === 'Orchid Dental' ? 'YouTube' : 'Instagram', author: author, date: iso(date), status: status, body: body, links: [], ideaId: ideaId || null };
-    }
-
-    return [
-      I(1, 'Diwali sale: 5 reel concepts', 'Kaveri Silks', 'Reel', 'Rukshanda', 3, 'Finalized', '1. Unboxing the festive silk collection\n2. Saree pick of the day, 15 seconds\n3. Customer reaction compilation\n4. Weaver story: how one saree is made\n5. Get ready with me, festive edition\n\nFinal pick: concept 4, the weaver story.', ['https://example.com/reference-reel']),
-      I(2, 'Winter menu carousel angles', 'Brew Lane Cafe', 'Carousel', 'Rukshanda', 5, 'Under review', 'Angle A: five drinks for a cold Chennai evening\nAngle B: menu reveal, one slide per item\nAngle C: barista pairing guide', []),
-      I(3, 'New Year offer static posts', 'Nimbus Fitness', 'Static', 'Rukshanda', 6, 'Revisions', 'Three layouts: countdown, before/after mindset, early-bird price. Client wants a less aggressive tone.', []),
-      I(4, 'Clinic day-in-the-life stories', 'Orchid Dental', 'Story', 'Rukshanda', 7, 'Brainstorm', 'Morning setup, first patient smile, sterilisation process, doctor Q&A sticker.', []),
-      I(5, 'Trainer spotlight reels', 'Nimbus Fitness', 'Reel', 'Rukshanda', 2, 'Moved to copywriting', 'Three trainers, one 20-second intro reel each. Hook: What I would tell my client on day one.', []),
-      C(6, 'Trainer spotlight reel script', 'Nimbus Fitness', 'Reel', 'Rukshanda', 2, 'Writing', TEMPLATE['Reel'].replace('HOOK (0-3s):', 'HOOK (0-3s): What I would tell my client on day one.') + '\n\n--- Finalized ideas ---\nThree trainers, one 20-second intro reel each.', 5),
-      C(7, 'New Year offer captions', 'Nimbus Fitness', 'Static', 'Rukshanda', 1, 'In review', 'Caption 1: New year, same you? Not this time. Join before 31 Dec and get 2 months free.\nCaption 2: Your resolution deserves a real plan. Start with a free trial week.'),
-      C(8, 'Clinic tour carousel copy', 'Orchid Dental', 'Carousel', 'Rukshanda', 4, 'Approved', 'SLIDE 1: Meet your dentists\nSLIDE 2: Our consultation room\nSLIDE 3: How we keep every tool sterile\nLAST SLIDE: Book your visit today'),
-      C(9, 'Menu launch story copy', 'Brew Lane Cafe', 'Story', 'Rukshanda', -2, 'Sent to client', 'FRAME 1: New winter menu is here\nFRAME 2: Pick your favourite (poll)\nFRAME 3: Order now, link in bio'),
-      C(10, 'Diwali reel script', 'Kaveri Silks', 'Reel', 'Rukshanda', 2, 'Writing', 'HOOK (0-3s): Before the lamps are lit, the saree is chosen.\nSCENES: Hands unfolding silk, showroom reactions.\nCTA: Visit us this week.')
-    ];
-  }
+  var CKEY = 'shaff-content-v4';
 
   function loadC() {
     try {
@@ -605,10 +550,10 @@
         if (Array.isArray(a)) return a;
       }
     } catch (e) {}
-    return seedC();
+    return [];
   }
 
-  var content = loadC();
+  content = loadC();
 
   function saveC() {
     clearTimeout(window._sc);
@@ -715,7 +660,7 @@
       var hint = x.kind === 'ideation' && x.status === 'Finalized' ? '<span class="tag st3" style="margin-left:6px">Ready for copywriting</span>' : '';
       return '<button class="card" data-act="open" data-id="' + x.id + '"><div class="top"><span class="sub"><b>' + esc(x.format) + '</b> · ' + esc(x.platform) + '</span>' + cpill(x.status) + '</div><h3>' + esc(x.title || 'Untitled entry') + '</h3><div class="sub">' + esc(x.client) + ' · ' + esc(x.author) + ' · <span class="num' + (past ? ' late' : '') + '">' + fmtD(x.date) + (past ? ' (date passed)' : '') + '</span>' + hint + '</div>' +
         (x.body ? '<p>' + esc(x.body.replace(/\s+/g, ' ').slice(0, 120)) + (x.body.length > 120 ? '…' : '') + '</p>' : '') + '</button>';
-    }).join('') : '<p class="empty" style="color:var(--mute-inv)">Nothing here yet. Tap New entry to add one.</p>') + '</div>';
+    }).join('') : '<p class="empty" style="color:var(--mute-inv)">Nothing here yet. Tap + New ' + (state.cDiv === 'ideation' ? 'idea' : 'copy') + ' to add one.</p>') + '</div>';
   }
 
   function contentView() {
@@ -736,7 +681,7 @@
       '<p class="flow">' + (isI ? 'Collect and refine ideas for reels, carousels, statics and stories. Finalize an idea to send it to copywriting.' : 'Write the final copy for finalized ideas. Each format opens with its own template.') + '</p>' +
       '<div class="filters"><button class="btn" data-act="new">+ New ' + (isI ? 'idea' : 'copy') + '</button><input id="cq" type="search" placeholder="Search" value="' + esc(state.cq) + '" aria-label="Search content">' +
       '<select data-cf="cFormat" aria-label="Format">' + opts(FORMATS, state.cFormat, 'All formats') + '</select>' +
-      '<select data-cf="cClient" aria-label="Client">' + opts(CLIENTS, state.cClient, 'All clients') + '</select>' +
+      '<select data-cf="cClient" aria-label="Client">' + opts(clientList(), state.cClient, 'All clients') + '</select>' +
       '<select data-cf="cStatus" aria-label="Status">' + opts(isI ? ISTAT : CSTAT, state.cStatus, 'Any status') + '</select></div><div id="cres">' + contentCards() + '</div>';
   }
 
@@ -764,8 +709,8 @@
     }
 
     h += '<label>Title<input class="ttl" data-ef="title" value="' + esc(c.title) + '" placeholder="' + (isI ? 'e.g. Diwali sale: 5 reel concepts' : 'e.g. Trainer spotlight reel script') + '"></label>' +
-      '<div class="fields"><label>Client' + sel('client', CLIENTS) + '</label><label>Format' + sel('format', FORMATS) + '</label><label>Platform' + sel('platform', PLAT) + '</label>' +
-      '<label>' + (isI ? 'Ideation by' : 'Copy by') + sel('author', Object.keys(PEOPLE)) + '</label>' +
+      '<div class="fields"><label>Client' + clientInput('ef', c.client, '') + '</label><label>Format' + sel('format', FORMATS) + '</label><label>Platform' + sel('platform', PLAT) + '</label>' +
+      '<label>' + (isI ? 'Ideation by' : 'Copy by') + sel('author', authorList(c.author)) + '</label>' +
       '<label>' + (isI ? 'Target publish date' : 'Publish date') + '<input type="date" data-ef="date" value="' + esc(c.date) + '"></label>' +
       '<label>Status' + sel('status', isI ? ISTAT : CSTAT) + '</label></div>' +
       '<label>' + (isI ? 'Ideas, hooks and angles' : 'Final copy') + '<textarea data-ef="body" placeholder="' + (isI ? 'Write ideas, hooks, angles and notes here.' : 'Write the final copy here.') + '">' + esc(c.body) + '</textarea><span class="sub num" id="wc">' + words(c.body) + ' words</span></label>' +
@@ -856,10 +801,10 @@
         id: Date.now(),
         kind: state.cDiv,
         title: '',
-        client: CLIENTS[0],
+        client: state.cClient || '',
         format: FORMATS[0],
         platform: 'Instagram',
-        author: state.viewer === 'Owner' ? 'Rukshanda' : state.viewer,
+        author: cname(),
         date: '',
         status: isI ? ISTAT[0] : CSTAT[0],
         body: isI ? '' : TEMPLATE[FORMATS[0]],
@@ -924,9 +869,9 @@
       var nt = {
         id: Date.now(),
         title: '',
-        client: CLIENTS[0],
+        client: state.fClient || '',
         service: SERV[0],
-        owner: state.viewer === 'Owner' ? Object.keys(PEOPLE)[0] : state.viewer,
+        owner: state.viewer === 'Owner' ? (state.fPerson || '') : state.viewer,
         status: 'To do',
         cadence: 'Weekly',
         notes: '',
@@ -1158,22 +1103,6 @@
     return n ? '<span class="cc" title="' + n + ' comment' + (n === 1 ? '' : 's') + '"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H8l-5 4z" fill="currentColor"/></svg>' + n + '</span>' : '';
   }
 
-  function seedCm() {
-    if (HAD) return;
-    var h = 3600000;
-    var n = Date.now();
-
-    function add(title, arr) {
-      tasks.forEach(function (t) {
-        if (t.title === title) t.comments = arr;
-      });
-    }
-
-    add('Brand reel edit, 30s', [{ id: 1, author: 'Shafeeq', text: 'Please tighten the first 3 seconds. The hook needs to land faster.', ts: n - 5 * h, parent: null }, { id: 2, author: 'Adhi', text: 'On it. I will send a new cut by evening.', ts: n - 4 * h, parent: 1 }]);
-    add('Festive sale campaign', [{ id: 3, author: 'Shafeeq', text: 'Budget looks high for week one. Can we start lower and scale?', ts: n - 26 * h, parent: null }, { id: 4, author: 'Sana', text: 'Agreed. Starting at half and scaling after day 3.', ts: n - 22 * h, parent: 3 }, { id: 5, author: 'Shafeeq', text: 'Perfect, go ahead.', ts: n - 21 * h, parent: 3 }]);
-    add('Online ordering page', [{ id: 6, author: 'Rukshanda', text: 'Copy for the menu section is ready in the Content tab.', ts: n - 3 * h, parent: null }]);
-  }
-
   var MICSVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 
   function composer(id, ph, parent) {
@@ -1190,7 +1119,7 @@
 
     function one(c, isReply) {
       var can = c.author === cname() || state.viewer === 'Owner';
-      return '<div class="cmt"><div class="av' + (c.author === 'Shafeeq' ? ' own' : '') + '" aria-hidden="true">' + esc(c.author.charAt(0)) + '</div><div class="cb"><div class="ch"><b>' + esc(c.author) + '</b><span class="sub">' + (c.author === 'Shafeeq' ? 'Owner' : esc(PEOPLE[c.author] || '')) + ' · ' + ago(c.ts) + '</span></div><div class="ct">' + esc(c.text) + '</div><div class="ca">' + (isReply ? '' : '<button type="button" class="go" data-act="creply" data-id="' + c.id + '">Reply</button>') + (can ? '<button type="button" class="go" data-act="cdel" data-id="' + c.id + '">Delete</button>' : '') + '</div></div></div>';
+      return '<div class="cmt"><div class="av' + (c.author === ownerName() ? ' own' : '') + '" aria-hidden="true">' + esc(c.author.charAt(0)) + '</div><div class="cb"><div class="ch"><b>' + esc(c.author) + '</b><span class="sub">' + (c.author === ownerName() ? 'Owner' : esc(PEOPLE[c.author] || '')) + ' · ' + ago(c.ts) + '</span></div><div class="ct">' + esc(c.text) + '</div><div class="ca">' + (isReply ? '' : '<button type="button" class="go" data-act="creply" data-id="' + c.id + '">Reply</button>') + (can ? '<button type="button" class="go" data-act="cdel" data-id="' + c.id + '">Delete</button>' : '') + '</div></div></div>';
     }
 
     var list = tops.map(function (c) {
@@ -1438,7 +1367,7 @@
     var wk = L.filter(function (t) {
       return isDone(t) && t.done >= -6;
     }).length;
-    var msg = mine ? (s.open ? 'You have <b>' + s.open + '</b> open task' + (s.open === 1 ? '' : 's') + (s.late ? ', <b>' + s.late + '</b> overdue' : '') + '.' : 'You are all caught up. Enjoy it.') : (s.late ? '<b>' + s.late + '</b> overdue and <b>' + s.ready + '</b> ready to share with clients.' : 'Everything is on schedule. <b>' + s.ready + '</b> ready to share.');
+    var msg = !s.total ? (mine ? 'No tasks assigned to you yet.' : 'No tasks yet. Add the first one in the Tasks tab.') : mine ? (s.open ? 'You have <b>' + s.open + '</b> open task' + (s.open === 1 ? '' : 's') + (s.late ? ', <b>' + s.late + '</b> overdue' : '') + '.' : 'You are all caught up. Enjoy it.') : (s.late ? '<b>' + s.late + '</b> overdue and <b>' + s.ready + '</b> ready to share with clients.' : 'Everything is on schedule. <b>' + s.ready + '</b> ready to share.');
     return '<section class="hero"><h2>' + g + ', <span>' + esc(nm) + '</span></h2><p>' + msg + ' ' + line + '</p><div class="chips"><button class="chip c-lime" ' + nav('tasks', { fStatus: 'Shared this week' }) + '>' + wk + ' shared this week</button><button class="chip c-blue" ' + nav('tasks', { fStatus: 'Due today' }) + '>' + today + ' due today</button>' + (s.late ? '<button class="chip c-red" ' + nav('tasks', { fStatus: 'Overdue' }) + '>' + s.late + ' overdue</button>' : '') + '</div></section>';
   }
 
@@ -1467,7 +1396,7 @@
   function render(anim) {
     tabs();
     app.innerHTML = state.tab === 'overview' ? overview() : state.tab === 'tasks' ? tasksView() : state.tab === 'content' ? contentView() : teamView();
-    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Tasks and content are kept in this browser for now. Shared tasks and content are coming next.</p>');
+    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Tasks and content are saved in this browser for now. Shared tasks for the whole team are coming next.</p>');
     if (anim && !RM) enter();
   }
 
