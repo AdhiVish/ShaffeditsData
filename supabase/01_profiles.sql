@@ -19,7 +19,8 @@ alter table public.owner_emails enable row level security;
 -- No policies: the browser cannot read or change this list.
 
 insert into public.owner_emails (email) values
-  ('shaffedits.dev@gmail.com')        -- the owner's email
+  ('shaffedits.dev@gmail.com'),       -- owner emails
+  ('shafeeq@shaffedits.com')
 on conflict do nothing;
 
 -- 2. Profiles -----------------------------------------------------------------
