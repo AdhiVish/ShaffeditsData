@@ -19,7 +19,7 @@ Serve the folder with any static server (for example VS Code Live Server: right-
 
 - Anyone can click "New here? Create an account" on the sign-in page and enter their full name, role, phone/WhatsApp, services, work email and password.
 - New accounts wait as **pending**. The owner approves or rejects them in the Team tab under "Waiting for approval". Only approved members can open the tracker. Approved members show up on the Team tab and can be assigned tasks. "Remove access" takes it away again.
-- The owner email listed in `owner_emails` in the SQL file (currently shafeeq@shaffedits.com) is approved automatically as Owner.
+- The owner email listed in `owner_emails` in the SQL file (currently shaffedits.dev@gmail.com) is approved automatically as Owner.
 - The session lasts until the browser tab is closed.
 
 ### One-time setup in the Supabase dashboard
