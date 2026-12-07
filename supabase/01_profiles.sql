@@ -1,56 +1,50 @@
--- Step 1: team list, profiles and sign-up.
+-- Step 1: member accounts with Owner approval.
 -- Run in Supabase: Dashboard > SQL Editor > New query > paste > Run.
--- Safe to run again; it updates existing rows instead of duplicating them.
+-- Safe to run again.
 --
 -- How it works:
---   * team_members is the list of emails allowed to use the tracker, with their role.
---   * When someone creates an account (on the sign-in page or in the dashboard),
---     a trigger checks the email is on that list and creates their profile.
---     Emails not on the list are refused, so strangers cannot sign up.
---   * To add a person later: add a row to the list below and run this file again.
+--   * Anyone can create an account on the sign-in page with their full name,
+--     role, phone/WhatsApp and services. Their profile starts as 'pending'.
+--   * Emails in owner_emails are approved automatically and get the Owner role.
+--   * The Owner approves or rejects pending members in the tracker's Team tab.
+--     Only approved members can use the tracker.
 
--- 1. Who is on the team ---------------------------------------------------
+-- 1. Owner emails -----------------------------------------------------------
 
-create table if not exists public.team_members (
-  email text primary key check (email = lower(email)),
-  viewer text not null unique,       -- key the app uses: 'Owner' or the person's name
-  display_name text not null,
-  role_title text not null,
-  is_owner boolean not null default false
+create table if not exists public.owner_emails (
+  email text primary key check (email = lower(email))
 );
 
-alter table public.team_members enable row level security;
--- No policies: the browser cannot read or change this list. Edit it here.
+alter table public.owner_emails enable row level security;
+-- No policies: the browser cannot read or change this list.
 
-insert into public.team_members (email, viewer, display_name, role_title, is_owner) values
-  ('shafeeq@shaffedits.com',   'Owner',     'Shafeeq',   'Owner',             true),
-  ('rukshanda@shaffedits.com', 'Rukshanda', 'Rukshanda', 'Content writer',    false),
-  ('juhaina@shaffedits.com',   'Juhaina',   'Juhaina',   'Graphic designer',  false),
-  ('adhi@shaffedits.com',      'Adhi',      'Adhi',      'Video editor',      false),
-  ('shuaib@shaffedits.com',    'Shuaib',    'Shuaib',    'Developer',         false),
-  ('sana@shaffedits.com',      'Sana',      'Sana',      'Meta ads manager',  false),
-  ('rifa@shaffedits.com',      'Rifa',      'Rifa',      'Media coordinator', false)
-on conflict (email) do update set
-  viewer = excluded.viewer,
-  display_name = excluded.display_name,
-  role_title = excluded.role_title,
-  is_owner = excluded.is_owner;
+insert into public.owner_emails (email) values
+  ('shafeeq@shaffedits.com')          -- change to the owner's real email if different
+on conflict do nothing;
 
--- 2. Profiles (one per signed-up person) ----------------------------------
+-- 2. Profiles -----------------------------------------------------------------
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null unique,
-  viewer text not null unique,
-  display_name text not null,
+  full_name text not null check (length(trim(full_name)) between 1 and 80),
   role_title text not null,
+  phone text not null default '' check (length(phone) <= 30),
+  services text[] not null default '{}',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   is_owner boolean not null default false,
-  created_at timestamptz not null default now()
+  -- Key the app uses to match tasks: 'Owner' for the owner, otherwise the full name.
+  viewer text generated always as (case when is_owner then 'Owner' else full_name end) stored,
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid references auth.users (id)
 );
+
+create index if not exists profiles_status_idx on public.profiles (status);
 
 alter table public.profiles enable row level security;
 
--- True when the signed-in user is the owner. security definer avoids RLS recursion.
+-- True when the signed-in user is an approved owner. security definer avoids RLS recursion.
 create or replace function public.is_owner()
 returns boolean
 language sql
@@ -58,22 +52,35 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce((select is_owner from public.profiles where id = auth.uid()), false);
+  select coalesce((select is_owner and status = 'approved' from public.profiles where id = auth.uid()), false);
 $$;
 
 revoke all on function public.is_owner() from public;
 grant execute on function public.is_owner() to authenticated;
 
--- Everyone signed in can read their own profile; the owner can read all of them.
+-- Read: your own profile; the owner reads everyone's.
 drop policy if exists "profiles: read own or owner reads all" on public.profiles;
 create policy "profiles: read own or owner reads all"
   on public.profiles for select
   to authenticated
   using (id = auth.uid() or public.is_owner());
 
--- No insert/update/delete policies: profiles are created by the trigger below.
+-- Update: only the owner (to approve, reject or fix details). Members cannot approve themselves.
+drop policy if exists "profiles: owner updates" on public.profiles;
+create policy "profiles: owner updates"
+  on public.profiles for update
+  to authenticated
+  using (public.is_owner())
+  with check (public.is_owner());
 
--- 3. Sign-up check: only team emails, and create their profile -------------
+-- The owner may change only these columns from the browser.
+revoke update on public.profiles from authenticated;
+grant update (full_name, role_title, phone, services, status, reviewed_at, reviewed_by) on public.profiles to authenticated;
+
+-- No insert/delete policies: profiles are created by the trigger below and
+-- removed when the auth user is deleted in the dashboard.
+
+-- 3. Create the profile from the sign-up form ---------------------------------
 
 create or replace function public.handle_new_user()
 returns trigger
@@ -82,21 +89,28 @@ security definer
 set search_path = public
 as $$
 declare
-  t public.team_members;
+  m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  em text := lower(new.email);
+  owner boolean := exists (select 1 from public.owner_emails where email = em);
+  roles text[] := array['Content writer', 'Graphic designer', 'Video editor', 'Developer',
+                        'Meta ads manager', 'Media coordinator', 'Google Ads & SEO specialist'];
+  allowed_services text[] := array['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
+  nm text := left(trim(coalesce(m->>'full_name', '')), 80);
+  rl text := coalesce(m->>'role_title', '');
+  ph text := left(trim(coalesce(m->>'phone', '')), 30);
+  sv text[];
 begin
-  select * into t from public.team_members where email = lower(new.email);
-  if not found then
-    raise exception 'not_on_team: % is not on the Shaff Edits team list', new.email;
+  if nm = '' then nm := split_part(em, '@', 1); end if;
+  if owner then rl := 'Owner';
+  elsif not (rl = any (roles)) then rl := 'Team member';
   end if;
+  select coalesce(array_agg(x), '{}') into sv
+  from jsonb_array_elements_text(coalesce(m->'services', '[]'::jsonb)) as x
+  where x = any (allowed_services);
 
-  insert into public.profiles (id, email, viewer, display_name, role_title, is_owner)
-  values (new.id, t.email, t.viewer, t.display_name, t.role_title, t.is_owner)
-  on conflict (id) do update set
-    email = excluded.email,
-    viewer = excluded.viewer,
-    display_name = excluded.display_name,
-    role_title = excluded.role_title,
-    is_owner = excluded.is_owner;
+  insert into public.profiles (id, email, full_name, role_title, phone, services, status, is_owner)
+  values (new.id, em, nm, rl, ph, sv, case when owner then 'approved' else 'pending' end, owner)
+  on conflict (id) do nothing;
 
   return new;
 end;
@@ -107,21 +121,23 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- 4. Accounts created before this file was run, and role changes ----------
+-- 4. Accounts that existed before this file was run ---------------------------
 
-insert into public.profiles (id, email, viewer, display_name, role_title, is_owner)
-select u.id, t.email, t.viewer, t.display_name, t.role_title, t.is_owner
-from public.team_members t
-join auth.users u on lower(u.email) = t.email
-on conflict (id) do update set
-  email = excluded.email,
-  viewer = excluded.viewer,
-  display_name = excluded.display_name,
-  role_title = excluded.role_title,
-  is_owner = excluded.is_owner;
+insert into public.profiles (id, email, full_name, role_title, status, is_owner)
+select u.id, lower(u.email),
+       coalesce(nullif(trim(u.raw_user_meta_data->>'full_name'), ''), split_part(lower(u.email), '@', 1)),
+       case when o.email is not null then 'Owner' else 'Team member' end,
+       case when o.email is not null then 'approved' else 'pending' end,
+       o.email is not null
+from auth.users u
+left join public.owner_emails o on o.email = lower(u.email)
+on conflict (id) do nothing;
 
--- Check: the team list, and who has signed up so far.
-select t.email, t.display_name, t.is_owner, (p.id is not null) as has_account
-from public.team_members t
-left join public.profiles p on p.email = t.email
-order by t.is_owner desc, t.display_name;
+-- Make sure listed owners are approved owners (e.g. after editing owner_emails).
+update public.profiles p
+set is_owner = true, status = 'approved', role_title = 'Owner'
+from public.owner_emails o
+where o.email = p.email and (not p.is_owner or p.status <> 'approved');
+
+-- Check: everyone with an account and their status.
+select email, full_name, role_title, status, is_owner from public.profiles order by is_owner desc, created_at;

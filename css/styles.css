@@ -1003,6 +1003,65 @@ button.tile:active {
   margin-left: 5px;
 }
 
+/* Team tab: member accounts and approvals */
+.members {
+  margin-bottom: 14px;
+}
+
+.mem {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.members h2 + .mem {
+  border-top: 0;
+}
+
+.mem .mi {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.mem .t {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mem a {
+  color: var(--blue);
+  font-weight: 500;
+}
+
+.msvc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.mem .ma {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.members .btn.ghost {
+  color: var(--ink);
+  border-color: #c9ccd6;
+}
+
+.members .btn.ghost:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
 /* Shared with client, split by cadence */
 .cad {
   display: grid;

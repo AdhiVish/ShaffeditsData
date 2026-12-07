@@ -9,69 +9,98 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
 <style>
 /* Brand ratio: black 40% (page, header), white 30% (cards), lime 15% (action, progress, wins), blue 15% (info, secondary). */
-:root{--black:#000;--ink2:#0b0c0f;--white:#fff;--lime:#aeff00;--blue:#2641ff;--soft:#f2f3f7;--ink:#0a0a0a;--muted:#5b6070;--line:#e4e6ed;--mute-inv:#9ea4b2;--line-inv:#24272e;--bad:#d4271c;
---s0:#c9ccd6;--s1:#2641ff;--s2:#8e9cff;--s3:#aeff00;--s4:#000;--display:"Sora",system-ui,sans-serif;--body:"DM Sans",system-ui,sans-serif;color-scheme:dark}
+:root{--black:#000;--white:#fff;--lime:#aeff00;--blue:#2641ff;--soft:#f2f3f7;--ink:#0a0a0a;--muted:#5b6070;--line:#e4e6ed;--mute-inv:#9ea4b2;--bad:#d4271c;--display:"Sora",system-ui,sans-serif;--body:"DM Sans",system-ui,sans-serif;color-scheme:dark}
 *{box-sizing:border-box}
 html{background:var(--black)}
 body{margin:0;background:var(--black);color:var(--white);font:15px/1.45 var(--body);-webkit-text-size-adjust:100%}
 h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
 button,select,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--lime);outline-offset:2px}
-.panel :focus-visible,.editor :focus-visible,.tbl :focus-visible,.card:focus-visible{outline-color:var(--blue)}
-.num{font-variant-numeric:tabular-nums}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes wave{0%,100%{transform:rotate(0)}30%{transform:rotate(14deg)}60%{transform:rotate(-8deg)}}
-.rise{animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
-.enter .meter b,.enter .stack span{transform-origin:left;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-<style>
+
 .dot{width:12px;height:12px;border-radius:4px;background:var(--lime);display:inline-block}
 .btn{background:var(--lime);color:#000;border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;transition:transform .15s}
 .btn:active{transform:scale(.96)}
 .sub{color:var(--muted);font-size:12.5px}
-:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
-</style>
-<style>
-/* Login */
+
 #login{display:grid;min-height:100vh;place-items:center;padding:20px;background:radial-gradient(900px 500px at 85% -10%,rgba(38,65,255,.35),transparent 60%),radial-gradient(700px 420px at -10% 110%,rgba(174,255,0,.14),transparent 60%),var(--black)}
-.lw{width:100%;max-width:410px}
+.lw{width:100%;max-width:440px}
 .lbrand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .lbrand h1{font-size:22px;letter-spacing:-.02em}
 .lbrand em{font-style:normal;color:var(--mute-inv);font-family:var(--body);font-weight:500;font-size:15px}
 .lc{background:var(--white);color:var(--ink);color-scheme:light;border-radius:20px;padding:24px 22px;display:grid;gap:14px}
+.lc[hidden]{display:none}
 .lc h2{font-size:22px;letter-spacing:-.02em}
 .lc .sub{margin:-8px 0 0}
-.lc label{display:grid;gap:5px;font-size:12.5px;font-weight:500;color:var(--muted)}
-.lc input{background:var(--soft);border:1.5px solid transparent;border-radius:10px;padding:12px;color:var(--ink);width:100%;min-width:0;font-size:16px;transition:border-color .2s,background .2s}
-.lc input:focus{border-color:var(--blue);background:#fff;outline:none}
+.lc label,.lc fieldset{display:grid;gap:5px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.lc fieldset{border:0;margin:0;padding:0}
+.lc legend{padding:0;margin-bottom:5px}
+.lc .opt{font-weight:400}
+.lc input,.lc select{background:var(--soft);border:1.5px solid transparent;border-radius:10px;padding:12px;color:var(--ink);width:100%;min-width:0;font-size:16px;transition:border-color .2s,background .2s}
+.lc select{cursor:pointer}
+.lc input:focus,.lc select:focus{border-color:var(--blue);background:#fff;outline:none}
 .lc :focus-visible{outline-color:var(--blue)}
+.lc input[aria-invalid="true"],.lc select[aria-invalid="true"]{border-color:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:420px){.two{grid-template-columns:1fr}}
 .pw{display:flex;gap:6px}
 .pw button{background:var(--soft);border:0;border-radius:10px;padding:0 14px;font-weight:700;font-size:13px;color:var(--ink);cursor:pointer;min-height:44px}
+.svc{display:flex;flex-wrap:wrap;gap:6px}
+.svc label{display:block;position:relative;margin:0}
+.svc input{position:absolute;opacity:0;width:1px;height:1px}
+.svc span{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;background:var(--soft);border:1.5px solid transparent;color:var(--ink);font-size:13.5px;font-weight:700;cursor:pointer;transition:background .2s,border-color .2s}
+.svc input:checked+span{background:var(--lime);border-color:var(--lime);color:#000}
+.svc input:focus-visible+span{outline:2px solid var(--blue);outline-offset:2px}
+.svc span:hover{border-color:var(--blue)}
 .lc .btn{width:100%;padding:13px 16px;font-size:16px}
-.lerr{color:var(--bad);font-weight:700;font-size:13.5px;margin:0;min-height:0}
-.lerr:empty{display:none}
 .lc .btn:disabled{opacity:.6;cursor:progress}
-.lhelp{margin:0;text-align:center}
+.lerr{color:var(--bad);font-weight:700;font-size:13.5px;margin:0}
+.lerr:empty{display:none}
 .lok{background:#f4ffd8;border:1.5px solid var(--lime);border-radius:10px;padding:10px 12px;font-size:13.5px;margin:0;color:var(--ink)}
 .lok:empty{display:none}
 .lswitch{background:none;border:0;padding:6px 4px;min-height:44px;color:var(--blue);font-weight:700;font-size:13.5px;cursor:pointer;justify-self:center}
 .lswitch:hover{text-decoration:underline}
-.lc [hidden]{display:none}
-.demo{border-top:1px solid var(--line);padding-top:12px}
-.demo summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--blue);min-height:44px;display:flex;align-items:center}
-.demo p{margin:8px 0;font-size:12.5px;color:var(--muted)}
-.dl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.dl button{background:var(--soft);border:1.5px solid transparent;border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;font-size:13px;font-weight:700;color:var(--ink);transition:border-color .2s;min-height:44px}
-.dl button:hover{border-color:var(--blue)}
-.dl small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
-.who b{color:var(--white);font-weight:700}
-.who .btn{padding:6px 12px;font-size:13px;border-radius:999px}
+.lhelp{margin:0;text-align:center}
 </style>
 </head>
 <body>
-<div id="login"></div>
+<div id="login">
+  <div class="lw">
+    <div class="lbrand"><span class="dot"></span><h1>Shaff Edits <em>Work Tracker</em></h1></div>
+
+    <form class="lc" id="fin" novalidate>
+      <h2>Welcome back</h2>
+      <p class="sub">Sign in to see your tasks and content.</p>
+      <p class="lok" id="inok" role="status"></p>
+      <label>Email<input id="ine" type="email" autocomplete="username" inputmode="email" placeholder="you@shaffedits.com" required></label>
+      <label>Password<span class="pw"><input id="inp" type="password" autocomplete="current-password" placeholder="Your password" required><button type="button" class="show" data-for="inp" aria-pressed="false">Show</button></span></label>
+      <p class="lerr" id="inerr" role="alert"></p>
+      <button class="btn" type="submit">Sign in</button>
+      <button type="button" class="lswitch" data-go="up">New here? Create an account</button>
+      <p class="sub lhelp">Trouble signing in? Ask Shafeeq to check your account.</p>
+    </form>
+
+    <form class="lc" id="fup" novalidate hidden>
+      <h2>Create your account</h2>
+      <p class="sub">Tell us who you are. Shafeeq approves new accounts before you can use the tracker.</p>
+      <label>Full name<input id="upn" autocomplete="name" placeholder="e.g. Rukshanda Begum" maxlength="80" required></label>
+      <div class="two">
+        <label>Role<select id="upr" required><option value="">Choose your role</option></select></label>
+        <label>Phone / WhatsApp<input id="upph" type="tel" autocomplete="tel" inputmode="tel" placeholder="+91 98765 43210" maxlength="20" required></label>
+      </div>
+      <fieldset>
+        <legend>Services you work on <span class="opt">(pick one or more)</span></legend>
+        <div class="svc" id="ups"></div>
+      </fieldset>
+      <label>Work email<input id="upe" type="email" autocomplete="email" inputmode="email" placeholder="you@shaffedits.com" required></label>
+      <label>Password<span class="pw"><input id="upp" type="password" autocomplete="new-password" placeholder="At least 8 characters" required><button type="button" class="show" data-for="upp" aria-pressed="false">Show</button></span></label>
+      <label>Confirm password<input id="upc" type="password" autocomplete="new-password" placeholder="Type it again" required></label>
+      <p class="lerr" id="uperr" role="alert"></p>
+      <button class="btn" type="submit">Create account</button>
+      <button type="button" class="lswitch" data-go="in">Already have an account? Sign in</button>
+    </form>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/config.js"></script>
 <script src="js/supa.js"></script>
@@ -79,98 +108,121 @@ button,select,input,textarea{font:inherit;color:inherit}
 (function(){
 var HOME='index.html',fails=0,lockUntil=0,busy=false;
 var sb=Shaff.sb;
-function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-var d=document.getElementById('login');
-d.innerHTML='<div class="lw"><div class="lbrand"><span class="dot"></span><h1>Shaff Edits <em>Work Tracker</em></h1></div>'+
- '<form class="lc" id="lf" novalidate><h2 id="lh">Welcome back</h2><p class="sub" id="lsub">Sign in to see your tasks and content.</p>'+
- '<p class="lok" id="lok" role="status"></p>'+
- '<label>Email<input id="le" type="email" autocomplete="username" inputmode="email" placeholder="you@shaffedits.com" required></label>'+
- '<label>Password<span class="pw"><input id="lp" type="password" autocomplete="current-password" placeholder="Your password" required><button type="button" id="lsh" aria-pressed="false">Show</button></span></label>'+
- '<label id="lcw" hidden>Confirm password<input id="lc" type="password" autocomplete="new-password" placeholder="Type it again"></label>'+
- '<p class="lerr" id="lerr" role="alert"></p><button class="btn" type="submit" id="lbtn">Sign in</button>'+
- '<button type="button" class="lswitch" id="lsw">New here? Create an account</button>'+
- '<p class="sub lhelp" id="lhelp">Trouble signing in? Ask Shafeeq to check your account.</p>'+
- '<details class="demo"><summary>Try the demo</summary><p>Look around as any team member. Uses sample data saved in this browser only; nothing is shared.</p><div class="dl">'+
- Shaff.DEMO.map(function(a){return '<button type="button" data-v="'+esc(a.viewer)+'">'+esc(a.display_name)+(a.is_owner?' (Owner)':'')+'<small>'+esc(a.role_title)+'</small></button>'}).join('')+'</div></details></form></div>';
-var f=document.getElementById('lf'),er=document.getElementById('lerr'),ok=document.getElementById('lok'),le=document.getElementById('le'),lp=document.getElementById('lp'),lc=document.getElementById('lc'),lb=document.getElementById('lbtn');
-var mode='in';
-document.getElementById('lsh').onclick=function(){var h=lp.type==='password';lp.type=h?'text':'password';lc.type=lp.type;this.textContent=h?'Hide':'Show';this.setAttribute('aria-pressed',h)};
-function label(){return busy?(mode==='up'?'Creating account…':'Signing in…'):(mode==='up'?'Create account':'Sign in')}
-function setBusy(on){busy=on;lb.disabled=on;lb.textContent=label()}
-function setMode(m){
-  mode=m;var up=m==='up';
-  document.getElementById('lh').textContent=up?'Create your account':'Welcome back';
-  document.getElementById('lsub').textContent=up?'Use your Shaff Edits work email. Only people on the team list can join.':'Sign in to see your tasks and content.';
-  document.getElementById('lcw').hidden=!up;
-  document.getElementById('lsw').textContent=up?'Already have an account? Sign in':'New here? Create an account';
-  document.getElementById('lhelp').textContent=up?'Not on the list yet? Ask Shafeeq to add your email.':'Trouble signing in? Ask Shafeeq to check your account.';
-  lp.setAttribute('autocomplete',up?'new-password':'current-password');
-  lp.placeholder=up?'At least 8 characters':'Your password';
-  er.textContent='';lb.textContent=label();lp.value='';lc.value='';
-  (le.value?lp:le).focus();
+var $=function(id){return document.getElementById(id)};
+var fin=$('fin'),fup=$('fup');
+
+// Fill the role and service choices.
+Shaff.ROLES.forEach(function(r){var o=document.createElement('option');o.textContent=r;$('upr').appendChild(o)});
+$('ups').innerHTML=Shaff.SERVICES.map(function(s){return '<label><input type="checkbox" value="'+s.replace(/"/g,'&quot;')+'"><span>'+s.replace(/&/g,'&amp;')+'</span></label>'}).join('');
+
+document.querySelectorAll('.show').forEach(function(b){b.onclick=function(){
+  var i=$(b.dataset.for),h=i.type==='password';i.type=h?'text':'password';
+  if(b.dataset.for==='upp')$('upc').type=i.type;
+  b.textContent=h?'Hide':'Show';b.setAttribute('aria-pressed',h)}});
+
+function show(m){
+  var up=m==='up';fin.hidden=up;fup.hidden=!up;
+  $('inerr').textContent='';$('uperr').textContent='';
+  document.title=(up?'Create account':'Sign in')+' · Shaff Edits Work Tracker';
+  (up?$('upn'):($('ine').value?$('inp'):$('ine'))).focus();
 }
-f.querySelector('.dl').onclick=function(e){var b=e.target.closest('button');if(!b)return;Shaff.startDemo(b.dataset.v);location.replace(HOME)};
-document.getElementById('lsw').onclick=function(){ok.textContent='';setMode(mode==='up'?'in':'up')};
-// Already signed in with a working profile: go straight to the tracker.
-Shaff.currentProfile().then(function(p){if(p)location.replace(HOME)}).catch(function(){});
+document.querySelectorAll('[data-go]').forEach(function(b){b.onclick=function(){$('inok').textContent='';show(b.dataset.go)}});
+
+// Clear the red error state as soon as the person edits that field.
+fup.addEventListener('input',function(e){if(e.target.hasAttribute('aria-invalid'))e.target.removeAttribute('aria-invalid')});
+fup.addEventListener('change',function(e){if(e.target.hasAttribute('aria-invalid'))e.target.removeAttribute('aria-invalid')});
+function setBusy(form,on,label){busy=on;var b=form.querySelector('[type=submit]');b.disabled=on;b.textContent=label}
+function offline(){return navigator.onLine===false?'You are offline. Check your connection and try again.':'Could not reach the server. Try again.'}
+
+// What to say to someone whose account is not approved (yet).
+function statusMsg(p){
+  if(p.status==='pending')return 'Your account is waiting for Shafeeq\'s approval. You can sign in once it is approved.';
+  if(p.status==='rejected')return 'Your account was not approved. Ask Shafeeq if you think this is a mistake.';
+  return '';
+}
+
+// Already signed in and approved: go straight to the tracker.
+Shaff.currentProfile().then(function(p){if(p&&p.status==='approved')location.replace(HOME)}).catch(function(){});
+
 // Arrived from the confirmation email link.
 if(/type=signup|error_description/.test(location.hash)){
   var hp=new URLSearchParams(location.hash.slice(1));
-  if(hp.get('error_description'))er.textContent='That link did not work: '+hp.get('error_description').replace(/\+/g,' ')+'. Sign in, or create the account again.';
-  else ok.textContent='Email confirmed. You can sign in now.';
+  if(hp.get('error_description'))$('inerr').textContent='That link did not work: '+hp.get('error_description').replace(/\+/g,' ')+'.';
+  else $('inok').textContent='Email confirmed. Shafeeq will approve your account, then you can sign in.';
   history.replaceState(null,'',location.pathname);
 }
-async function signUp(email){
-  if(lp.value.length<8){er.textContent='Use at least 8 characters for your password.';lp.focus();return}
-  if(lp.value!==lc.value){er.textContent='The two passwords do not match.';lc.value='';lc.focus();return}
-  var r=await sb.auth.signUp({email:email,password:lp.value,options:{emailRedirectTo:location.origin+location.pathname}});
-  if(r.error){
-    var m=r.error.message||'';
-    if(/database error|not_on_team/i.test(m))er.textContent='This email is not on the team list. Ask Shafeeq to add it, then try again.';
-    else if(/already registered|already exists/i.test(m)){setMode('in');le.value=email;er.textContent='That email already has an account. Sign in instead.'}
-    else if(r.error.status===429)er.textContent='Too many attempts. Try again in a few minutes.';
-    else if(/password/i.test(m))er.textContent=m;
-    else er.textContent='Could not create the account: '+m;
-    return;
-  }
-  // With email confirmation on, Supabase hides whether the email exists: no identities means it does.
-  if(r.data.user&&r.data.user.identities&&r.data.user.identities.length===0){setMode('in');le.value=email;er.textContent='That email already has an account. Sign in instead.';return}
-  if(r.data.session){
-    var p=await Shaff.currentProfile();
-    if(p){location.replace(HOME);return}
-    await sb.auth.signOut();er.textContent='Your account was created but is not set up in the tracker. Ask Shafeeq.';return;
-  }
-  setMode('in');le.value=email;
-  ok.textContent='Account created. Check '+email+' for a confirmation email, click the link, then sign in here.';
-}
-async function signIn(email){
+
+fin.onsubmit=async function(e){
+  e.preventDefault();if(busy)return;
+  var er=$('inerr'),email=$('ine').value.trim().toLowerCase(),pw=$('inp').value;
   var wait=Math.ceil((lockUntil-Date.now())/1000);if(wait>0){er.textContent='Too many tries. Wait '+wait+' seconds.';return}
-  var r=await sb.auth.signInWithPassword({email:email,password:lp.value});
-  if(r.error){
-    if(r.error.code==='email_not_confirmed'||/not confirmed/i.test(r.error.message)){er.textContent='Confirm your email first: open the link we sent to '+email+'.';return}
-    fails++;lp.value='';lp.focus();
-    if(r.error.status===400||/invalid/i.test(r.error.message)){
-      if(fails>=5){lockUntil=Date.now()+15000;fails=0;er.textContent='Too many tries. Wait 15 seconds.'}
-      else er.textContent='Email or password is incorrect.';
-    }else if(r.error.status===429){er.textContent='Too many sign-in attempts. Try again in a few minutes.'}
-    else er.textContent='Could not sign in: '+r.error.message;
-    return;
-  }
-  var p=await Shaff.currentProfile();
-  if(!p){await sb.auth.signOut();er.textContent='Your account is not set up in the tracker yet. Ask Shafeeq to add you.';return}
-  fails=0;location.replace(HOME);
-}
-f.onsubmit=async function(e){
-  e.preventDefault();
-  if(busy)return;
-  var email=le.value.trim().toLowerCase();
-  if(!email||!lp.value){er.textContent='Enter your email and password.';return}
-  er.textContent='';ok.textContent='';setBusy(true);
-  try{await (mode==='up'?signUp(email):signIn(email))}
-  catch(err){er.textContent=navigator.onLine===false?'You are offline. Check your connection and try again.':'Could not reach the server. Try again.'}
-  finally{setBusy(false)}
+  if(!email||!pw){er.textContent='Enter your email and password.';return}
+  er.textContent='';$('inok').textContent='';setBusy(fin,true,'Signing in…');
+  try{
+    var r=await sb.auth.signInWithPassword({email:email,password:pw});
+    if(r.error){
+      if(r.error.code==='email_not_confirmed'||/not confirmed/i.test(r.error.message)){er.textContent='Confirm your email first: open the link we sent to '+email+'.';return}
+      fails++;$('inp').value='';$('inp').focus();
+      if(r.error.status===400||/invalid/i.test(r.error.message)){
+        if(fails>=5){lockUntil=Date.now()+15000;fails=0;er.textContent='Too many tries. Wait 15 seconds.'}
+        else er.textContent='Email or password is incorrect.';
+      }else if(r.error.status===429)er.textContent='Too many sign-in attempts. Try again in a few minutes.';
+      else er.textContent='Could not sign in: '+r.error.message;
+      return;
+    }
+    var p=await Shaff.currentProfile();
+    if(!p){await sb.auth.signOut();er.textContent='Your account has no profile yet. Ask Shafeeq to check it.';return}
+    if(p.status!=='approved'){await sb.auth.signOut();er.textContent=statusMsg(p);return}
+    fails=0;location.replace(HOME);
+  }catch(err){er.textContent=offline()}
+  finally{setBusy(fin,false,'Sign in')}
 };
-le.focus()
+
+fup.onsubmit=async function(e){
+  e.preventDefault();if(busy)return;
+  var er=$('uperr');
+  fup.querySelectorAll('[aria-invalid]').forEach(function(x){x.removeAttribute('aria-invalid')});
+  function bad(el,msg){er.textContent=msg;el.setAttribute('aria-invalid','true');el.focus()}
+  var name=$('upn').value.trim().replace(/\s+/g,' '),role=$('upr').value,phone=$('upph').value.trim(),email=$('upe').value.trim().toLowerCase(),pw=$('upp').value;
+  var services=[].map.call(fup.querySelectorAll('.svc input:checked'),function(x){return x.value});
+  if(name.length<2)return bad($('upn'),'Enter your full name.');
+  if(!role)return bad($('upr'),'Choose your role.');
+  if(!/^\+?[0-9][0-9\s-]{6,18}$/.test(phone))return bad($('upph'),'Enter a phone or WhatsApp number, e.g. +91 98765 43210.');
+  if(!services.length){er.textContent='Pick at least one service you work on.';fup.querySelector('.svc input').focus();return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return bad($('upe'),'Enter a valid email address.');
+  if(pw.length<8)return bad($('upp'),'Use at least 8 characters for your password.');
+  if(pw!==$('upc').value){$('upc').value='';return bad($('upc'),'The two passwords do not match.')}
+  er.textContent='';setBusy(fup,true,'Creating account…');
+  try{
+    var r=await sb.auth.signUp({email:email,password:pw,options:{
+      emailRedirectTo:location.origin+location.pathname,
+      data:{full_name:name,role_title:role,phone:phone,services:services}
+    }});
+    if(r.error){
+      var m=r.error.message||'';
+      if(/already registered|already exists/i.test(m)){show('in');$('ine').value=email;$('inerr').textContent='That email already has an account. Sign in instead.'}
+      else if(r.error.status===429)er.textContent='Too many attempts. Try again in a few minutes.';
+      else if(/password/i.test(m))er.textContent=m;
+      else er.textContent='Could not create the account: '+m;
+      return;
+    }
+    // With email confirmation on, Supabase hides whether the email exists: no identities means it does.
+    if(r.data.user&&r.data.user.identities&&r.data.user.identities.length===0){show('in');$('ine').value=email;$('inerr').textContent='That email already has an account. Sign in instead.';return}
+    var signedIn=!!r.data.session;
+    if(signedIn){
+      var p=await Shaff.currentProfile();
+      if(p&&p.status==='approved'){location.replace(HOME);return}
+      await sb.auth.signOut();
+    }
+    fup.reset();show('in');$('ine').value=email;
+    $('inok').textContent=signedIn
+      ?'Account created. Shafeeq will approve it, then you can sign in.'
+      :'Account created. Check '+email+' for a confirmation email and click the link. Shafeeq will then approve your account.';
+  }catch(err){er.textContent=offline()}
+  finally{setBusy(fup,false,'Create account')}
+};
+
+if(location.hash==='#signup'){history.replaceState(null,'',location.pathname);show('up')}else $('ine').focus();
 })();
 </script>
 </body>

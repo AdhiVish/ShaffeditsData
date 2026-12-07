@@ -97,6 +97,15 @@
     from: null
   };
 
+  // Signed-in profile and, for the owner, everyone with an account (from Supabase).
+  var me = null;
+  var members = [];
+  var membersErr = '';
+
+  function ownerName() {
+    return me && me.is_owner ? me.full_name : 'Shafeeq';
+  }
+
   var app = document.getElementById('app');
   var tabsEl = document.getElementById('tabs');
   var now = new Date();
@@ -461,8 +470,53 @@
       (ed ? '<div class="acts"><button class="btn ghost danger" data-act="tdel">' + (state.delArm ? 'Tap again to delete' : 'Delete task') + '</button></div>' : '') + '</div>';
   }
 
+  async function memberAction(a, b) {
+    if (a !== 'mreload') {
+      var m = members.filter(function (x) { return x.id === b.dataset.mid; })[0];
+      if (!m) return;
+      var approve = a === 'mapprove';
+      b.disabled = true;
+      try {
+        await Shaff.setMemberStatus(m.id, approve ? 'approved' : 'rejected');
+        if (!approve) delete PEOPLE[m.full_name];
+        toast(approve ? m.full_name + ' can now sign in.' : m.full_name + ' no longer has access.');
+      } catch (e) {
+        toast('Could not update ' + m.full_name + '. Try again.');
+      }
+    }
+    await refreshMembers();
+    render();
+  }
+
+  // Owner: new accounts waiting for approval, plus everyone who has an account.
+  function membersPanel() {
+    if (membersErr) return '<section class="panel members"><h2>Members</h2><p class="empty">' + esc(membersErr) + '</p><button class="btn ghost" data-act="mreload">Try again</button></section>';
+    var pending = members.filter(function (m) { return m.status === 'pending'; });
+    var others = members.filter(function (m) { return m.status !== 'pending'; });
+
+    function card(m) {
+      var when = new Date(m.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      var tel = (m.phone || '').replace(/[^0-9+]/g, '');
+      var wa = tel.replace(/^\+/, '');
+      return '<div class="mem"><div class="mi"><div class="t">' + esc(m.full_name) + (m.is_owner ? ' <span class="tag st4">Owner</span>' : '') + '</div>' +
+        '<div class="sub">' + esc(m.role_title) + ' · ' + esc(m.email) + '</div>' +
+        (m.phone ? '<div class="sub"><a href="tel:' + esc(tel) + '">' + esc(m.phone) + '</a>' + (wa ? ' · <a href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '</div>' : '') +
+        (m.services && m.services.length ? '<div class="msvc">' + m.services.map(function (s) { return '<span class="tag st0">' + esc(s) + '</span>'; }).join('') + '</div>' : '') +
+        '<div class="sub">Signed up ' + when + '</div></div>' +
+        '<div class="ma">' + (m.is_owner ? '' :
+          (m.status === 'pending'
+            ? '<button class="btn" data-act="mapprove" data-mid="' + esc(m.id) + '">Approve</button><button class="btn ghost" data-act="mreject" data-mid="' + esc(m.id) + '">Reject</button>'
+            : '<span class="tag ' + (m.status === 'approved' ? 'st3' : 'st0') + '">' + (m.status === 'approved' ? 'Approved' : 'Rejected') + '</span>' +
+              '<button class="btn ghost" data-act="' + (m.status === 'approved' ? 'mreject' : 'mapprove') + '" data-mid="' + esc(m.id) + '">' + (m.status === 'approved' ? 'Remove access' : 'Approve') + '</button>')) + '</div></div>';
+    }
+
+    return '<section class="panel members"><h2>Waiting for approval' + (pending.length ? ' <span class="tag st1">' + pending.length + '</span>' : '') + '</h2>' +
+      (pending.length ? pending.map(card).join('') : '<p class="empty">No new accounts waiting. People sign up from the sign-in page.</p>') + '</section>' +
+      (others.length ? '<section class="panel members"><h2>All accounts</h2>' + others.map(card).join('') + '</section>' : '');
+  }
+
   function teamView() {
-    return '<div class="people">' + Object.keys(PEOPLE).map(function (p) {
+    return membersPanel() + '<div class="people">' + Object.keys(PEOPLE).map(function (p) {
       var l = tasks.filter(function (t) {
         return t.owner === p;
       });
@@ -791,6 +845,10 @@
     var b = e.target.closest('[data-act]');
     if (!b) return;
     var a = b.dataset.act;
+    if (a === 'mapprove' || a === 'mreject' || a === 'mreload') {
+      memberAction(a, b);
+      return;
+    }
 
     if (a === 'new') {
       var isI = state.cDiv === 'ideation';
@@ -1082,7 +1140,7 @@
   });
 
   function cname() {
-    return state.viewer === 'Owner' ? 'Shafeeq' : state.viewer;
+    return state.viewer === 'Owner' ? ownerName() : state.viewer;
   }
 
   function ago(ts) {
@@ -1371,7 +1429,7 @@
   function hero(L, s, mine) {
     var hr = now.getHours();
     var g = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
-    var nm = mine ? state.viewer : 'Shafeeq';
+    var nm = mine ? state.viewer : ownerName();
     var lines = ['Small steps, shipped daily.', 'Make something people remember.', 'Clear status, calm team.', 'Ship it, then celebrate it.', 'Good work deserves a good finish.'];
     var line = lines[now.getDate() % lines.length];
     var today = L.filter(function (t) {
@@ -1409,22 +1467,40 @@
   function render(anim) {
     tabs();
     app.innerHTML = state.tab === 'overview' ? overview() : state.tab === 'tasks' ? tasksView() : state.tab === 'content' ? contentView() : teamView();
-    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">' + (state.demo ? 'Demo mode: sample data saved in this browser only. Sign out and create an account to use the real tracker.' : 'Tasks and content are kept in this browser for now. Sign-in is real; shared tasks and content are coming next.') + '</p>');
+    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Tasks and content are kept in this browser for now. Shared tasks and content are coming next.</p>');
     if (anim && !RM) enter();
   }
 
+  // Approved members from Supabase join the people you can assign work to.
+  function addMembers(list) {
+    members = list;
+    list.forEach(function (m) {
+      if (m.status === 'approved' && !m.is_owner) PEOPLE[m.full_name] = m.role_title;
+    });
+  }
+
+  async function refreshMembers() {
+    try {
+      addMembers(await Shaff.listMembers());
+      membersErr = '';
+    } catch (e) {
+      membersErr = 'Could not load members. Check your connection and try again.';
+    }
+  }
+
   // Sign-in comes from Supabase (see js/supa.js). The profile's `viewer` is
-  // 'Owner' for the owner or the person's name, as the rest of the app expects.
-  function startApp(p) {
+  // 'Owner' for the owner or the person's full name, as the rest of the app expects.
+  async function startApp(p) {
+    me = p;
     state.viewer = p.viewer;
-    state.demo = !!p.demo;
     state.tab = 'overview';
-    document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(p.display_name) + (p.is_owner ? ' (Owner)' : '') + '</b>' + (p.demo ? ' <span class="tag st3">Demo</span>' : '') + '</span><button class="btn ghost" id="so" type="button">Sign out</button>';
+    if (p.is_owner) await refreshMembers();
+    else PEOPLE[p.full_name] = PEOPLE[p.full_name] || p.role_title;
+    document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(p.full_name) + (p.is_owner ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
     document.getElementById('so').onclick = async function () {
       this.disabled = true;
       stopVoice();
-      if (state.demo) Shaff.endDemo();
-      else try {
+      try {
         await Shaff.sb.auth.signOut();
       } catch (e) {}
       location.replace('login.html');
@@ -1440,11 +1516,12 @@
 
   // Signed out in another tab, or the session could not be refreshed.
   Shaff.sb.auth.onAuthStateChange(function (event) {
-    if (event === 'SIGNED_OUT' && !state.demo) toLogin();
+    if (event === 'SIGNED_OUT') toLogin();
   });
 
   document.body.style.visibility = 'hidden';
   Shaff.currentProfile().then(function (p) {
-    if (p) startApp(p); else toLogin();
+    if (p && p.status === 'approved') startApp(p);
+    else Shaff.sb.auth.signOut().finally(toLogin);
   }).catch(toLogin);
 })();
