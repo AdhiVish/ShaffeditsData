@@ -87,7 +87,26 @@
     must(await sb.from('task_comments').delete().eq('id', id));
   }
 
+  // Owner only (supabase/03_invites.sql): work emails the owner has added.
+  // Signing up with one of these emails approves the account straight away.
+  var INVITE_FIELDS = 'email, full_name, role_title, phone, services, created_at';
+
+  async function listInvites() {
+    return must(await sb.from('member_invites').select(INVITE_FIELDS).order('created_at', { ascending: false })) || [];
+  }
+
+  async function addInvite(inv) {
+    return must(await sb.from('member_invites').insert(inv).select(INVITE_FIELDS).single());
+  }
+
+  async function removeInvite(email) {
+    must(await sb.from('member_invites').delete().eq('email', email));
+  }
+
   window.Shaff = {
+    listInvites: listInvites,
+    addInvite: addInvite,
+    removeInvite: removeInvite,
     sb: sb,
     ROLES: ROLES,
     SERVICES: SERVICES,

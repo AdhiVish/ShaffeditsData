@@ -1062,6 +1062,117 @@ button.tile:active {
   color: var(--blue);
 }
 
+/* Team tab: owner adds members by work email */
+.addm {
+  display: grid;
+  gap: 12px;
+}
+
+.addm .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.addm label,
+.addm fieldset {
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.addm fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.addm legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+
+.addm input,
+.addm select {
+  background: var(--soft);
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 44px;
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+}
+
+.addm input:focus-visible,
+.addm select:focus-visible {
+  border-color: var(--blue);
+  background: #fff;
+  outline: none;
+}
+
+.addm input[aria-invalid="true"],
+.addm select[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.addm .svcs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.addm .svcs label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.addm .svcs input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--blue);
+}
+
+.addm .svcs label:has(input:checked) {
+  background: #e6e9ff;
+}
+
+.addm .svcs label:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.addm .err {
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 1em;
+}
+
+.addm .acts {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 560px) {
+  .addm .fields {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Shared with client, split by cadence */
 .cad {
   display: grid;

@@ -42,6 +42,7 @@
   var me = null;
   var members = [];
   var membersErr = '';
+  var invites = [];
 
   function ownerName() {
     return me && me.is_owner ? me.full_name : 'Owner';
@@ -517,9 +518,9 @@
               '<button class="btn ghost" data-act="' + (m.status === 'approved' ? 'mreject' : 'mapprove') + '" data-mid="' + esc(m.id) + '">' + (m.status === 'approved' ? 'Remove access' : 'Approve') + '</button>')) + '</div></div>';
     }
 
-    return '<section class="panel members"><h2>Waiting for approval' + (pending.length ? ' <span class="tag st1">' + pending.length + '</span>' : '') + '</h2>' +
+    return addMemberForm() + '<section class="panel members"><h2>Waiting for approval' + (pending.length ? ' <span class="tag st1">' + pending.length + '</span>' : '') + '</h2>' +
       (pending.length ? pending.map(card).join('') : '<p class="empty">No new accounts waiting. People sign up from the sign-in page.</p>') + '</section>' +
-      (others.length ? '<section class="panel members"><h2>All accounts</h2>' + others.map(card).join('') + '</section>' : '');
+      (others.length ? '<section class="panel members"><h2>All accounts</h2>' + others.map(card).join('') + '</section>' : '') + invitesPanel();
   }
 
   function teamView() {
@@ -835,6 +836,22 @@
     var a = b.dataset.act;
     if (a === 'mapprove' || a === 'mreject' || a === 'mreload') {
       memberAction(a, b);
+      return;
+    }
+    if (a === 'irem') {
+      if (b.dataset.arm !== '1') {
+        b.dataset.arm = '1';
+        b.textContent = 'Tap again to remove';
+        return;
+      }
+      b.disabled = true;
+      Shaff.removeInvite(b.dataset.email).then(refreshMembers).then(function () {
+        render();
+        toast('Email removed.');
+      }).catch(function () {
+        b.disabled = false;
+        toast('Could not remove the email. Try again.');
+      });
       return;
     }
 
@@ -1472,12 +1489,98 @@
 
   async function refreshMembers() {
     try {
-      addMembers(await Shaff.listMembers());
+      var res = await Promise.all([Shaff.listMembers(), Shaff.listInvites()]);
+      addMembers(res[0]);
+      invites = res[1];
       membersErr = '';
     } catch (e) {
       membersErr = 'Could not load members. Check your connection and try again.';
     }
   }
+
+  // Owner: add a member's work email so they can sign up and get straight in.
+  function addMemberForm() {
+    return '<section class="panel members"><h2>Add a team member</h2>' +
+      '<p class="sub" style="margin:-4px 0 12px">Enter their work email. They then tap "Create account" on the sign-in page with that email and choose their own password. They get in straight away, no approval needed.</p>' +
+      '<form class="addm" id="addm" novalidate>' +
+      '<div class="fields">' +
+      '<label for="am-email">Work email<input id="am-email" type="email" autocomplete="off" required placeholder="name@shaffedits.com"></label>' +
+      '<label for="am-name">Full name<input id="am-name" autocomplete="off" required maxlength="80" placeholder="e.g. Priya Raman"></label>' +
+      '<label for="am-role">Role<select id="am-role" required><option value="">Choose a role</option>' + Shaff.ROLES.map(function (r) { return '<option>' + esc(r) + '</option>'; }).join('') + '</select></label>' +
+      '<label for="am-phone">Phone / WhatsApp (optional)<input id="am-phone" type="tel" autocomplete="off" maxlength="30" placeholder="+91 98765 43210"></label>' +
+      '</div>' +
+      '<fieldset><legend>Services they work on (optional)</legend><div class="svcs">' + Shaff.SERVICES.map(function (s) { return '<label><input type="checkbox" class="am-svc" value="' + esc(s) + '">' + esc(s) + '</label>'; }).join('') + '</div></fieldset>' +
+      '<p class="err" id="am-err" role="alert"></p>' +
+      '<div class="acts"><button class="btn" type="submit">Add member</button></div>' +
+      '</form></section>';
+  }
+
+  function invitesPanel() {
+    if (!invites.length) return '';
+    var byEmail = {};
+    members.forEach(function (m) { byEmail[m.email] = m; });
+    return '<section class="panel members"><h2>Added work emails <span class="tag st0">' + invites.length + '</span></h2>' + invites.map(function (v) {
+      var m = byEmail[v.email];
+      return '<div class="mem"><div class="mi"><div class="t">' + esc(v.full_name) + '</div>' +
+        '<div class="sub">' + esc(v.role_title) + ' · ' + esc(v.email) + '</div>' +
+        (v.services && v.services.length ? '<div class="msvc">' + v.services.map(function (s) { return '<span class="tag st0">' + esc(s) + '</span>'; }).join('') + '</div>' : '') +
+        '</div><div class="ma">' + (m ? '<span class="tag st3">Signed up</span>' : '<span class="tag st1">Not signed up yet</span>') +
+        '<button class="btn ghost" data-act="irem" data-email="' + esc(v.email) + '" aria-label="Remove ' + esc(v.email) + ' from added emails">Remove</button></div></div>';
+    }).join('') +
+      '<p class="sub" style="margin-top:8px">Removing an email stops new sign-ups with it. To block someone who already signed up, use Remove access under All accounts.</p></section>';
+  }
+
+  async function submitAddMember(form) {
+    var err = form.querySelector('#am-err');
+    var f = {
+      email: form.querySelector('#am-email'),
+      name: form.querySelector('#am-name'),
+      role: form.querySelector('#am-role'),
+      phone: form.querySelector('#am-phone')
+    };
+    Object.keys(f).forEach(function (k) { f[k].removeAttribute('aria-invalid'); });
+    var email = f.email.value.trim().toLowerCase();
+    var name = f.name.value.trim();
+    var bad = null;
+    var msg = '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { bad = f.email; msg = 'Enter a valid work email.'; }
+    else if (members.some(function (m) { return m.email === email && m.is_owner; })) { bad = f.email; msg = 'That is an owner email.'; }
+    else if (invites.some(function (v) { return v.email === email; })) { bad = f.email; msg = 'This email is already added.'; }
+    else if (!name) { bad = f.name; msg = 'Enter their full name.'; }
+    else if (!f.role.value) { bad = f.role; msg = 'Choose their role.'; }
+    if (bad) {
+      bad.setAttribute('aria-invalid', 'true');
+      err.textContent = msg;
+      bad.focus();
+      return;
+    }
+    var btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    err.textContent = '';
+    try {
+      await Shaff.addInvite({
+        email: email,
+        full_name: name,
+        role_title: f.role.value,
+        phone: f.phone.value.trim(),
+        services: Array.prototype.slice.call(form.querySelectorAll('.am-svc:checked')).map(function (c) { return c.value; })
+      });
+      await refreshMembers();
+      render();
+      var signed = members.some(function (m) { return m.email === email; });
+      toast(signed ? name + ' already had an account and is now approved.' : name + ' can now create an account with ' + email + '.');
+    } catch (e) {
+      btn.disabled = false;
+      err.textContent = e && e.code === '23505' ? 'This email is already added.' : 'Could not add this member. Check the details and try again.';
+    }
+  }
+
+  app.addEventListener('submit', function (e) {
+    if (e.target.id === 'addm') {
+      e.preventDefault();
+      submitAddMember(e.target);
+    }
+  });
 
   // Sign-in comes from Supabase (see js/supa.js). The profile's `viewer` is
   // 'Owner' for the owner or the person's full name, as the rest of the app expects.
