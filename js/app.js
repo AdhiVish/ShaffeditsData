@@ -9,6 +9,8 @@
     'Sana': 'Meta ads manager',
     'Rifa': 'Media coordinator'
   };
+  // How often the work is delivered to the client.
+  var CAD = ['Daily', 'Weekly', 'Monthly'];
   var CLIENTS = ['Kaveri Silks', 'Brew Lane Cafe', 'Nimbus Fitness', 'Orchid Dental'];
 
   var RAW = [
@@ -42,8 +44,20 @@
     ['Search campaign setup', 'Orchid Dental', 'Google Ads & SEO', 'Sana', 'In progress', 2],
     ['Local SEO audit, Chennai', 'Kaveri Silks', 'Google Ads & SEO', 'Shuaib', 'In review', 1],
     ['Keyword and content plan', 'Brew Lane Cafe', 'Google Ads & SEO', 'Shuaib', 'To do', 6],
-    ['Monthly SEO report', 'Nimbus Fitness', 'Google Ads & SEO', 'Rifa', 'Shared with client', -4, -4]
+    ['Monthly SEO report', 'Nimbus Fitness', 'Google Ads & SEO', 'Rifa', 'Shared with client', -4, -4],
+    ['Daily story post', 'Kaveri Silks', 'Content', 'Rukshanda', 'Shared with client', 0, 0],
+    ['Daily ad spend check', 'Nimbus Fitness', 'Meta Ads', 'Sana', 'Shared with client', -1, -1],
+    ['Daily community replies', 'Brew Lane Cafe', 'Content', 'Rukshanda', 'In progress', 0]
   ];
+
+  // Sample cadence: from the title where it says so, otherwise by kind of work.
+  function guessCad(t) {
+    var x = (t.title || '').toLowerCase();
+    if (/daily/.test(x)) return 'Daily';
+    if (/weekly/.test(x)) return 'Weekly';
+    if (/monthly|calendar|report|website|landing|logo|seo|campaign|video|banner/.test(x) || t.service === 'Website') return 'Monthly';
+    return 'Weekly';
+  }
 
   var tasks = RAW.map(function (r, i) {
     return {
@@ -59,6 +73,9 @@
       done: r[6] === undefined ? null : r[6]
     };
   });
+  tasks.forEach(function (t) {
+    t.cadence = guessCad(t);
+  });
 
   var state = {
     tab: 'overview',
@@ -67,6 +84,7 @@
     fPerson: '',
     fStatus: '',
     fClient: '',
+    fCad: '',
     q: '',
     cClient: '',
     cStatus: '',
@@ -181,7 +199,7 @@
       tile('Overdue', s.late, '', s.late ? 'Needs a nudge today' : 'All on schedule', 't-white' + (s.late ? ' bad' : ''), nav('tasks', { fStatus: 'Overdue' })) +
       tile('Approved, not shared', s.ready, '', s.ready ? 'Waiting to go to client' : 'Nothing waiting', 't-blue', nav('tasks', { fStatus: 'Approved' })) +
       tile('Shared with client', s.done, ' / ' + s.total, (s.ontime === null ? '' : s.ontime + '% shared on time'), 't-white', nav('tasks', { fStatus: 'Shared with client' })) + '</div>';
-    h += '<div class="grid">';
+    h += '<div class="grid">' + cadPanel(L);
     var counts = STAT.map(function (x) {
       return L.filter(function (t) {
         return t.status === x;
@@ -227,6 +245,18 @@
       h += '<section class="panel"><h2>Team load</h2>' + rowsFor(Object.keys(PEOPLE), 'owner', true) + '</section>';
     }
     return h + '</div>';
+  }
+
+  // "Shared with client" split by cadence: Daily, Weekly, Monthly.
+  function cadPanel(L) {
+    return '<section class="panel wide"><h2>Shared with client by cadence</h2><div class="cad">' + CAD.map(function (c) {
+      var l = L.filter(function (t) {
+        return t.cadence === c;
+      });
+      var q = stats(l);
+      return '<button class="go cadc" ' + nav('tasks', { fStatus: 'Shared with client', fCad: c }) + ' aria-label="' + c + ': ' + q.done + ' of ' + q.total + ' shared"><span class="ck">' + c + '</span><b class="num">' + q.done + '<small> / ' + q.total + '</small></b><span class="sub">' +
+        (q.total ? (q.ontime === null ? 'None shared yet' : q.ontime + '% on time') : 'No ' + c.toLowerCase() + ' tasks') + '</span></button>';
+    }).join('') + '</div></section>';
   }
 
   function tile(k, n, suf, s, c, go) {
@@ -284,7 +314,8 @@
           notes: t.notes || '',
           comments: t.comments || [],
           due: isoToOff(t.due),
-          done: t.done ? isoToOff(t.done) : null
+          done: t.done ? isoToOff(t.done) : null,
+          cadence: CAD.indexOf(t.cadence) > -1 ? t.cadence : guessCad(t)
         };
       });
     } catch (e) {}
@@ -308,7 +339,8 @@
           notes: t.notes,
           comments: t.comments || [],
           due: iso(t.due),
-          done: t.done == null ? null : iso(t.done)
+          done: t.done == null ? null : iso(t.done),
+          cadence: t.cadence
         };
       })));
     } catch (e) {}
@@ -352,6 +384,7 @@
         (!state.fPerson || t.owner === state.fPerson) &&
         statusMatch(t, state.fStatus) &&
         (!state.fClient || t.client === state.fClient) &&
+        (!state.fCad || t.cadence === state.fCad) &&
         (!state.q || ((t.title || '') + t.client + t.service + t.owner + (t.notes || '')).toLowerCase().indexOf(state.q.toLowerCase()) > -1);
     }).sort(function (a, b) {
       return (isDone(a) - isDone(b)) || (a.due - b.due);
@@ -363,7 +396,7 @@
     return '<div class="tbl"><table><thead><tr><th>Task</th><th>Client</th><th>Service</th><th>Assigned to</th><th>Due</th><th>Status</th></tr></thead><tbody>' +
       (f.length ? f.map(function (t) {
         var can = canEditT(t);
-        return '<tr><td><button class="lnk" data-act="topen" data-id="' + t.id + '">' + esc(t.title || 'Untitled task') + '<span class="ed">' + (can ? 'Edit' : 'View') + '</span>' + ccBadge(t) + '</button></td><td>' + esc(t.client) + '</td><td>' + esc(t.service) + '</td><td>' + esc(t.owner) + '</td><td class="num">' + dueText(t) + '</td><td>' +
+        return '<tr><td><button class="lnk" data-act="topen" data-id="' + t.id + '">' + esc(t.title || 'Untitled task') + '<span class="ed">' + (can ? 'Edit' : 'View') + '</span>' + ccBadge(t) + '</button></td><td>' + esc(t.client) + '</td><td>' + esc(t.service) + '<div class="sub">' + esc(t.cadence) + '</div></td><td>' + esc(t.owner) + '</td><td class="num">' + dueText(t) + '</td><td>' +
           (can ? '<select class="st" data-id="' + t.id + '" aria-label="Status of ' + esc(t.title) + '">' + STAT.map(function (x) {
             return '<option' + (x === t.status ? ' selected' : '') + '>' + x + '</option>';
           }).join('') + '</select>' : pill(t.status)) + '</td></tr>';
@@ -372,7 +405,7 @@
   }
 
   function topbar() {
-    var on = state.fService || state.fPerson || state.fStatus || state.fClient || state.q;
+    var on = state.fService || state.fPerson || state.fStatus || state.fClient || state.fCad || state.q;
     if (!state.from && !on) return '';
     return '<div class="acts" style="margin-bottom:12px">' + (state.from ? '<button class="btn ghost" data-act="goback">← Back to ' + (state.from === 'team' ? 'team' : 'overview') + '</button>' : '') +
       (on ? '<button class="btn ghost" data-act="clear">Clear filters</button><span class="sub" style="color:var(--mute-inv)">' + tasksFiltered().length + ' task' + (tasksFiltered().length === 1 ? '' : 's') + ' shown</span>' : '') + '</div>';
@@ -401,6 +434,7 @@
       '<select id="fService" aria-label="Service">' + opts(SERV, state.fService, 'All services') + '</select>' +
       (mine ? '' : '<select id="fPerson" aria-label="Person">' + opts(Object.keys(PEOPLE), state.fPerson, 'Everyone') + '</select>') +
       '<select id="fClient" aria-label="Client">' + opts(CLIENTS, state.fClient, 'All clients') + '</select>' +
+      '<select id="fCad" aria-label="Cadence">' + opts(CAD, state.fCad, 'Any cadence') + '</select>' +
       '<select id="fStatus" aria-label="Status">' + opts(['Overdue', 'Open', 'Due today', 'Shared this week'].concat(STAT), state.fStatus, 'Any status') + '</select></div><div id="tres">' + tasksTable() + '</div>';
   }
 
@@ -422,7 +456,7 @@
       '<div class="fields"><label>Client' + sel('client', CLIENTS) + '</label><label>Service' + sel('service', SERV) + '</label><label>Assigned to' + '<select data-tf="owner"' + dis + '>' + owners.map(function (x) {
         return '<option' + (x === t.owner ? ' selected' : '') + '>' + esc(x) + '</option>';
       }).join('') + '</select></label>' +
-      '<label>Due date<input type="date" data-tf="due" value="' + iso(t.due) + '"' + dis + '></label><label>Status' + sel('status', STAT) + '</label></div>' +
+      '<label>Due date<input type="date" data-tf="due" value="' + iso(t.due) + '"' + dis + '></label><label>Status' + sel('status', STAT) + '</label><label>Cadence' + sel('cadence', CAD) + '</label></div>' +
       '<label>Notes or brief<textarea data-tf="notes" style="min-height:160px" placeholder="Add the brief, links to review, or anything the team should know."' + dis + '>' + esc(t.notes || '') + '</textarea></label>' + commentsHTML(t) +
       (ed ? '<div class="acts"><button class="btn ghost danger" data-act="tdel">' + (state.delArm ? 'Tap again to delete' : 'Delete task') + '</button></div>' : '') + '</div>';
   }
@@ -725,7 +759,7 @@
   }
 
   function resetFilters() {
-    state.fService = state.fPerson = state.fStatus = state.fClient = state.q = '';
+    state.fService = state.fPerson = state.fStatus = state.fClient = state.fCad = state.q = '';
     state.cClient = state.cStatus = state.cFormat = state.cq = '';
   }
 
@@ -836,6 +870,7 @@
         service: SERV[0],
         owner: state.viewer === 'Owner' ? Object.keys(PEOPLE)[0] : state.viewer,
         status: 'To do',
+        cadence: 'Weekly',
         notes: '',
         due: 3,
         done: null

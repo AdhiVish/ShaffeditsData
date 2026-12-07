@@ -1003,6 +1003,59 @@ button.tile:active {
   margin-left: 5px;
 }
 
+/* Shared with client, split by cadence */
+.cad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cad .cadc {
+  display: grid;
+  gap: 2px;
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 12px;
+  min-height: 44px;
+  text-decoration: none;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.cad .cadc:hover,
+.cad .cadc:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 2px var(--blue);
+}
+
+.cad .ck {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.cad b {
+  font-family: var(--display);
+  font-size: 26px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.cad b small {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+@media (max-width: 420px) {
+  .cad .cadc {
+    padding: 10px 8px;
+  }
+
+  .cad b {
+    font-size: 22px;
+  }
+}
+
 .pc h3 .go {
   font-family: var(--display);
   font-size: 17px;
