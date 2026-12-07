@@ -15,15 +15,6 @@
     return Object.keys(seen).sort(function (a, b) { return a.localeCompare(b); });
   }
 
-  // Cadence for tasks saved before cadence existed: from the title, otherwise by kind of work.
-  function guessCad(t) {
-    var x = (t.title || '').toLowerCase();
-    if (/daily/.test(x)) return 'Daily';
-    if (/weekly/.test(x)) return 'Weekly';
-    if (/monthly|calendar|report|website|landing|logo|seo|campaign|video|banner/.test(x) || t.service === 'Website') return 'Monthly';
-    return 'Weekly';
-  }
-
   var tasks = [];
   var content = [];
 
@@ -59,8 +50,6 @@
   var app = document.getElementById('app');
   var tabsEl = document.getElementById('tabs');
   var now = new Date();
-
-  loadT();
 
   function fmt(o) {
     var d = new Date(now.getTime() + o * 864e5);
@@ -262,8 +251,11 @@
     return state.viewer === 'Owner' || t.owner === state.viewer;
   }
 
-  var TKEY = 'shaff-tasks-v3';
-  var HAD = false;
+  // Tasks and comments live in Supabase (supabase/02_tasks.sql), shared by the whole team.
+  // In the app a task keeps the person's name in `owner`; the database stores their id.
+  var nameById = {};
+  var idByName = {};
+  var tasksErr = '';
 
   function isoToOff(x) {
     var q = x.split('-');
@@ -272,54 +264,99 @@
     return Math.round((d - t0) / 864e5);
   }
 
-  function loadT() {
+  function buildNames() {
+    nameById = {};
+    idByName = {};
+    var list = me && me.is_owner ? members : (me ? [me] : []);
+    list.forEach(function (m) {
+      if (m.is_owner) return;
+      nameById[m.id] = m.full_name;
+      if (m.status === 'approved') idByName[m.full_name] = m.id;
+    });
+  }
+
+  function fromRow(r) {
+    return {
+      id: r.id,
+      title: r.title || '',
+      client: r.client || '',
+      service: r.service,
+      owner_id: r.owner_id,
+      owner: r.owner_id ? (nameById[r.owner_id] || 'Former member') : '',
+      status: r.status,
+      notes: r.notes || '',
+      comments: [],
+      due: isoToOff(r.due),
+      done: r.done_on ? isoToOff(r.done_on) : null,
+      cadence: r.cadence
+    };
+  }
+
+  function fromComment(c) {
+    return {
+      id: c.id,
+      author: c.author_name || 'Someone',
+      author_id: c.author_id,
+      text: c.body,
+      ts: Date.parse(c.created_at),
+      parent: c.parent_id
+    };
+  }
+
+  async function loadTasks() {
     try {
-      var r = localStorage.getItem(TKEY);
-      if (!r) return;
-      var a = JSON.parse(r);
-      if (!Array.isArray(a)) return;
-      HAD = true;
-      tasks = a.map(function (t) {
-        return {
-          id: t.id,
-          title: t.title,
-          client: t.client,
-          service: t.service,
-          owner: t.owner,
-          status: t.status,
-          notes: t.notes || '',
-          comments: t.comments || [],
-          due: isoToOff(t.due),
-          done: t.done ? isoToOff(t.done) : null,
-          cadence: CAD.indexOf(t.cadence) > -1 ? t.cadence : guessCad(t)
-        };
+      var res = await Promise.all([Shaff.listTasks(), Shaff.listComments()]);
+      buildNames();
+      var list = res[0].map(fromRow);
+      var byId = {};
+      list.forEach(function (t) { byId[t.id] = t; });
+      res[1].forEach(function (c) {
+        if (byId[c.task_id]) byId[c.task_id].comments.push(fromComment(c));
       });
-    } catch (e) {}
+      tasks = list;
+      tasksErr = '';
+    } catch (e) {
+      tasksErr = 'Could not load tasks. Check your connection and refresh the page.';
+    }
   }
 
-  function saveT() {
-    clearTimeout(window._st);
-    window._st = setTimeout(saveTNow, 300);
+  // Edits are batched per task and sent shortly after you stop typing.
+  var pending = {};
+  var saveTimer = null;
+
+  function queueT(id, patch) {
+    pending[id] = Object.assign(pending[id] || {}, patch);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushT, 500);
   }
 
-  function saveTNow() {
-    try {
-      localStorage.setItem(TKEY, JSON.stringify(tasks.map(function (t) {
-        return {
-          id: t.id,
-          title: t.title,
-          client: t.client,
-          service: t.service,
-          owner: t.owner,
-          status: t.status,
-          notes: t.notes,
-          comments: t.comments || [],
-          due: iso(t.due),
-          done: t.done == null ? null : iso(t.done),
-          cadence: t.cadence
-        };
-      })));
-    } catch (e) {}
+  async function flushT() {
+    clearTimeout(saveTimer);
+    var batch = pending;
+    pending = {};
+    var ids = Object.keys(batch);
+    for (var i = 0; i < ids.length; i++) {
+      try {
+        await Shaff.updateTask(+ids[i], batch[ids[i]]);
+        flashSaved();
+      } catch (e) {
+        toast('Could not save your change. Check your connection and try again.');
+      }
+    }
+  }
+
+  function hasPending() {
+    return Object.keys(pending).length > 0;
+  }
+
+  // Database columns for a change made in the app.
+  function patchFor(t, f) {
+    if (f === 'owner') return { owner_id: idByName[t.owner] || null };
+    if (f === 'due') return { due: iso(t.due) };
+    if (f === 'status') return { status: t.status, done_on: t.done == null ? null : iso(t.done) };
+    var p = {};
+    p[f] = t[f];
+    return p;
   }
 
   function flashSaved() {
@@ -336,13 +373,16 @@
     var t = findT(state.taskEdit);
     if (!t || !canEditT(t)) return;
     if (f === 'due') {
-      if (v) t.due = isoToOff(v);
+      if (!v) return;
+      t.due = isoToOff(v);
     } else if (f === 'status') {
       t.status = v;
       t.done = isDone(t) ? 0 : null;
+    } else if (f === 'owner') {
+      t.owner = v;
+      t.owner_id = idByName[v] || null;
     } else t[f] = v;
-    saveT();
-    flashSaved();
+    queueT(t.id, patchFor(t, f));
   }
 
   function statusMatch(t, st) {
@@ -568,13 +608,16 @@
 
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
-      saveTNow();
+      if (hasPending()) flushT();
       saveCNow();
+    } else if (me && !state.taskEdit && !hasPending() && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) {
+      // Back on the tab: pick up what teammates changed meanwhile.
+      loadTasks().then(function () { render(); });
     }
   });
 
   window.addEventListener('pagehide', function () {
-    saveTNow();
+    if (hasPending()) flushT();
     saveCNow();
   });
 
@@ -866,23 +909,27 @@
     } else if (a === 'addlink') {
       addLink();
     } else if (a === 'tnew') {
-      var nt = {
-        id: Date.now(),
+      if (b.disabled) return;
+      b.disabled = true;
+      Shaff.createTask({
         title: '',
         client: state.fClient || '',
         service: SERV[0],
-        owner: state.viewer === 'Owner' ? (state.fPerson || '') : state.viewer,
+        owner_id: me.is_owner ? (idByName[state.fPerson] || null) : me.id,
         status: 'To do',
         cadence: 'Weekly',
-        notes: '',
-        due: 3,
-        done: null
-      };
-      tasks.unshift(nt);
-      state.taskEdit = nt.id;
-      saveT();
-      render(true);
-      window.scrollTo(0, 0);
+        due: iso(3)
+      }).then(function (row) {
+        var nt = fromRow(row);
+        tasks.unshift(nt);
+        state.taskEdit = nt.id;
+        state.delArm = false;
+        render(true);
+        window.scrollTo(0, 0);
+      }).catch(function () {
+        b.disabled = false;
+        toast('Could not add the task. Check your connection and try again.');
+      });
     } else if (a === 'topen') {
       state.taskEdit = +b.dataset.id;
       state.delArm = false;
@@ -916,18 +963,17 @@
       var cta = document.getElementById(b.dataset.for);
       var txt = cta ? cta.value.trim() : '';
       var ct = findT(state.taskEdit);
-      if (!txt || !ct) return;
+      if (!txt || !ct || b.disabled) return;
       stopVoice();
-      (ct.comments = ct.comments || []).push({
-        id: Date.now(),
-        author: cname(),
-        text: txt,
-        ts: Date.now(),
-        parent: b.dataset.parent ? +b.dataset.parent : null
+      b.disabled = true;
+      Shaff.addComment(ct.id, txt, b.dataset.parent ? +b.dataset.parent : null).then(function (row) {
+        (ct.comments = ct.comments || []).push(fromComment(row));
+        if (state.taskEdit === ct.id) render();
+        toast('Comment posted');
+      }).catch(function () {
+        b.disabled = false;
+        toast('Could not post the comment. Check your connection and try again.');
       });
-      saveT();
-      render();
-      toast('Comment posted');
     } else if (a === 'cdel') {
       if (b.dataset.arm !== '1') {
         b.dataset.arm = '1';
@@ -937,11 +983,16 @@
       var dt = findT(state.taskEdit);
       var did = +b.dataset.id;
       if (dt) {
-        dt.comments = (dt.comments || []).filter(function (c) {
-          return c.id !== did && c.parent !== did;
+        b.disabled = true;
+        Shaff.deleteComment(did).then(function () {
+          dt.comments = (dt.comments || []).filter(function (c) {
+            return c.id !== did && c.parent !== did;
+          });
+          render();
+        }).catch(function () {
+          b.disabled = false;
+          toast('Could not delete the comment. Try again.');
         });
-        saveT();
-        render();
       }
     } else if (a === 'mic') {
       startVoice(b);
@@ -951,13 +1002,21 @@
         render();
         return;
       }
-      tasks = tasks.filter(function (x) {
-        return x.id !== state.taskEdit;
+      var delId = state.taskEdit;
+      b.disabled = true;
+      delete pending[delId];
+      Shaff.deleteTask(delId).then(function () {
+        tasks = tasks.filter(function (x) {
+          return x.id !== delId;
+        });
+        state.taskEdit = null;
+        state.delArm = false;
+        render(true);
+        toast('Task deleted');
+      }).catch(function () {
+        b.disabled = false;
+        toast('Could not delete the task. Try again.');
       });
-      state.taskEdit = null;
-      state.delArm = false;
-      saveT();
-      render(true);
     } else if (a === 'rmlink') {
       var c3 = cur();
       if (c3 && canEdit(c3)) {
@@ -995,10 +1054,11 @@
     if (el.classList.contains('st')) {
       var t = findT(+el.dataset.id);
       var rc = el.getBoundingClientRect();
+      if (!t || !canEditT(t)) return;
       var was = t.status;
       t.status = el.value;
       t.done = isDone(t) ? 0 : null;
-      saveT();
+      queueT(t.id, patchFor(t, 'status'));
       render();
       toast(cheer(t.status, t.owner));
       if (isDone(t) && was !== t.status) burst(rc.left + rc.width / 2, rc.top + rc.height / 2);
@@ -1118,7 +1178,7 @@
     });
 
     function one(c, isReply) {
-      var can = c.author === cname() || state.viewer === 'Owner';
+      var can = (me && c.author_id === me.id) || state.viewer === 'Owner';
       return '<div class="cmt"><div class="av' + (c.author === ownerName() ? ' own' : '') + '" aria-hidden="true">' + esc(c.author.charAt(0)) + '</div><div class="cb"><div class="ch"><b>' + esc(c.author) + '</b><span class="sub">' + (c.author === ownerName() ? 'Owner' : esc(PEOPLE[c.author] || '')) + ' · ' + ago(c.ts) + '</span></div><div class="ct">' + esc(c.text) + '</div><div class="ca">' + (isReply ? '' : '<button type="button" class="go" data-act="creply" data-id="' + c.id + '">Reply</button>') + (can ? '<button type="button" class="go" data-act="cdel" data-id="' + c.id + '">Delete</button>' : '') + '</div></div></div>';
     }
 
@@ -1396,7 +1456,8 @@
   function render(anim) {
     tabs();
     app.innerHTML = state.tab === 'overview' ? overview() : state.tab === 'tasks' ? tasksView() : state.tab === 'content' ? contentView() : teamView();
-    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Tasks and content are saved in this browser for now. Shared tasks for the whole team are coming next.</p>');
+    if (tasksErr) app.insertAdjacentHTML('afterbegin', '<p class="note" role="alert" style="margin-bottom:14px;color:var(--bad)">' + esc(tasksErr) + '</p>');
+    app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Tasks and comments are shared with your team. Content is still saved in this browser only.</p>');
     if (anim && !RM) enter();
   }
 
@@ -1406,6 +1467,7 @@
     list.forEach(function (m) {
       if (m.status === 'approved' && !m.is_owner) PEOPLE[m.full_name] = m.role_title;
     });
+    buildNames();
   }
 
   async function refreshMembers() {
@@ -1425,6 +1487,7 @@
     state.tab = 'overview';
     if (p.is_owner) await refreshMembers();
     else PEOPLE[p.full_name] = PEOPLE[p.full_name] || p.role_title;
+    await loadTasks();
     document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(p.full_name) + (p.is_owner ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
     document.getElementById('so').onclick = async function () {
       this.disabled = true;

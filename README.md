@@ -14,6 +14,7 @@ Serve the folder with any static server (for example VS Code Live Server: right-
 - `js/config.js`: Supabase URL and publishable key (safe in the browser; never put the secret key here).
 - `js/supa.js`: shared Supabase client and account helpers.
 - `supabase/01_profiles.sql`: database setup for accounts.
+- `supabase/02_tasks.sql`: shared tasks and task comments, with access rules.
 
 ## Accounts (Supabase)
 
@@ -24,13 +25,19 @@ Serve the folder with any static server (for example VS Code Live Server: right-
 
 ### One-time setup in the Supabase dashboard
 
-1. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. Change the owner email in it first if needed.
+1. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. Change the owner email in it first if needed. Then do the same with `supabase/02_tasks.sql`.
 2. Authentication > URL Configuration: set Site URL to where the tracker runs (for now `http://localhost:5500`) and add `http://localhost:5500/login.html` to Redirect URLs, so the confirmation email links back here.
 3. The owner creates their account on the sign-in page first, confirms the email, and signs in.
 
 Supabase's built-in email sender only sends a few emails per hour. If confirmations stop arriving, connect your own SMTP (Authentication > Emails) or turn off Confirm email (Authentication > Sign In / Providers > Email). Owner approval still controls who gets in.
 
+## Tasks and comments
+
+- Stored in Supabase, so everyone sees the same tasks. Changes save about half a second after you stop typing; switching back to the tab reloads the latest.
+- The owner sees and edits every task. A member sees and edits only tasks assigned to them, and can add tasks for themselves. The database enforces this.
+- Anyone who can see a task can comment on it. You can delete your own comments; the owner can delete any.
+
 ## Known limits (next steps)
 
-- Tasks (`shaff-tasks-v3`) and content (`shaff-content-v4`) are still saved in each browser's localStorage, so team members do not see each other's changes yet. Moving them to Supabase is the next step.
+- Content (`shaff-content-v4`) is still saved in each browser's localStorage, so team members do not see each other's content yet. Tasks saved in a browser before the move (`shaff-tasks-v3`) are not copied over.
 - The tracker starts empty. Team members come from approved accounts; clients are typed in on each task or content entry.

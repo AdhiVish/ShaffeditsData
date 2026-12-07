@@ -46,12 +46,60 @@
     if (!r.data || !r.data.length) throw new Error('Not allowed');
   }
 
+  // Tasks and comments (supabase/02_tasks.sql). The database decides what each
+  // person can see: the owner gets every task, a member only their own.
+  var TASK_FIELDS = 'id, title, client, service, owner_id, status, cadence, due, done_on, notes, created_at';
+  var COMMENT_FIELDS = 'id, task_id, parent_id, author_id, author_name, body, created_at';
+
+  function must(r) {
+    if (r.error) throw r.error;
+    return r.data;
+  }
+
+  async function listTasks() {
+    return must(await sb.from('tasks').select(TASK_FIELDS).order('created_at', { ascending: false })) || [];
+  }
+
+  async function listComments() {
+    return must(await sb.from('task_comments').select(COMMENT_FIELDS).order('created_at', { ascending: true })) || [];
+  }
+
+  async function createTask(row) {
+    return must(await sb.from('tasks').insert(row).select(TASK_FIELDS).single());
+  }
+
+  async function updateTask(id, patch) {
+    var d = must(await sb.from('tasks').update(patch).eq('id', id).select('id'));
+    if (!d || !d.length) throw new Error('Not allowed');
+  }
+
+  async function deleteTask(id) {
+    must(await sb.from('tasks').delete().eq('id', id));
+  }
+
+  async function addComment(taskId, body, parentId) {
+    return must(await sb.from('task_comments')
+      .insert({ task_id: taskId, body: body, parent_id: parentId || null })
+      .select(COMMENT_FIELDS).single());
+  }
+
+  async function deleteComment(id) {
+    must(await sb.from('task_comments').delete().eq('id', id));
+  }
+
   window.Shaff = {
     sb: sb,
     ROLES: ROLES,
     SERVICES: SERVICES,
     currentProfile: currentProfile,
     listMembers: listMembers,
-    setMemberStatus: setMemberStatus
+    setMemberStatus: setMemberStatus,
+    listTasks: listTasks,
+    listComments: listComments,
+    createTask: createTask,
+    updateTask: updateTask,
+    deleteTask: deleteTask,
+    addComment: addComment,
+    deleteComment: deleteComment
   };
 })();
