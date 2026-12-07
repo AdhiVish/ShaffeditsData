@@ -951,6 +951,40 @@ td .st:hover {
   text-underline-offset: 3px;
 }
 
+/* Everything that shows a number or a label can be tapped to see the work behind it. */
+button.tile {
+  border: 0;
+  text-align: left;
+  font: inherit;
+  width: 100%;
+  cursor: pointer;
+  display: block;
+}
+
+button.tile:active {
+  transform: scale(0.97);
+}
+
+.go {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.2s;
+}
+
+.go:hover,
+.go:focus-visible {
+  text-decoration-color: var(--lime);
+}
+
 .panel .go:hover {
   text-decoration-color: var(--blue);
 }
@@ -963,6 +997,10 @@ td .st:hover {
 .legend .go {
   display: inline-flex;
   align-items: center;
+}
+
+.legend .go b {
+  margin-left: 5px;
 }
 
 .pc h3 .go {
