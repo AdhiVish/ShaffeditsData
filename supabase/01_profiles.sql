@@ -20,7 +20,8 @@ alter table public.owner_emails enable row level security;
 
 insert into public.owner_emails (email) values
   ('shaffedits.dev@gmail.com'),       -- owner emails
-  ('shafeeq@shaffedits.com')
+  ('shafeeq@shaffedits.com'),
+  ('hi@shaffedits.com')
 on conflict do nothing;
 
 -- 2. Profiles -----------------------------------------------------------------
