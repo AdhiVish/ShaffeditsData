@@ -1,11 +1,12 @@
 // The tracker's data and actions: who is signed in, tasks, content, members, and screen state.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as api from '../supa'
+import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { iso, isDone, isoToOff, SERV, toast } from './lib'
-import { parsePath, pathFor, type Tab, type TeamSub } from './nav'
+import { parsePath, pathFor, type AttSub, type Tab, type TeamSub } from './nav'
 
-export type { Tab, TeamSub }
+export type { AttSub, Tab, TeamSub }
 
 export interface UI {
   tab: Tab
@@ -18,6 +19,7 @@ export interface UI {
   delArm: boolean
   cDiv: ContentKind
   teamSub: TeamSub
+  attSub: AttSub
   from: Tab | null
   /** Bumped to replay the entrance animation. */
   anim: number
@@ -25,7 +27,7 @@ export interface UI {
 
 const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fCad: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
 export type Filters = typeof FILTERS_OFF
-export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub }
+export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub; attSub?: AttSub }
 
 const CKEY = 'shaff-content-v4'
 function loadC(): ContentEntry[] {
@@ -46,6 +48,8 @@ function useStoreValue(me: Profile) {
   // Where you are comes from the address bar (/tasks/12, /team/activity, ...).
   const start = parsePath()
   if (start.tab === 'team' && !full) start.tab = 'overview'
+  if (!me.is_owner) start.attSub = 'me'
+  else if (start.attSub === 'me') start.attSub = 'today'
   const [ui, setUI] = useState<UI>({
     viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, anim: 1,
   })
@@ -54,16 +58,18 @@ function useStoreValue(me: Profile) {
   useEffect(() => {
     const path = pathFor(ui)
     if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
-  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub, ui.attSub]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setUI((s) => {
       const p = parsePath()
       if (p.tab === 'team' && !full) p.tab = 'overview'
+      if (!me.is_owner) p.attSub = 'me'
+      else if (p.attSub === 'me') p.attSub = 'today'
       return { ...s, ...p, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
-  }, [full])
+  }, [full, me.is_owner])
   // Tasks as loaded; `owner` (the person's name) is filled in from owner_id when read.
   const [rawTasks, setTasks] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')
@@ -315,12 +321,27 @@ function useStoreValue(me: Profile) {
 
   const ownerName = full ? me.full_name : 'Owner'
 
+  // Punch in/out and status (supabase/06_attendance.sql). ok=false until it loads (or if not set up).
+  const [punch, setPunch] = useState<{ open: AttendanceRow | null; status: StatusRow | null; ok: boolean }>({ open: null, status: null, ok: false })
+  const [attTick, setAttTick] = useState(0)
+  const loadPunch = useCallback(async () => {
+    try { const r = await api.myOpenPunch(me.id); setPunch({ ...r, ok: true }) } catch { setPunch((p) => ({ ...p, ok: false })) }
+  }, [me.id])
+  const punchAction = useCallback(async (what: 'in' | 'out' | WorkStatus) => {
+    if (what === 'in') await api.punchIn()
+    else if (what === 'out') await api.punchOut()
+    else await api.setWorkStatus(what)
+    await loadPunch()
+    setAttTick((t) => t + 1)
+  }, [loadPunch])
+
   return {
     me, full, assigner, ownerName, ui, set, go, resetFilters,
     tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, setContent, setCField,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,
+    punch, loadPunch, punchAction, attTick,
   }
 }
 

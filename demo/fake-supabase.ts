@@ -45,6 +45,44 @@ const sessions: any[] = [
   S('graphic-designer', -2, 9, 10, 17, 55, true, 'Windows · Chrome'),
 ]
 
+// Sample attendance: the last 5 weeks for every teammate (not the Founder), with statuses.
+const attendance: any[] = []
+const attStatus: any[] = []
+{
+  const ymd = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  let seed = 7
+  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280 }
+  const team = people.filter((x) => !x.is_owner)
+  for (let off = -35; off <= 0; off++) {
+    const d = new Date(); d.setDate(d.getDate() + off)
+    if (d.getDay() === 0) continue
+    for (const p of team) {
+      if (off < 0 && rnd() < 0.1) continue // absent
+      if (off === 0 && (p.id === 'meta-ads-manager' || p.id === 'social-media-intern')) continue // not in yet today
+      const t = (h: number) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setTime(x.getTime() + h * 3600e3); return x }
+      const start = 9 + rnd() * 1.2
+      const now = Date.now() / 3600e3 - t(0).getTime() / 3600e3
+      const missed = off < 0 && rnd() < 0.07
+      const end = off === 0 ? null : start + 7 + rnd() * 2.5
+      const id = nextId++
+      const plan: Array<[string, number]> = [['Working', start], ['In a meeting', start + 0.5 + rnd()], ['Working', start + 2], ['Lunch', start + 3.5 + rnd() * 0.5], ['Working', start + 4.4], ['Break', start + 6.2], ['Working', start + 6.5]]
+      if (rnd() < 0.2) plan.push(['Personal time', start + 7], ['Working', start + 7.5])
+      const segs = plan.filter(([, h]) => (end === null ? h < now : h < end))
+      if (!segs.length) continue
+      const lastStart = segs[segs.length - 1][1]
+      const out = end === null ? null : missed ? t(18.5) : t(end)
+      void lastStart
+      attendance.push({ id, user_id: p.id, day: ymd(d), punch_in: t(start).toISOString(), punch_out: out ? out.toISOString() : null, auto_out: missed })
+      segs.forEach(([st, h], i) => {
+        const next = segs[i + 1]?.[1]
+        const ended = next !== undefined ? t(next) : out
+        attStatus.push({ id: nextId++, attendance_id: id, user_id: p.id, status: st, started_at: t(h).toISOString(), ended_at: ended ? ended.toISOString() : null })
+      })
+    }
+  }
+}
+const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
+
 const KEY = 'shaff-demo-user'
 const meId = () => sessionStorage.getItem(KEY)
 const me = () => people.find((p) => p.id === meId()) || null
@@ -58,6 +96,8 @@ function table(name: string): any[] {
   if (name === 'tasks') return tasks.filter(sees)
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
+  if (name === 'attendance') return me()?.is_owner ? attendance : attendance.filter((x) => x.user_id === meId())
+  if (name === 'attendance_status') return me()?.is_owner ? attStatus : attStatus.filter((x) => x.user_id === meId())
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
@@ -68,9 +108,14 @@ function from(name: string) {
   let patch: any = null
   let one = false
   const filt: Array<[string, any]> = []
+  const cmp: Array<(x: any) => boolean> = []
   const q: any = {
-    select: () => q, order: () => q, limit: () => q, gte: () => q,
+    select: () => q, order: () => q, limit: () => q,
     eq: (k: string, v: any) => { filt.push([k, v]); return q },
+    is: (k: string, v: any) => { filt.push([k, v]); return q },
+    gte: (k: string, v: any) => { cmp.push((x) => x[k] >= v); return q },
+    lte: (k: string, v: any) => { cmp.push((x) => x[k] <= v); return q },
+    in: (k: string, v: any[]) => { cmp.push((x) => v.includes(x[k])); return q },
     maybeSingle: () => { one = true; return q }, single: () => { one = true; return q },
     insert: (r: any) => { op = 'insert'; patch = r; return q },
     update: (p: any) => { op = 'update'; patch = p; return q },
@@ -85,7 +130,7 @@ function from(name: string) {
             : { id: nextId++, created_by: p.id, created_at: new Date().toISOString(), done_on: null, notes: '', ...patch }
         store(name).unshift(data)
       } else {
-        const rows = table(name).filter((x) => filt.every(([k, v]) => x[k] === v))
+        const rows = table(name).filter((x) => filt.every(([k, v]) => x[k] === v) && cmp.every((f) => f(x)))
         if (op === 'update') rows.forEach((x) => Object.assign(x, patch))
         if (op === 'delete') { const s = store(name); rows.forEach((x) => s.splice(s.indexOf(x), 1)) }
         data = one ? rows[0] || null : rows
@@ -102,6 +147,35 @@ export function createClient() {
     rpc: async (fn: string, args: any = {}) => {
       const p = me()
       if (fn === 'session_start' && p) { const r = { id: nextId++, user_id: p.id, started_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), ended_at: null, device: args.p_device || '' }; sessions.unshift(r); return { data: r.id, error: null } }
+      if (fn === 'auto_punch_out') {
+        for (const r of attendance.filter((x) => !x.punch_out)) {
+          const cut = new Date(r.day + 'T18:30:00'), eod = new Date(r.day + 'T00:00:00'); eod.setDate(eod.getDate() + 1)
+          const pin = new Date(r.punch_in)
+          const at = pin < cut ? cut : eod
+          if (Date.now() < at.getTime()) continue
+          r.punch_out = at.toISOString(); r.auto_out = true
+          attStatus.filter((x) => x.attendance_id === r.id && !x.ended_at).forEach((x) => { x.ended_at = new Date(Math.max(at.getTime(), new Date(x.started_at).getTime())).toISOString() })
+        }
+        return { data: 0, error: null }
+      }
+      if (fn === 'punch_in' && p) {
+        let r = attendance.find((x) => x.user_id === p.id && !x.punch_out)
+        if (!r) {
+          r = { id: nextId++, user_id: p.id, day: todayYmd(), punch_in: new Date().toISOString(), punch_out: null }
+          attendance.push(r)
+          attStatus.push({ id: nextId++, attendance_id: r.id, user_id: p.id, status: 'Working', started_at: r.punch_in, ended_at: null })
+        }
+        return { data: r, error: null }
+      }
+      if ((fn === 'punch_out' || fn === 'set_work_status') && p) {
+        const now = new Date().toISOString()
+        const r = attendance.find((x) => x.user_id === p.id && !x.punch_out)
+        if (!r) return { data: null, error: fn === 'set_work_status' ? { message: 'Punch in first' } : null }
+        attStatus.filter((x) => x.user_id === p.id && !x.ended_at).forEach((x) => { x.ended_at = now })
+        if (fn === 'punch_out') r.punch_out = now
+        else attStatus.push({ id: nextId++, attendance_id: r.id, user_id: p.id, status: args.p_status, started_at: now, ended_at: null })
+        return { data: r, error: null }
+      }
       if (fn === 'session_ping' || fn === 'session_end') {
         const r = sessions.find((x) => x.id === args.p_id)
         if (r) { r.last_seen_at = new Date().toISOString(); if (fn === 'session_end') r.ended_at = r.last_seen_at }

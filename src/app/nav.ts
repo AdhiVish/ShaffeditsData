@@ -2,7 +2,9 @@
 // so Back/Forward and reloading work like a normal app.
 import type { ContentKind } from '../types'
 
-export type Tab = 'overview' | 'tasks' | 'content' | 'team'
+export type Tab = 'overview' | 'tasks' | 'content' | 'attendance' | 'team'
+/** Attendance subpages; 'today' and 'calendars' are for owner accounts only. */
+export type AttSub = 'today' | 'calendars' | 'me'
 export type TeamSub = 'people' | 'approvals' | 'activity'
 
 export interface Place {
@@ -11,17 +13,19 @@ export interface Place {
   editId: number | null
   cDiv: ContentKind
   teamSub: TeamSub
+  attSub: AttSub
 }
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 /** Order of the main sections, used to slide pages left or right. */
-export const ORDER: Tab[] = ['overview', 'tasks', 'content', 'team']
+export const ORDER: Tab[] = ['overview', 'tasks', 'content', 'attendance', 'team']
 
 export function pathFor(p: Place): string {
   let s = ''
   if (p.tab === 'tasks') s = 'tasks' + (p.taskEdit !== null ? '/' + p.taskEdit : '')
   else if (p.tab === 'content') s = 'content/' + (p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
+  else if (p.tab === 'attendance') s = 'attendance' + (p.attSub === 'today' ? '' : '/' + p.attSub)
   else if (p.tab === 'team') s = 'team' + (p.teamSub === 'people' ? '' : '/' + p.teamSub)
   return BASE + '/' + s
 }
@@ -29,12 +33,15 @@ export function pathFor(p: Place): string {
 export function parsePath(path = window.location.pathname): Place {
   const parts = path.slice(BASE.length).replace(/^\/+|\/+$/g, '').split('/')
   const num = (x?: string) => (x && /^\d+$/.test(x) ? +x : null)
-  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people' }
+  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today' }
   if (parts[0] === 'tasks') { place.tab = 'tasks'; place.taskEdit = num(parts[1]) }
   else if (parts[0] === 'content') {
     place.tab = 'content'
     place.cDiv = parts[1] === 'copy' ? 'copy' : 'ideation'
     place.editId = num(parts[2])
+  } else if (parts[0] === 'attendance') {
+    place.tab = 'attendance'
+    place.attSub = parts[1] === 'calendars' || parts[1] === 'me' ? parts[1] : 'today'
   } else if (parts[0] === 'team') {
     place.tab = 'team'
     place.teamSub = parts[1] === 'approvals' || parts[1] === 'activity' ? parts[1] : 'people'

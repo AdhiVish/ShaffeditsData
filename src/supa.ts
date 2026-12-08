@@ -176,3 +176,47 @@ export async function listSessions(since: string): Promise<SessionRow[]> {
   return (must(await sb.from('member_sessions').select('id, user_id, started_at, last_seen_at, ended_at, device')
     .gte('started_at', since).order('started_at', { ascending: false }).limit(1000)) as SessionRow[]) || []
 }
+
+// Attendance (supabase/06_attendance.sql): punch in/out and status while working.
+export const WORK_STATUSES = ['Working', 'In a meeting', 'Break', 'Lunch', 'Personal time'] as const
+export type WorkStatus = (typeof WORK_STATUSES)[number]
+/** Statuses that count as time away (not work). */
+export const AWAY: WorkStatus[] = ['Break', 'Lunch', 'Personal time']
+
+export interface AttendanceRow { id: number; user_id: string; day: string; punch_in: string; punch_out: string | null; auto_out?: boolean }
+
+/** Close any punch left open after 6:30 pm. Ignored if the database is not set up. */
+export async function autoPunchOut() { try { await sb.rpc('auto_punch_out') } catch { /* ignore */ } }
+export interface StatusRow { id: number; attendance_id: number; user_id: string; status: WorkStatus; started_at: string; ended_at: string | null }
+
+export async function punchIn(): Promise<AttendanceRow> {
+  return must(await sb.rpc('punch_in')) as AttendanceRow
+}
+export async function punchOut(): Promise<AttendanceRow> {
+  return must(await sb.rpc('punch_out')) as AttendanceRow
+}
+export async function setWorkStatus(status: WorkStatus) {
+  must(await sb.rpc('set_work_status', { p_status: status }))
+}
+
+/** Attendance and statuses between two days (yyyy-mm-dd, inclusive). Owners get everyone's. */
+export async function listAttendance(from: string, to: string, userId?: string) {
+  await autoPunchOut()
+  let q = sb.from('attendance').select('id, user_id, day, punch_in, punch_out, auto_out').gte('day', from).lte('day', to).order('punch_in')
+  if (userId) q = q.eq('user_id', userId)
+  const rows = (must(await q) as AttendanceRow[]) || []
+  const ids = rows.map((r) => r.id)
+  const st = ids.length
+    ? ((must(await sb.from('attendance_status').select('id, attendance_id, user_id, status, started_at, ended_at').in('attendance_id', ids).order('started_at')) as StatusRow[]) || [])
+    : []
+  return { rows, statuses: st }
+}
+
+/** Your open punch (if any) and its current status. */
+export async function myOpenPunch(userId: string) {
+  await autoPunchOut()
+  const a = must(await sb.from('attendance').select('id, user_id, day, punch_in, punch_out, auto_out').eq('user_id', userId).is('punch_out', null).maybeSingle()) as AttendanceRow | null
+  if (!a) return { open: null, status: null as StatusRow | null }
+  const s = must(await sb.from('attendance_status').select('id, attendance_id, user_id, status, started_at, ended_at').eq('attendance_id', a.id).is('ended_at', null).maybeSingle()) as StatusRow | null
+  return { open: a, status: s }
+}

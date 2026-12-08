@@ -82,6 +82,14 @@ Each section has its own address: `/` Overview, `/tasks` (a task: `/tasks/12`), 
 
 Team > Activity shows, for each member, when they signed in and out today, how long they stayed, whether they are online now, and their device, plus a log for the last 7 or 30 days. Run `supabase/05_activity.sql` once to switch it on. Times come from the database clock. If someone closes the app without signing out, it shows when they were last seen. Members can only ever see their own times; the Founder and Developer see everyone's.
 
+## Attendance (Punch in / Punch out)
+
+Every teammate has a **Punch in** button in the top bar. While punched in it shows a live timer and a status they can change: Working, In a meeting, Break, Lunch or Personal time (Break, Lunch and Personal time count as time away). **Attendance** shows each teammate their own monthly calendar: days present, hours worked, absences, and a timeline of each day.
+
+Anyone still punched in at **6:30 pm India time** is punched out automatically at 18:30, and that day is marked "auto punched out". This runs on the server every 15 minutes (pg_cron) and also whenever someone opens the app.
+
+Only **owner accounts** (owner_emails) see the team pages: `/attendance` (who is working, in a meeting, away, or not in yet) and `/attendance/calendars` (everyone's month at a glance plus each person's calendar). Not even the Developer can see other people's attendance. Run `supabase/06_attendance.sql` once to switch it on.
+
 ## Roles
 
 | Role | Sees | Can assign tasks |

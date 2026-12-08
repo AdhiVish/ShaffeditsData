@@ -8,10 +8,12 @@ import type { Profile } from '../types'
 import '../styles/app.css'
 import '../styles/shell.css'
 import Activity from './Activity'
+import { MyAttendance, TeamCalendars, TeamToday } from './Attendance'
+import Punch from './Punch'
 import Content from './Content'
-import { IconContent, IconHome, IconOut, IconTasks, IconTeam } from './icons'
+import { IconCalendar, IconContent, IconHome, IconOut, IconTasks, IconTeam } from './icons'
 import { now, RM } from './lib'
-import { ORDER, type Tab, type TeamSub } from './nav'
+import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
 import Overview from './Overview'
 import Reminders, { remGroups } from './Reminders'
 import { endVisit, useVisitLog } from './visits'
@@ -24,9 +26,11 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'overview', label: 'Overview', icon: <IconHome /> },
   { tab: 'tasks', label: 'Tasks', icon: <IconTasks /> },
   { tab: 'content', label: 'Content', icon: <IconContent /> },
+  { tab: 'attendance', label: 'Attendance', icon: <IconCalendar /> },
   { tab: 'team', label: 'Team', icon: <IconTeam /> },
 ]
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
+const ATT_SUBS: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars']]
 const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const
 
 /** Side rail (computers) or floating dock (phones): same items, different shape. */
@@ -97,7 +101,7 @@ function App() {
   useLayoutEffect(() => {
     const el = main.current
     if (!ready || !el || RM) return
-    el.querySelectorAll<HTMLElement>('.hero,.tile,.panel,.card,.editor,.filters,.act-card').forEach((x, i) => {
+    el.querySelectorAll<HTMLElement>('.hero,.tile,.panel,.card,.editor,.filters,.act-card,.att-row').forEach((x, i) => {
       x.classList.remove('rise')
       void x.offsetWidth
       x.classList.add('rise')
@@ -135,15 +139,16 @@ function App() {
   const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
   useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
   const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null)
-  const pageKey = ui.tab + ':' + (ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
+  const pageKey = ui.tab + ':' + (ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? 'Tasks' : ui.tab === 'content' ? 'Content' : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? 'Tasks' : ui.tab === 'content' ? 'Content' : ui.tab === 'attendance' ? (me.is_owner ? 'Team attendance' : 'My attendance') : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
   else if (ui.tab === 'tasks') page = <Tasks />
   else if (ui.tab === 'content') page = <Content />
+  else if (ui.tab === 'attendance') page = !me.is_owner ? <MyAttendance /> : ui.attSub === 'calendars' ? <TeamCalendars /> : <TeamToday />
   else page = ui.teamSub === 'approvals' ? <Approvals /> : ui.teamSub === 'activity' ? <Activity /> : <People />
 
   return (
@@ -169,6 +174,7 @@ function App() {
               <p className="top-date">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
             </div>
             <div className="top-r">
+              {ready && !me.is_owner && <Punch />}
               {ready && <Reminders />}
               <button className="me-btn" aria-label="Account" aria-expanded={menu} onClick={() => setMenu(!menu)}><Avatar name={me.full_name} /></button>
               <AnimatePresence>
@@ -188,6 +194,17 @@ function App() {
                 <button key={k} role="tab" aria-selected={ui.teamSub === k} onClick={() => set({ teamSub: k, from: null }, true)}>
                   {ui.teamSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
                   <span className="sub-l">{label}{k === 'approvals' && pending > 0 && <i className="sub-b">{pending}</i>}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {ui.tab === 'attendance' && ready && me.is_owner && (
+            <div className="subnav" role="tablist" aria-label="Attendance pages">
+              {ATT_SUBS.map(([k, label]) => (
+                <button key={k} role="tab" aria-selected={ui.attSub === k} onClick={() => set({ attSub: k, from: null }, true)}>
+                  {ui.attSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
+                  <span className="sub-l">{label}</span>
                 </button>
               ))}
             </div>
