@@ -54,7 +54,7 @@ Supabase's built-in email sender only sends a few emails per hour. If confirmati
 The "Continue with Google" button is on the sign-in page (`google: true` in `src/config.ts`). It works once Google is switched on in Supabase:
 
 1. Google Cloud Console (signed in with the Workspace admin account) > create a project > APIs & Services > OAuth consent screen: User type **Internal** (only shaffedits.com accounts can use it), app name "Shaff Edits Work Tracker".
-2. Credentials > Create credentials > OAuth client ID > Web application. Authorized redirect URI: `https://imhnhhbbmcwhytmblqcp.supabase.co/auth/v1/callback`. Copy the Client ID and Client secret.
+2. Credentials > Create credentials > OAuth client ID > Web application. Authorized redirect URI: `https://cpotplthflijyiewjdii.supabase.co/auth/v1/callback`. Copy the Client ID and Client secret.
 3. Supabase > Authentication > Sign In / Providers > Google: turn it on, paste the Client ID and secret, Save.
 
 A new Google sign-in creates an account that waits for the owner's approval (its role shows as "Team member"; the owner picks the right role on the member's card in the Team tab). If the owner added that email under "Add a team member" first, they get straight in with that role. `googleDomain` in `src/config.ts` makes Google's account picker show only shaffedits.com accounts.

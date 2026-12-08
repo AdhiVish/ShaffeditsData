@@ -2,8 +2,8 @@
 // it only allows what the database's row level security policies allow.
 // Never put the secret (service_role) key in this file.
 export const config = {
-  supabaseUrl: 'https://imhnhhbbmcwhytmblqcp.supabase.co',
-  supabaseKey: 'sb_publishable_apZETVg1c5XHig_x7V1UnQ_SY9ygqjZ',
+  supabaseUrl: 'https://cpotplthflijyiewjdii.supabase.co',
+  supabaseKey: 'sb_publishable_tkljwyL-7K-PAsjV8adJyQ_4qrLFLAc',
   // "Continue with Google / Apple" buttons on the sign-in page. Each provider must
   // first be switched on in Supabase (Authentication > Sign In / Providers); see README.
   google: true,
