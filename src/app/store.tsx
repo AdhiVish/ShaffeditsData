@@ -12,7 +12,7 @@ export interface UI {
   tab: Tab
   /** 'Owner' for full access (Founder, Developer), else the person's name. */
   viewer: string
-  fService: string; fPerson: string; fStatus: string; fClient: string; fCad: string; fRole: string; q: string
+  fService: string; fPerson: string; fStatus: string; fClient: string; fRole: string; q: string
   cClient: string; cStatus: string; cFormat: string; cq: string
   editId: number | null
   taskEdit: number | null
@@ -27,7 +27,7 @@ export interface UI {
   anim: number
 }
 
-const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fCad: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
+const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
 export type Filters = typeof FILTERS_OFF
 export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub; attSub?: AttSub }
 

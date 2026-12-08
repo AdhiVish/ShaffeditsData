@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import type { Task } from '../types'
 import { CountUp, CPill, Empty, Go } from './bits'
-import { ago, CAD, CSTAT, fmtD, ISTAT, isDone, isLate, now, SERV, STAT, stats } from './lib'
+import { ago, CSTAT, fmtD, ISTAT, isDone, isLate, now, SERV, STAT, stats } from './lib'
 import { WhoIsIn } from './PunchCard'
 import { useClients, useStore, type GoParams } from './store'
 
@@ -84,22 +84,6 @@ function Panel({ title, wide, children }: { title: string; wide?: boolean; child
   return <section className={'panel' + (wide ? ' wide' : '')}><h2>{title}</h2>{children}</section>
 }
 
-function CadencePanel({ L }: { L: Task[] }) {
-  return (
-    <Panel title="Shared with client by cadence" wide>
-      <div className="cad">{CAD.map((c) => {
-        const q = stats(L.filter((t) => t.cadence === c))
-        return (
-          <Go key={c} tab="tasks" p={{ fStatus: 'Shared with client', fCad: c }} className="go cadc" aria-label={c + ': ' + q.done + ' of ' + q.total + ' shared'}>
-            <span className="ck">{c}</span>
-            <b className="num">{q.done}<small> / {q.total}</small></b>
-            <span className="sub">{q.total ? (q.ontime === null ? 'None shared yet' : q.ontime + '% on time') : 'No ' + c.toLowerCase() + ' tasks'}</span>
-          </Go>
-        )
-      })}</div>
-    </Panel>
-  )
-}
 
 function Pipeline({ L }: { L: Task[] }) {
   const counts = STAT.map((x) => L.filter((t) => t.status === x).length)
@@ -173,7 +157,6 @@ export default function Overview() {
         <Tile k="Shared with client" n={s.done} suf={' / ' + s.total} s={s.ontime === null ? '' : s.ontime + '% shared on time'} c="t-white" p={{ fStatus: 'Shared with client' }} />
       </div>
       <div className="grid">
-        <CadencePanel L={L} />
         <Pipeline L={L} />
         <Panel title="Needs attention"><Attention L={L} /></Panel>
         <Panel title="By service"><Rows list={SERV} all={L} field="service" load={false} />{!L.length && <Empty>No tasks yet.</Empty>}</Panel>

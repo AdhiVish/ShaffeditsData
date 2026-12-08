@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { ROLES } from '../supa'
 import type { Comment, Task } from '../types'
 import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
-import { ago, burstAt, CAD, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
+import { ago, burstAt, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
 import { useClients, useStore } from './store'
 import { stopVoice, toggleVoice } from './voice'
 
@@ -19,7 +19,6 @@ function useFiltered() {
     (!ui.fRole || t.role === ui.fRole) &&
     statusMatch(t, ui.fStatus) &&
     (!ui.fClient || t.client === ui.fClient) &&
-    (!ui.fCad || t.cadence === ui.fCad) &&
     (!q || (t.title + t.client + t.service + t.owner + t.role + t.notes).toLowerCase().includes(q)),
   ).sort((a, b) => (Number(isDone(a)) - Number(isDone(b))) || (a.due - b.due))
 }
@@ -44,7 +43,7 @@ function TaskTable({ list }: { list: Task[] }) {
             <motion.tr key={t.id} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, layout: { type: 'spring', stiffness: 500, damping: 42 } }}>
               <td><button className="lnk" onClick={() => { set({ taskEdit: t.id, delArm: false }, true); window.scrollTo(0, 0) }}>{t.title || 'Untitled task'}<span className="ed">{can ? 'Edit' : 'View'}</span><CommentCount t={t} /></button></td>
               <td>{t.client}</td>
-              <td>{t.service}<div className="sub">{t.cadence}</div></td>
+              <td>{t.service}</td>
               <td><AssignedText t={t} /></td>
               <td className="num"><DueText t={t} /></td>
               <td>{can ? (
@@ -70,8 +69,8 @@ function TaskList() {
   const clients = useClients()
   const list = useFiltered()
   const [adding, setAdding] = useState(false)
-  const on = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fClient || ui.fCad || ui.fRole || ui.q)
-  const f = (k: 'fService' | 'fRole' | 'fPerson' | 'fClient' | 'fCad' | 'fStatus') => ({ value: ui[k], onChange: (e: React.ChangeEvent<HTMLSelectElement>) => set({ [k]: e.target.value }) })
+  const on = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fClient || ui.fRole || ui.q)
+  const f = (k: 'fService' | 'fRole' | 'fPerson' | 'fClient' | 'fStatus') => ({ value: ui[k], onChange: (e: React.ChangeEvent<HTMLSelectElement>) => set({ [k]: e.target.value }) })
   async function add() {
     if (adding) return
     setAdding(true)
@@ -89,7 +88,6 @@ function TaskList() {
           <select id="fPerson" aria-label="Person" {...f('fPerson')}><Opts list={Object.keys(PEOPLE)} all="Everyone" /></select>
         </>}
         <select id="fClient" aria-label="Client" {...f('fClient')}><Opts list={clients} all="All clients" /></select>
-        <select id="fCad" aria-label="Cadence" {...f('fCad')}><Opts list={CAD} all="Any cadence" /></select>
         <select id="fStatus" aria-label="Status" {...f('fStatus')}><Opts list={['Overdue', 'Open', 'Due today', 'Shared this week', ...STAT]} all="Any status" /></select>
       </div>
       <div id="tres"><TaskTable list={list} /></div>
@@ -190,7 +188,7 @@ function TaskEditor({ t }: { t: Task }) {
   // People without assign rights may pick up a task for their role.
   const claim = ed && !assigner && !t.owner_id && !!t.role && t.role === me.role_title
   const canDelete = ed && (ui.viewer === 'Owner' || t.created_by === me.id)
-  const field = (f: 'service' | 'status' | 'cadence', list: string[]) => (
+  const field = (f: 'service' | 'status', list: string[]) => (
     <select value={t[f]} disabled={!ed} onChange={(e) => {
       const el = e.target
       setTField(f, el.value)
@@ -256,7 +254,6 @@ function TaskEditor({ t }: { t: Task }) {
           </select></label>
           <label>Due date<input type="date" value={iso(t.due)} disabled={!ed} onChange={(e) => setTField('due', e.target.value)} /></label>
           <label>Status{field('status', STAT)}</label>
-          <label>Cadence{field('cadence', CAD)}</label>
         </div>
         <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, links to review, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
         {ed && (
