@@ -19,9 +19,9 @@ alter table public.owner_emails enable row level security;
 -- No policies: the browser cannot read or change this list.
 
 -- Owner (Founder) emails: signing up with one of these makes the account the owner.
+delete from public.owner_emails where email = 'shafeeq@shaffedits.com';
 insert into public.owner_emails (email) values
   ('hi@shaffedits.com'),
-  ('shafeeq@shaffedits.com'),
   ('shaffedits.dev@gmail.com')
 on conflict do nothing;
 
