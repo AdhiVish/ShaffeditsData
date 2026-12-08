@@ -94,6 +94,10 @@ Anyone still punched in at **6:30 pm India time** is punched out automatically a
 
 Only **owner accounts** (owner_emails) see the team pages: `/attendance` (who is working, in a meeting, away, or not in yet) and `/attendance/calendars` (everyone's month at a glance plus each person's calendar). Not even the Developer can see other people's attendance. Run `supabase/06_attendance.sql` once to switch it on.
 
+## Leave
+
+Teammates apply under **Attendance > Leave** (`/attendance/leave`): dates (from/to), type (**Planned**, **Unplanned** or **Sick**) and a reason explaining why. Every request goes to the Founder, who sees **Attendance > Leave requests** (`/attendance/requests`, owner accounts only) with Approve and Deny (and an optional note). Approved leave shows on the teammate's calendar and the owner's calendars and Today board; requests waiting for approval show striped. Teammates can withdraw a request while it is waiting. Run `supabase/08_leave.sql` once.
+
 ## Roles
 
 | Role | Sees | Can assign tasks |

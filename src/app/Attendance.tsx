@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from 'react'
 import * as api from '../supa'
 import type { Profile } from '../types'
 import { clock, hm, hShort, isOff, monthGrid, STATUS_COLOR, summarize, ymd } from './attendanceData'
-import Calendar, { DayBar, MonthNav, useMonth } from './Calendar'
+import Calendar, { DayBar, leaveByDay, MonthNav, useMonth } from './Calendar'
+import { LEAVE_COLOR } from './Leave'
 import { useStore } from './store'
 
 export function MyAttendance() {
@@ -36,17 +37,31 @@ function useAttendance(from: string, to: string) {
 
 const Setup = () => <section className="panel"><h2>Attendance is not switched on yet</h2><p className="sub">Run <b>supabase/06_attendance.sql</b> in the Supabase SQL Editor.</p></section>
 
+/** Approved/pending leave per person and day for a date range (owner sees everyone). */
+function useTeamLeave(from: string, to: string) {
+  const { leaveTick } = useStore()
+  const [rows, setRows] = useState<api.LeaveRow[]>([])
+  useEffect(() => { api.listLeave({ from, to }).then(setRows).catch(() => setRows([])) }, [from, to, leaveTick])
+  return useMemo(() => {
+    const by = new Map<string, Map<string, api.LeaveRow>>()
+    for (const r of rows) { if (!by.has(r.user_id)) by.set(r.user_id, new Map()) }
+    for (const [uid] of by) by.set(uid, leaveByDay(rows.filter((r) => r.user_id === uid)))
+    return by
+  }, [rows])
+}
+
 /** Owner: who is working, in a meeting, away, done, or not in yet. */
 export function TeamToday() {
   const team = useTeam()
   const today = ymd(new Date())
   const { data, err } = useAttendance(today, today)
+  const leave = useTeamLeave(today, today)
   if (err === 'setup') return <Setup />
   const days = new Map(summarize(data?.rows || [], data?.statuses || []).map((d) => [d.userId, d]))
   const rows = team.map((m) => ({ m, d: days.get(m.id) }))
     .sort((a, b) => Number(!!b.d?.open) - Number(!!a.d?.open) || Number(!!b.d) - Number(!!a.d) || a.m.full_name.localeCompare(b.m.full_name))
   const working = rows.filter((r) => r.d?.open).length
-  const notIn = rows.filter((r) => !r.d).length
+  const notIn = rows.filter((r) => !r.d && leave.get(r.m.id)?.get(today)?.status !== 'Approved').length
   return (
     <section className="panel att-today">
       <h2>Today <span className="sub">{working} punched in · {notIn} not in yet</span></h2>
@@ -61,6 +76,7 @@ export function TeamToday() {
                 <span className="att-st">
                   {st ? <span className="st-chip" style={{ ['--st' as string]: STATUS_COLOR[st] }}><span className="punch-dot" />{st}</span>
                     : d ? <span className="st-chip done">{d.missedOut ? 'Auto punched out' : 'Punched out'} {d.lastOut ? clock(d.lastOut) : ''}</span>
+                      : leave.get(m.id)?.get(today)?.status === 'Approved' ? <span className="st-chip" style={{ ['--st' as string]: LEAVE_COLOR[leave.get(m.id)!.get(today)!.leave_type] }}><span className="punch-dot" />On {leave.get(m.id)!.get(today)!.leave_type.toLowerCase()} leave</span>
                       : <span className="st-chip none">Not punched in</span>}
                 </span>
                 {d && <span className="att-times"><span className="sub">In</span> <b className="num">{clock(d.firstIn)}</b> · <span className="sub">Worked</span> <b className="num">{hm(d.worked)}</b>{d.away > 0 && <> · <span className="sub">Away</span> <b className="num">{hm(d.away)}</b></>}</span>}
@@ -79,6 +95,7 @@ export function TeamCalendars() {
   const team = useTeam()
   const mo = useMonth()
   const { data, err } = useAttendance(mo.from, mo.to)
+  const leave = useTeamLeave(mo.from, mo.to)
   const [who, setWho] = useState<string>('')
   const today = ymd(new Date())
   const cells = monthGrid(mo.y, mo.m).filter(Boolean) as Date[]
@@ -106,10 +123,11 @@ export function TeamCalendars() {
                         const k = ymd(d)
                         const s = map.get(m.id + '|' + k)
                         if (s) { days++; ms += s.worked }
-                        const absent = !s && k < today && k >= (firsts[m.id] || '9999-12-31') && !isOff(d)
-                        return <td key={k} className={(isOff(d) ? 'off ' : '') + (s ? (s.missedOut ? 'miss' : 'has') : absent ? 'abs' : '') + (s?.open ? ' live' : '')}
-                          title={m.full_name + ', ' + d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ': ' + (s ? hm(s.worked) + ' worked' + (s.missedOut ? ' (auto punched out at 6:30 pm)' : '') : absent ? 'leave' : '')}
-                          style={s ? { ['--lvl' as string]: String(0.25 + Math.min(1, s.worked / (8 * 3600e3)) * 0.75) } : undefined}
+                        const lv = !s && !isOff(d) ? leave.get(m.id)?.get(k) : undefined
+                        const absent = !s && !lv && k < today && k >= (firsts[m.id] || '9999-12-31') && !isOff(d)
+                        return <td key={k} className={(isOff(d) ? 'off ' : '') + (s ? (s.missedOut ? 'miss' : 'has') : lv ? (lv.status === 'Approved' ? 'lvd' : 'lvp') : absent ? 'abs' : '') + (s?.open ? ' live' : '')}
+                          title={m.full_name + ', ' + d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ': ' + (s ? hm(s.worked) + ' worked' + (s.missedOut ? ' (auto punched out at 6:30 pm)' : '') : lv ? lv.leave_type + ' leave' + (lv.status === 'Pending' ? ' (waiting for approval)' : '') : absent ? 'leave (not applied)' : '')}
+                          style={s ? { ['--lvl' as string]: String(0.25 + Math.min(1, s.worked / (8 * 3600e3)) * 0.75) } : lv ? { ['--lc' as string]: LEAVE_COLOR[lv.leave_type] } : undefined}
                           onClick={() => setWho(m.id)}><i /></td>
                       })}
                       <td className="num tot">{days}</td><td className="num tot">{hShort(ms)}</td>

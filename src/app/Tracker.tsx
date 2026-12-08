@@ -9,10 +9,11 @@ import '../styles/app.css'
 import '../styles/shell.css'
 import Activity from './Activity'
 import { MyAttendance, TeamCalendars, TeamToday } from './Attendance'
+import { ApplyLeave, LeaveRequests } from './Leave'
 import Punch from './Punch'
 import Content from './Content'
 import { IconCalendar, IconContent, IconHome, IconOut, IconTasks, IconTeam } from './icons'
-import { now, RM } from './lib'
+import { now, RM, toast } from './lib'
 import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
 import Overview from './Overview'
 import Reminders, { remGroups } from './Reminders'
@@ -30,16 +31,18 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'team', label: 'Team', icon: <IconTeam /> },
 ]
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
-const ATT_SUBS: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars']]
+const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
+const ATT_TEAM: Array<[AttSub, string]> = [['me', 'My attendance'], ['leave', 'Leave']]
 const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const
 
 /** Side rail (computers) or floating dock (phones): same items, different shape. */
 function NavItems({ kind, onPick }: { kind: 'rail' | 'dock'; onPick: (t: Tab) => void }) {
-  const { ui, tasks, members } = useStore()
+  const { ui, tasks, members, leavePending } = useStore()
   const g = remGroups(tasks)
   const badge: Partial<Record<Tab, number>> = {
     tasks: g.late.length + g.today.length,
     team: members.filter((m) => m.status === 'pending').length,
+    attendance: leavePending,
   }
   const list = SECTIONS.filter((s) => s.tab !== 'team' || ui.viewer === 'Owner')
   return (
@@ -73,19 +76,32 @@ function Skeleton() {
 }
 
 function App() {
-  const { me, full, loadContent, cMode, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
+  const { me, full, loadContent, cMode, leavePending, loadLeavePending, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState(false)
   const main = useRef<HTMLElement>(null)
   const prevTab = useRef<Tab>(ui.tab)
   const visit = useVisitLog(me, ready)
 
+  // Founder: check for new leave requests every 2 minutes, and say so once when there are some.
+  const toldLeave = useRef(false)
+  useEffect(() => {
+    if (!me.is_owner || !ready) return
+    const iv = setInterval(loadLeavePending, 120000)
+    return () => clearInterval(iv)
+  }, [me.is_owner, ready, loadLeavePending])
+  useEffect(() => {
+    if (!me.is_owner || !ready || toldLeave.current || !leavePending) return
+    toldLeave.current = true
+    setTimeout(() => toast(leavePending + ' leave request' + (leavePending === 1 ? '' : 's') + ' waiting for you. Open Attendance > Leave requests.'), 2500)
+  }, [me.is_owner, ready, leavePending])
+
   useEffect(() => {
     let live = true
     ;(async () => {
       if (full) await refreshMembers()
       else setDirectory(await api.teamDirectory().catch(() => []))
-      await Promise.all([loadTasks(), loadContent()])
+      await Promise.all([loadTasks(), loadContent(), loadLeavePending()])
       if (live) setReady(true)
     })()
     initVoice()
@@ -142,13 +158,13 @@ function App() {
   const pageKey = ui.tab + ':' + (ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? 'Tasks' : ui.tab === 'content' ? 'Content' : ui.tab === 'attendance' ? (me.is_owner ? 'Team attendance' : 'My attendance') : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? 'Tasks' : ui.tab === 'content' ? 'Content' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
   else if (ui.tab === 'tasks') page = <Tasks />
   else if (ui.tab === 'content') page = <Content />
-  else if (ui.tab === 'attendance') page = !me.is_owner ? <MyAttendance /> : ui.attSub === 'calendars' ? <TeamCalendars /> : <TeamToday />
+  else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
   else page = ui.teamSub === 'approvals' ? <Approvals /> : ui.teamSub === 'activity' ? <Activity /> : <People />
 
   return (
@@ -199,12 +215,12 @@ function App() {
             </div>
           )}
 
-          {ui.tab === 'attendance' && ready && me.is_owner && (
+          {ui.tab === 'attendance' && ready && (
             <div className="subnav" role="tablist" aria-label="Attendance pages">
-              {ATT_SUBS.map(([k, label]) => (
+              {(me.is_owner ? ATT_OWNER : ATT_TEAM).map(([k, label]) => (
                 <button key={k} role="tab" aria-selected={ui.attSub === k} onClick={() => set({ attSub: k, from: null }, true)}>
                   {ui.attSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
-                  <span className="sub-l">{label}</span>
+                  <span className="sub-l">{label}{k === 'requests' && leavePending > 0 && <i className="sub-b">{leavePending}</i>}</span>
                 </button>
               ))}
             </div>

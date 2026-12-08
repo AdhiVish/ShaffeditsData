@@ -38,6 +38,12 @@ function loadC(): ContentEntry[] {
   return []
 }
 
+/** Teammates have My attendance + Leave; owner accounts have Today, Calendars and Leave requests. */
+function fixAtt(a: AttSub, owner: boolean): AttSub {
+  if (owner) return a === 'calendars' || a === 'requests' ? a : 'today'
+  return a === 'leave' ? 'leave' : 'me'
+}
+
 function fromComment(c: CommentRow): Comment {
   return { id: c.id, author: c.author_name || 'Someone', author_id: c.author_id, text: c.body, ts: Date.parse(c.created_at), parent: c.parent_id }
 }
@@ -48,8 +54,7 @@ function useStoreValue(me: Profile) {
   // Where you are comes from the address bar (/tasks/12, /team/activity, ...).
   const start = parsePath()
   if (start.tab === 'team' && !full) start.tab = 'overview'
-  if (!me.is_owner) start.attSub = 'me'
-  else if (start.attSub === 'me') start.attSub = 'today'
+  start.attSub = fixAtt(start.attSub, me.is_owner)
   const [ui, setUI] = useState<UI>({
     viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, anim: 1,
   })
@@ -63,8 +68,7 @@ function useStoreValue(me: Profile) {
     const pop = () => setUI((s) => {
       const p = parsePath()
       if (p.tab === 'team' && !full) p.tab = 'overview'
-      if (!me.is_owner) p.attSub = 'me'
-      else if (p.attSub === 'me') p.attSub = 'today'
+      p.attSub = fixAtt(p.attSub, me.is_owner)
       return { ...s, ...p, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
@@ -405,6 +409,15 @@ function useStoreValue(me: Profile) {
   const loadPunch = useCallback(async () => {
     try { const r = await api.myOpenPunch(me.id); setPunch({ ...r, ok: true }) } catch { setPunch((p) => ({ ...p, ok: false })) }
   }, [me.id])
+  // Leave requests waiting for the Founder (owner accounts only).
+  const [leavePending, setLeavePending] = useState(0)
+  const [leaveTick, setLeaveTick] = useState(0)
+  const loadLeavePending = useCallback(async () => {
+    if (!me.is_owner) return
+    try { setLeavePending((await api.listLeave()).filter((r) => r.status === 'Pending').length) } catch { /* not set up yet */ }
+  }, [me.is_owner])
+  const leaveChanged = useCallback(() => { setLeaveTick((t) => t + 1); loadLeavePending() }, [loadLeavePending])
+
   const punchAction = useCallback(async (what: 'in' | 'out' | WorkStatus) => {
     if (what === 'in') await api.punchIn()
     else if (what === 'out') await api.punchOut()
@@ -420,6 +433,7 @@ function useStoreValue(me: Profile) {
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,
     punch, loadPunch, punchAction, attTick,
+    leavePending, loadLeavePending, leaveTick, leaveChanged,
   }
 }
 

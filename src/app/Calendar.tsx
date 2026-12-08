@@ -4,14 +4,28 @@ import { useEffect, useMemo, useState } from 'react'
 import * as api from '../supa'
 import { WORK_STATUSES } from '../supa'
 import { clock, hm, hShort, isOff, monthGrid, STATUS_COLOR, summarize, ymd, type DaySummary } from './attendanceData'
+import { fmtRange, LEAVE_COLOR, StatusChip } from './Leave'
 import { useStore } from './store'
+
+/** Day (yyyy-mm-dd) -> approved or pending leave covering it. */
+export function leaveByDay(rows: api.LeaveRow[]): Map<string, api.LeaveRow> {
+  const m = new Map<string, api.LeaveRow>()
+  for (const r of rows) {
+    if (r.status !== 'Approved' && r.status !== 'Pending') continue
+    for (let d = new Date(r.start_date + 'T00:00'); ymd(d) <= r.end_date; d.setDate(d.getDate() + 1)) {
+      const k = ymd(d)
+      if (!m.has(k) || r.status === 'Approved') m.set(k, r)
+    }
+  }
+  return m
+}
 
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 /** 9:21 (no am/pm) for small cells. */
 const d2 = (d: Date) => { const h = d.getHours() % 12 || 12; return h + ':' + String(d.getMinutes()).padStart(2, '0') + (d.getHours() < 12 ? 'a' : 'p') }
 
 /** Twelve small months; tap one to open it. */
-function YearView({ y, days, today, joined, onMonth }: { y: number; days: Map<string, DaySummary>; today: string; joined: string; onMonth: (m: number) => void }) {
+function YearView({ y, days, today, joined, leaves, onMonth }: { y: number; days: Map<string, DaySummary>; today: string; joined: string; leaves: Map<string, api.LeaveRow>; onMonth: (m: number) => void }) {
   return (
     <div className="yv">
       {Array.from({ length: 12 }, (_, m) => {
@@ -26,9 +40,10 @@ function YearView({ y, days, today, joined, onMonth }: { y: number; days: Map<st
               {cells.map((d, i) => {
                 if (!d) return <span key={i} />
                 const k = ymd(d), s = days.get(k)
-                const absent = !s && k < today && k >= joined && !isOff(d)
-                return <span key={k} className={(s ? (s.missedOut ? 'miss' : 'has') : absent ? 'abs' : '') + (isOff(d) ? ' off' : '') + (k === today ? ' today' : '')}
-                  style={s ? { ['--lvl' as string]: String(0.25 + Math.min(1, s.worked / FULL_DAY) * 0.75) } : undefined}>{d.getDate()}</span>
+                const lv = !s && !isOff(d) ? leaves.get(k) : undefined
+                const absent = !s && !lv && k < today && k >= joined && !isOff(d)
+                return <span key={k} className={(s ? (s.missedOut ? 'miss' : 'has') : lv ? (lv.status === 'Approved' ? 'lvd' : 'lvp') : absent ? 'abs' : '') + (isOff(d) ? ' off' : '') + (k === today ? ' today' : '')}
+                  style={s ? { ['--lvl' as string]: String(0.25 + Math.min(1, s.worked / FULL_DAY) * 0.75) } : lv ? { ['--lc' as string]: LEAVE_COLOR[lv.leave_type] } : undefined}>{d.getDate()}</span>
               })}
             </div>
           </motion.button>
@@ -117,6 +132,16 @@ export function DayDetail({ d }: { d: DaySummary }) {
   )
 }
 
+function LeaveNote({ r }: { r: api.LeaveRow }) {
+  return (
+    <div className="lv-day" style={{ ['--lc' as string]: LEAVE_COLOR[r.leave_type] }}>
+      <div className="lv-top"><b>{r.leave_type} leave</b><StatusChip s={r.status} /></div>
+      <div className="sub">{fmtRange(r.start_date, r.end_date)}</div>
+      <p className="lv-reason">{r.reason}</p>
+    </div>
+  )
+}
+
 /** Monthly calendar for one person. */
 export default function Calendar({ userId, name }: { userId: string; name?: string }) {
   const { attTick } = useStore()
@@ -141,6 +166,10 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
   }, [from, to, userId, attTick])
 
   const days = useMemo(() => new Map(summarize(data?.rows || [], data?.statuses || []).map((d) => [d.day, d])), [data])
+  const { leaveTick } = useStore()
+  const [leaveRows, setLeaveRows] = useState<api.LeaveRow[]>([])
+  useEffect(() => { api.listLeave({ from, to, userId }).then(setLeaveRows).catch(() => setLeaveRows([])) }, [from, to, userId, leaveTick])
+  const leaves = useMemo(() => leaveByDay(leaveRows), [leaveRows])
   const today = ymd(new Date())
   const worked = [...days.values()].reduce((s, d) => s + d.worked, 0)
   const present = days.size
@@ -167,7 +196,7 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
         {missed > 0 && <span className="bad"><b className="num">{missed}</b> auto punch-out{missed === 1 ? '' : 's'}</span>}
       </div>
       {view === 'year' ? (
-        <YearView y={mo.y} days={days} today={today} joined={joined} onMonth={(m) => { mo.setYm(mo.y, m); setView('month') }} />
+        <YearView y={mo.y} days={days} today={today} joined={joined} leaves={leaves} onMonth={(m) => { mo.setYm(mo.y, m); setView('month') }} />
       ) : <>
       <div className="cal-week">{WEEK.map((w) => <span key={w}>{w}</span>)}</div>
       <AnimatePresence mode="wait" initial={false}>
@@ -177,28 +206,31 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
             const k = ymd(d)
             const s = days.get(k)
             const future = k > today
-            const absent = !s && !future && !isOff(d) && k !== today && k >= joined
+            const lv = !s && !isOff(d) ? leaves.get(k) : undefined
+            const absent = !s && !lv && !future && !isOff(d) && k !== today && k >= joined
             const lvl = s ? Math.min(1, s.worked / FULL_DAY) : 0
             return (
-              <button key={k} className={'cd' + (s ? ' has' : '') + (k === today ? ' today' : '') + (isOff(d) ? ' off' : '') + (absent ? ' abs' : '') + (future ? ' fut' : '') + (s?.missedOut ? ' miss' : '') + (s?.open ? ' live' : '') + (pick === k ? ' sel' : '')}
-                style={s ? { ['--lvl' as string]: String(0.25 + lvl * 0.75) } : undefined} onClick={() => setPick(k)} disabled={future}
+              <button key={k} className={'cd' + (s ? ' has' : '') + (k === today ? ' today' : '') + (isOff(d) ? ' off' : '') + (absent ? ' abs' : '') + (lv ? (lv.status === 'Approved' ? ' lvd' : ' lvp') : '') + (future && !lv ? ' fut' : '') + (s?.missedOut ? ' miss' : '') + (s?.open ? ' live' : '') + (pick === k ? ' sel' : '')}
+                style={s ? { ['--lvl' as string]: String(0.25 + lvl * 0.75) } : lv ? { ['--lc' as string]: LEAVE_COLOR[lv.leave_type] } : undefined} onClick={() => setPick(k)} disabled={future && !lv}
                 aria-label={d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) + (s ? ', worked ' + hm(s.worked) : absent ? ', leave' : '')}>
                 <span className="cd-n">{d.getDate()}</span>
                 {s && <span className="cd-in num"><span className="cd-inl">In </span>{d2(s.firstIn)}</span>}
                 {s && <span className="cd-h num">{hShort(s.worked)}</span>}
                 {absent && <span className="cd-x">Leave</span>}
+                {lv && <span className="cd-lv">{lv.status === 'Pending' ? 'Pending' : lv.leave_type}</span>}
               </button>
             )
           })}
         </motion.div>
       </AnimatePresence>
       </>}
-      <div className="cal-key"><span><i className="k-has" />Worked (darker = longer)</span><span><i className="k-miss" />Auto punched out (forgot)</span><span><i className="k-abs" />Leave</span><span><i className="k-off" />Sunday</span></div>
+      <div className="cal-key"><span><i className="k-has" />Worked (darker = longer)</span><span><i className="k-miss" />Auto punched out (forgot)</span><span><i className="k-lv" />Approved leave</span><span><i className="k-abs" />Leave (not applied)</span><span><i className="k-off" />Sunday</span></div>
       <AnimatePresence mode="wait">
         {pick && view === 'month' && pick >= mo.from && pick <= mo.to && (
           <motion.div key={pick} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
             <h3 className="dd-title">{new Date(pick + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
-            {!data ? <p className="empty">Loading…</p> : picked ? <DayDetail d={picked} /> : <p className="empty">{pick === today ? 'Not punched in yet today.' : 'No attendance this day.'}</p>}
+            {leaves.get(pick) && <LeaveNote r={leaves.get(pick)!} />}
+            {!data ? <p className="empty">Loading…</p> : picked ? <DayDetail d={picked} /> : !leaves.get(pick) && <p className="empty">{pick === today ? 'Not punched in yet today.' : 'No attendance this day.'}</p>}
           </motion.div>
         )}
       </AnimatePresence>

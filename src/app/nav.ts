@@ -4,7 +4,8 @@ import type { ContentKind } from '../types'
 
 export type Tab = 'overview' | 'tasks' | 'content' | 'attendance' | 'team'
 /** Attendance subpages; 'today' and 'calendars' are for owner accounts only. */
-export type AttSub = 'today' | 'calendars' | 'me'
+export type AttSub = 'today' | 'calendars' | 'requests' | 'me' | 'leave'
+const ATT_PAGES: AttSub[] = ['calendars', 'requests', 'me', 'leave']
 export type TeamSub = 'people' | 'approvals' | 'activity'
 
 export interface Place {
@@ -41,7 +42,7 @@ export function parsePath(path = window.location.pathname): Place {
     place.editId = num(parts[2])
   } else if (parts[0] === 'attendance') {
     place.tab = 'attendance'
-    place.attSub = parts[1] === 'calendars' || parts[1] === 'me' ? parts[1] : 'today'
+    place.attSub = ATT_PAGES.includes(parts[1] as AttSub) ? (parts[1] as AttSub) : 'today'
   } else if (parts[0] === 'team') {
     place.tab = 'team'
     place.teamSub = parts[1] === 'approvals' || parts[1] === 'activity' ? parts[1] : 'people'

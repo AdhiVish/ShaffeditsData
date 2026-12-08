@@ -88,6 +88,14 @@ const attStatus: any[] = []
     }
   }
 }
+// Sample leave requests.
+const L = (uid: string, type: string, a: number, b: number, status: string, reason: string, ago: number) =>
+  ({ id: nextId++, user_id: uid, leave_type: type, start_date: day(a), end_date: day(b), reason, status, decided_at: status === 'Pending' ? null : new Date(Date.now() - ago * 864e5 + 36e5).toISOString(), decision_note: '', created_at: new Date(Date.now() - ago * 864e5).toISOString() })
+const leaves: any[] = [
+  L('video-editor', 'Planned', 9, 11, 'Pending', 'My cousin’s wedding in Kozhikode. I will deliver the brand reel edit before I leave and keep my phone on for urgent fixes.', 1),
+  L('social-media-intern', 'Unplanned', 2, 2, 'Pending', 'University exam was rescheduled to this day, I need to attend. I will post the scheduled stories in the morning.', 0),
+  L('graphic-designer', 'Sick', -6, -6, 'Approved', 'High fever since last night, doctor advised rest for a day.', 7),
+]
 const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 
 const KEY = 'shaff-demo-user'
@@ -104,6 +112,7 @@ function table(name: string): any[] {
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
   if (name === 'content_entries') return contentRows
+  if (name === 'leave_requests') return me()?.is_owner ? leaves : leaves.filter((x) => x.user_id === meId())
   if (name === 'attendance') return me()?.is_owner ? attendance : attendance.filter((x) => x.user_id === meId())
   if (name === 'attendance_status') return me()?.is_owner ? attStatus : attStatus.filter((x) => x.user_id === meId())
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
@@ -155,6 +164,19 @@ export function createClient() {
     rpc: async (fn: string, args: any = {}) => {
       const p = me()
       if (fn === 'session_start' && p) { const r = { id: nextId++, user_id: p.id, started_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), ended_at: null, device: args.p_device || '' }; sessions.unshift(r); return { data: r.id, error: null } }
+      if (fn === 'request_leave' && p) {
+        const r = { id: nextId++, user_id: p.id, leave_type: args.p_type, start_date: args.p_start, end_date: args.p_end, reason: args.p_reason, status: 'Pending', decided_at: null, decision_note: '', created_at: new Date().toISOString() }
+        if (leaves.some((x) => x.user_id === p.id && ['Pending', 'Approved'].includes(x.status) && x.start_date <= r.end_date && x.end_date >= r.start_date)) return { data: null, error: { message: 'You already have leave on some of these dates' } }
+        leaves.unshift(r); return { data: r, error: null }
+      }
+      if (fn === 'cancel_leave' && p) { const r = leaves.find((x) => x.id === args.p_id && x.user_id === p.id && x.status === 'Pending'); if (r) r.status = 'Cancelled'; return { data: null, error: null } }
+      if (fn === 'decide_leave' && p) {
+        if (!p.is_owner) return { data: null, error: { message: 'Only the Founder can approve leave' } }
+        const r = leaves.find((x) => x.id === args.p_id && x.status === 'Pending')
+        if (!r) return { data: null, error: { message: 'This request was already decided or withdrawn' } }
+        r.status = args.p_approve ? 'Approved' : 'Denied'; r.decided_at = new Date().toISOString(); r.decision_note = args.p_note || ''
+        return { data: r, error: null }
+      }
       if (fn === 'auto_punch_out') {
         for (const r of attendance.filter((x) => !x.punch_out)) {
           const cut = new Date(r.day + 'T18:30:00'), eod = new Date(r.day + 'T00:00:00'); eod.setDate(eod.getDate() + 1)

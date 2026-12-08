@@ -254,3 +254,27 @@ export async function firstPunchDays(userIds: string[]): Promise<Record<string, 
   }))
   return out
 }
+
+// Leave requests (supabase/08_leave.sql). Teammates apply; owner accounts approve or deny.
+export const LEAVE_TYPES = ['Planned', 'Unplanned', 'Sick'] as const
+export type LeaveType = (typeof LEAVE_TYPES)[number]
+export interface LeaveRow {
+  id: number; user_id: string; leave_type: LeaveType; start_date: string; end_date: string; reason: string
+  status: 'Pending' | 'Approved' | 'Denied' | 'Cancelled'; decided_at: string | null; decision_note: string; created_at: string
+}
+const LEAVE_FIELDS = 'id, user_id, leave_type, start_date, end_date, reason, status, decided_at, decision_note, created_at'
+/** Requests that overlap [from, to] (or all, newest first). Owners get everyone's. */
+export async function listLeave(opts: { from?: string; to?: string; userId?: string } = {}): Promise<LeaveRow[]> {
+  let q = sb.from('leave_requests').select(LEAVE_FIELDS).order('start_date', { ascending: false })
+  if (opts.from) q = q.gte('end_date', opts.from)
+  if (opts.to) q = q.lte('start_date', opts.to)
+  if (opts.userId) q = q.eq('user_id', opts.userId)
+  return (must(await q.limit(500)) as LeaveRow[]) || []
+}
+export async function requestLeave(type: LeaveType, start: string, end: string, reason: string): Promise<LeaveRow> {
+  return must(await sb.rpc('request_leave', { p_type: type, p_start: start, p_end: end, p_reason: reason })) as LeaveRow
+}
+export async function cancelLeave(id: number) { must(await sb.rpc('cancel_leave', { p_id: id })) }
+export async function decideLeave(id: number, approve: boolean, note: string) {
+  must(await sb.rpc('decide_leave', { p_id: id, p_approve: approve, p_note: note }))
+}
