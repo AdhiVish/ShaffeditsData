@@ -11,8 +11,10 @@
     }
   });
 
-  // Choices on the Create account form. Keep in sync with supabase/01_profiles.sql.
-  var ROLES = ['Content writer', 'Graphic designer', 'Video editor', 'Developer', 'Meta ads manager', 'Media coordinator', 'Google Ads & SEO specialist'];
+  // Choices on the Create account form: the roles on the shaffedits.com team page.
+  // Keep in sync with supabase/04_roles_google.sql.
+  var ROLES = ['Video Editor', 'Web Developer & Search Marketing Specialist', 'Content & Social Media Coordinator',
+    'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern'];
   var SERVICES = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
 
   var FIELDS = 'id, email, full_name, role_title, phone, services, status, is_owner, viewer, created_at';
@@ -103,7 +105,36 @@
     must(await sb.from('member_invites').delete().eq('email', email));
   }
 
+  // Owner only: change a member's role (Google sign-ups arrive without one).
+  async function setMemberRole(id, role) {
+    var d = must(await sb.from('profiles').update({ role_title: role }).eq('id', id).select('id'));
+    if (!d || !d.length) throw new Error('Not allowed');
+  }
+
+  // Sign in with Google or Apple. The browser leaves for the provider and comes
+  // back to `back` (a page of this site), signed in.
+  async function signInWith(provider, back) {
+    var opts = { redirectTo: back };
+    if (provider === 'google') {
+      opts.queryParams = { prompt: 'select_account' };
+      if (cfg.googleDomain) opts.queryParams.hd = cfg.googleDomain;
+    }
+    var r = await sb.auth.signInWithOAuth({ provider: provider, options: opts });
+    if (r.error) throw r.error;
+  }
+
+  // Forgot password: email a link that opens forgot.html to set a new one.
+  async function sendReset(email) {
+    var here = location.href.replace(/[^/]*([?#].*)?$/, '');
+    var r = await sb.auth.resetPasswordForEmail(email, { redirectTo: here + 'forgot.html' });
+    if (r.error) throw r.error;
+  }
+
   window.Shaff = {
+    cfg: cfg,
+    setMemberRole: setMemberRole,
+    signInWith: signInWith,
+    sendReset: sendReset,
     listInvites: listInvites,
     addInvite: addInvite,
     removeInvite: removeInvite,

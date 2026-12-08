@@ -59,3 +59,17 @@ button,select,input,textarea{font:inherit;color:inherit}
 .lfoot{margin:14px 0 0;text-align:center;font-size:13px;color:var(--mute-inv)}
 .lfoot a{color:var(--white);font-weight:700}
 .lfoot a:hover{color:var(--lime)}
+
+/* Forgot password link, Google / Apple sign-in */
+.lforgot{justify-self:center;color:var(--blue);font-weight:700;font-size:13.5px;text-decoration:none;padding:4px}
+.lforgot:hover{text-decoration:underline}
+.oauth{display:grid;gap:10px}
+.oauth[hidden]{display:none}
+.lor{display:flex;align-items:center;gap:10px;margin:0;color:var(--muted);font-size:12.5px}
+.lor::before,.lor::after{content:"";flex:1;height:1px;background:var(--line)}
+.obtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:700;font-size:15px;cursor:pointer;transition:border-color .2s,transform .15s}
+.obtn[hidden]{display:none}
+.obtn:hover{border-color:var(--blue)}
+.obtn:active{transform:scale(.98)}
+.obtn:disabled{opacity:.6;cursor:progress}
+.obtn.apple{background:#000;color:#fff;border-color:#000}

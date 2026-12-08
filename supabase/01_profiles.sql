@@ -97,10 +97,10 @@ declare
   m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   em text := lower(new.email);
   is_own boolean := exists (select 1 from public.owner_emails where email = em);
-  roles text[] := array['Content writer', 'Graphic designer', 'Video editor', 'Developer',
-                        'Meta ads manager', 'Media coordinator', 'Google Ads & SEO specialist'];
+  roles text[] := array['Video Editor', 'Web Developer & Search Marketing Specialist', 'Content & Social Media Coordinator',
+                        'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern'];
   allowed_services text[] := array['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
-  nm text := left(trim(coalesce(m->>'full_name', '')), 80);
+  nm text := left(trim(coalesce(nullif(m->>'full_name', ''), m->>'name', '')), 80);
   rl text := coalesce(m->>'role_title', '');
   ph text := left(trim(coalesce(m->>'phone', '')), 30);
   sv text[];

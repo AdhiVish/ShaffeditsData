@@ -507,7 +507,10 @@
       var tel = (m.phone || '').replace(/[^0-9+]/g, '');
       var wa = tel.replace(/^\+/, '');
       return '<div class="mem"><div class="mi"><div class="t">' + esc(m.full_name) + (m.is_owner ? ' <span class="tag st4">Owner</span>' : '') + '</div>' +
-        '<div class="sub">' + esc(m.role_title) + ' · ' + esc(m.email) + '</div>' +
+        (m.is_owner ? '<div class="sub">' + esc(m.role_title) + ' · ' + esc(m.email) + '</div>' :
+          '<div class="sub">' + esc(m.email) + '</div><label class="mrole">Role <select data-mrole="' + esc(m.id) + '" aria-label="Role of ' + esc(m.full_name) + '">' +
+          (Shaff.ROLES.indexOf(m.role_title) < 0 ? '<option selected>' + esc(m.role_title) + '</option>' : '') +
+          Shaff.ROLES.map(function (r) { return '<option' + (r === m.role_title ? ' selected' : '') + '>' + esc(r) + '</option>'; }).join('') + '</select></label>') +
         (m.phone ? '<div class="sub"><a href="tel:' + esc(tel) + '">' + esc(m.phone) + '</a>' + (wa ? ' · <a href="https://wa.me/' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '</div>' : '') +
         (m.services && m.services.length ? '<div class="msvc">' + m.services.map(function (s) { return '<span class="tag st0">' + esc(s) + '</span>'; }).join('') + '</div>' : '') +
         '<div class="sub">Signed up ' + when + '</div></div>' +
@@ -1065,6 +1068,23 @@
     }
   });
 
+  // Owner changes a member's role from their card.
+  app.addEventListener('change', async function (e) {
+    var sel = e.target.closest('[data-mrole]');
+    if (!sel) return;
+    var m = members.filter(function (x) { return x.id === sel.dataset.mrole; })[0];
+    if (!m) return;
+    sel.disabled = true;
+    try {
+      await Shaff.setMemberRole(m.id, sel.value);
+      toast(m.full_name + ' is now ' + sel.value + '.');
+    } catch (err) {
+      toast('Could not change the role. Try again.');
+    }
+    await refreshMembers();
+    render();
+  });
+
   app.addEventListener('change', function (e) {
     var el = e.target;
 
@@ -1476,6 +1496,7 @@
     if (tasksErr) app.insertAdjacentHTML('afterbegin', '<p class="note" role="alert" style="margin-bottom:14px;color:var(--bad)">' + esc(tasksErr) + '</p>');
     app.insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Tasks and comments are shared with your team. Content is still saved in this browser only.</p>');
     if (anim && !RM) enter();
+    updateBell();
   }
 
   // Approved members from Supabase join the people you can assign work to.
@@ -1582,6 +1603,151 @@
     }
   });
 
+  // Reminders: overdue, due today and coming up, for the tasks you can see.
+  // A bell in the header lists them; once a day you also get a pop-up and, if
+  // you allow it, a notification on your computer or phone (while the tracker is open).
+  var SOON_DAYS = 3;
+  var remOpen = false;
+
+  function remGroups() {
+    var open = scope().filter(function (t) { return !isDone(t); });
+    function byDue(a, b) { return a.due - b.due; }
+    return {
+      late: open.filter(function (t) { return t.due < 0; }).sort(byDue),
+      today: open.filter(function (t) { return t.due === 0; }),
+      soon: open.filter(function (t) { return t.due > 0 && t.due <= SOON_DAYS; }).sort(byDue)
+    };
+  }
+
+  function remSummary(g) {
+    var parts = [];
+    if (g.late.length) parts.push(g.late.length + ' overdue');
+    if (g.today.length) parts.push(g.today.length + ' due today');
+    if (g.soon.length) parts.push(g.soon.length + ' coming up');
+    return parts.join(', ');
+  }
+
+  function remPanel() {
+    var g = remGroups();
+    var owner = state.viewer === 'Owner';
+    function group(title, cls, list, empty) {
+      return '<div class="rg ' + cls + '"><h3>' + title + ' <span class="num">' + list.length + '</span></h3>' +
+        (list.length ? list.slice(0, 12).map(function (t) {
+          return '<button class="ri" data-ropen="' + t.id + '"><span class="rt">' + esc(t.title || 'Untitled task') + '</span>' +
+            '<span class="sub">' + esc(t.client || 'No client') + (owner && t.owner ? ' · ' + esc(t.owner) : '') + ' · ' + dueText(t) + '</span></button>';
+        }).join('') + (list.length > 12 ? '<p class="sub">and ' + (list.length - 12) + ' more</p>' : '') : '<p class="sub">' + empty + '</p>') + '</div>';
+    }
+    var perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    var alerts = perm === 'granted' ? '<p class="sub ron">Alerts are on for this device.</p>'
+      : perm === 'default' ? '<button class="btn" data-ralerts>Turn on alerts on this device</button>'
+      : perm === 'denied' ? '<p class="sub">Alerts are blocked. Allow notifications for this site in your browser settings.</p>' : '';
+    return '<div class="rh"><h2>Reminders</h2><button class="rx" data-rclose aria-label="Close reminders">×</button></div>' +
+      (owner ? '<p class="sub" style="margin:-4px 0 6px">Everyone\'s open tasks.</p>' : '') +
+      group('Overdue', 'late', g.late, 'Nothing overdue. Nice.') +
+      group('Due today', 'today', g.today, 'Nothing due today.') +
+      group('Coming up (next ' + SOON_DAYS + ' days)', 'soon', g.soon, 'Nothing in the next ' + SOON_DAYS + ' days.') +
+      '<div class="rf">' + alerts + '</div>';
+  }
+
+  function updateBell() {
+    var bell = document.getElementById('bell');
+    if (!bell) return;
+    var g = remGroups();
+    var n = g.late.length + g.today.length;
+    var b = bell.querySelector('.bdg');
+    b.textContent = n > 99 ? '99+' : n;
+    b.hidden = !n;
+    bell.classList.toggle('bad', g.late.length > 0);
+    bell.setAttribute('aria-label', 'Reminders' + (remSummary(g) ? ': ' + remSummary(g) : ''));
+    if (remOpen) document.getElementById('rem').innerHTML = remPanel();
+  }
+
+  function setRem(open) {
+    remOpen = open;
+    var p = document.getElementById('rem');
+    var bell = document.getElementById('bell');
+    if (!p || !bell) return;
+    p.hidden = !open;
+    bell.setAttribute('aria-expanded', open);
+    if (open) p.innerHTML = remPanel();
+  }
+
+  function remKey() {
+    return 'shaff-remind-' + (me ? me.id : '') + '-' + iso(0);
+  }
+
+  function notify(g) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var first = g.late[0] || g.today[0] || g.soon[0];
+    try {
+      var n = new Notification('Shaff Edits: ' + remSummary(g), {
+        body: first ? (g.late[0] ? 'Overdue: ' : g.today[0] ? 'Due today: ' : 'Coming up: ') + (first.title || 'Untitled task') : '',
+        tag: 'shaff-remind'
+      });
+      n.onclick = function () { window.focus(); setRem(true); n.close(); };
+    } catch (e) {}
+  }
+
+  // Once a day per person: pop-up in the app and a device notification.
+  function remindDaily() {
+    var g = remGroups();
+    var sum = remSummary(g);
+    if (!sum) return;
+    try {
+      if (localStorage.getItem(remKey())) return;
+      localStorage.setItem(remKey(), '1');
+    } catch (e) {}
+    toast((state.viewer === 'Owner' ? 'Team reminders: ' : 'Reminder: you have ') + sum + '. Tap the bell to see them.');
+    notify(g);
+  }
+
+  function bindReminders() {
+    var head = document.querySelector('header');
+    if (!document.getElementById('rem')) {
+      var p = document.createElement('div');
+      p.id = 'rem';
+      p.className = 'rem';
+      p.hidden = true;
+      p.setAttribute('role', 'dialog');
+      p.setAttribute('aria-label', 'Reminders');
+      head.appendChild(p);
+      p.addEventListener('click', async function (e) {
+        var o = e.target.closest('[data-ropen]');
+        if (o) {
+          resetFilters();
+          state.tab = 'tasks';
+          state.taskEdit = +o.dataset.ropen;
+          state.editId = null;
+          state.delArm = false;
+          state.from = null;
+          setRem(false);
+          render(true);
+          window.scrollTo(0, 0);
+          return;
+        }
+        if (e.target.closest('[data-rclose]')) { setRem(false); document.getElementById('bell').focus(); return; }
+        if (e.target.closest('[data-ralerts]')) {
+          var r = await Notification.requestPermission();
+          if (r === 'granted') { toast('Alerts are on. You will get a daily reminder here.'); notify(remGroups()); }
+          p.innerHTML = remPanel();
+        }
+      });
+    }
+    document.getElementById('bell').onclick = function (e) { e.stopPropagation(); setRem(!remOpen); };
+    document.addEventListener('click', function (e) {
+      if (remOpen && !e.target.closest('#rem') && !e.target.closest('#bell')) setRem(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && remOpen) { setRem(false); document.getElementById('bell').focus(); }
+    });
+    // Past midnight "today" changes: reload so dates and reminders are right.
+    setInterval(function () {
+      if (new Date().toDateString() !== now.toDateString() && !hasPending() && !document.hidden) location.reload();
+    }, 10 * 60 * 1000);
+  }
+
+  var BELL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+
   // Sign-in comes from Supabase (see js/supa.js). The profile's `viewer` is
   // 'Owner' for the owner or the person's full name, as the rest of the app expects.
   async function startApp(p) {
@@ -1591,7 +1757,7 @@
     if (p.is_owner) await refreshMembers();
     else PEOPLE[p.full_name] = PEOPLE[p.full_name] || p.role_title;
     await loadTasks();
-    document.getElementById('whobox').innerHTML = '<span>Signed in as <b>' + esc(p.full_name) + (p.is_owner ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
+    document.getElementById('whobox').innerHTML = '<button class="bell" id="bell" type="button" aria-expanded="false" aria-haspopup="dialog" aria-label="Reminders">' + BELL + '<span class="bdg" hidden></span></button><span>Signed in as <b>' + esc(p.full_name) + (p.is_owner ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
     document.getElementById('so').onclick = async function () {
       this.disabled = true;
       stopVoice();
@@ -1601,7 +1767,9 @@
       location.replace(p.is_owner ? 'owner.html' : 'login.html');
     };
     document.body.style.visibility = '';
+    bindReminders();
     render(true);
+    setTimeout(remindDaily, 1200);
   }
 
   function toLogin() {
