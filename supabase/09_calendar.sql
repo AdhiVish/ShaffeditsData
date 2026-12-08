@@ -112,5 +112,10 @@ drop trigger if exists meetings_guard on public.meetings;
 create trigger meetings_guard before insert on public.meetings
   for each row execute function public.meeting_guard();
 
+-- The server function (service role) needs these explicitly on newer projects.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.google_tokens, public.calendar_events, public.meetings to service_role;
+grant select on public.tasks, public.leave_requests, public.profiles to service_role;
+
 select relname as table_name, relrowsecurity as rls_on from pg_class
 where relname in ('google_tokens', 'calendar_events', 'meetings') order by relname;
