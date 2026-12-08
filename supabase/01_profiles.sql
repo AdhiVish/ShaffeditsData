@@ -18,10 +18,11 @@ create table if not exists public.owner_emails (
 alter table public.owner_emails enable row level security;
 -- No policies: the browser cannot read or change this list.
 
--- The owner (Founder) email. Only this address becomes the owner.
-delete from public.owner_emails where email <> 'hi@shaffedits.com';
+-- Owner (Founder) emails: signing up with one of these makes the account the owner.
 insert into public.owner_emails (email) values
-  ('hi@shaffedits.com')
+  ('hi@shaffedits.com'),
+  ('shafeeq@shaffedits.com'),
+  ('shaffedits.dev@gmail.com')
 on conflict do nothing;
 
 -- 2. Profiles -----------------------------------------------------------------
