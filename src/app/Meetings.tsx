@@ -102,12 +102,18 @@ function MeetingForm({ m, onDone }: { m?: MeetingRow; onDone: (changed: boolean)
 }
 
 export default function Meetings() {
-  const { me, assigner, full, names } = useStore()
+  const { me, assigner, full, names, cal } = useStore()
   const { rows, err, reload } = useMeetings()
   const [edit, setEdit] = useState<MeetingRow | 'new' | null>(null)
   const [past, setPast] = useState(false)
   const [delArm, setDelArm] = useState(0)
-  const nameOf = (id: string) => names.nameById[id] || 'Former member'
+  const nameOf = (id: string) => names.nameById[id] || 'the Founder'
+  const [sending, setSending] = useState(0)
+  async function resend(m: MeetingRow) {
+    setSending(m.id)
+    await pushToCalendar(m.id, m.attendees.filter((x) => x !== me.id).length, cal.connected)
+    setSending(0); reload()
+  }
   if (err === 'setup') return <section className="panel"><h2>Meetings are not switched on yet</h2><p className="sub">Run <b>supabase/09_calendar.sql</b> in the Supabase SQL Editor.</p></section>
   if (edit) return <MeetingForm m={edit === 'new' ? undefined : edit} onDone={(ch) => { setEdit(null); if (ch) reload(); window.scrollTo(0, 0) }} />
 
@@ -144,10 +150,12 @@ export default function Meetings() {
                   <div className="meet-body">
                     <div className="meet-top"><h3>{m.title}</h3>{live && <span className="lv-chip approved">On now</span>}</div>
                     <div className="sub">{fmtTime(parts(m.starts_at).time)} – {fmtTime(parts(m.ends_at).time)} · organised by {m.created_by === me.id ? 'you' : nameOf(m.created_by || '')}</div>
+                    {m.created_by === me.id && m.with_meet && !m.meet_link && <div className="cal-note">Not in Google Calendar yet{cal.connected ? '.' : ': connect your Google Calendar first (account menu).'}</div>}
                     <div className="meet-people">{m.attendees.map((id) => <span key={id} className="mp" title={nameOf(id)}>{nameOf(id).charAt(0).toUpperCase()}</span>)}<span className="sub">{m.attendees.map((id) => (id === me.id ? 'You' : nameOf(id).split(' ')[0])).join(', ')}</span></div>
                     {m.agenda && <p className="lv-reason">{m.agenda}</p>}
                     <div className="meet-acts">
                       {m.meet_link && <a className="btn meet-join" href={m.meet_link} target="_blank" rel="noopener noreferrer">Join Google Meet</a>}
+                      {m.created_by === me.id && m.with_meet && !m.meet_link && <button className="btn" disabled={sending === m.id} onClick={() => resend(m)}>{sending === m.id ? 'Sending…' : 'Send to Google Calendar'}</button>}
                       {mine && <button className="btn ghost" onClick={() => setEdit(m)}>Edit</button>}
                       {mine && <button className="btn ghost danger" onClick={() => del(m)}>{delArm === m.id ? 'Tap again to cancel it' : 'Cancel meeting'}</button>}
                     </div>

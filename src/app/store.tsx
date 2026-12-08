@@ -114,7 +114,7 @@ function useStoreValue(me: Profile) {
       : directory.map((d) => ({ ...d, status: 'approved' as const, is_owner: false }))
     if (!full && !list.some((m) => m.id === me.id)) list.push(me)
     list.forEach((m) => {
-      if (m.is_owner) return
+      if (m.is_owner) { nameById[m.id] = m.full_name; return } // shown by name, never assignable
       nameById[m.id] = m.full_name
       if (m.status === 'approved') idByName[m.full_name] = m.id
     })
@@ -175,7 +175,12 @@ function useStoreValue(me: Profile) {
     if (!calRef.current.ready || !calRef.current.ids.length) return
     const k = source + id
     clearTimeout(syncTimers.current[k])
-    syncTimers.current[k] = window.setTimeout(() => { api.gcalSync(source, id).catch(() => { /* calendar is best effort */ }) }, wait)
+    syncTimers.current[k] = window.setTimeout(() => {
+      api.gcalSync(source, id).then((r) => {
+        const bad = r.results?.find((x) => !x.ok && x.reason !== 'not_connected')
+        if (bad) toast('Saved, but Google Calendar refused it: ' + (bad.detail || bad.reason) + '.')
+      }).catch((e) => toast('Saved, but could not reach Google Calendar: ' + (e as Error).message))
+    }, wait)
   }, [])
 
   // Edits are batched per task and sent shortly after you stop typing.
