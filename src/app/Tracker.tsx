@@ -173,8 +173,8 @@ function App() {
               </AnimatePresence>
               <p className="top-date">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
             </div>
+            {ready && !me.is_owner && <div className="top-punch"><Punch /></div>}
             <div className="top-r">
-              {ready && !me.is_owner && <Punch />}
               {ready && <Reminders />}
               <button className="me-btn" aria-label="Account" aria-expanded={menu} onClick={() => setMenu(!menu)}><Avatar name={me.full_name} /></button>
               <AnimatePresence>

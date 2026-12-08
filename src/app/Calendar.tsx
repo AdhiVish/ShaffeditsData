@@ -119,9 +119,10 @@ export function DayDetail({ d }: { d: DaySummary }) {
 
 /** Monthly calendar for one person. */
 export default function Calendar({ userId, name }: { userId: string; name?: string }) {
-  const { attTick, me, members } = useStore()
-  // Absences count only from the day the account was created.
-  const joined = ((userId === me.id ? me : members.find((m) => m.id === userId))?.created_at || '').slice(0, 10)
+  const { attTick } = useStore()
+  // Leave is counted only from the first day this person ever punched in (none before that).
+  const [joined, setJoined] = useState('9999-12-31')
+  useEffect(() => { api.firstPunchDays([userId]).then((r) => setJoined(r[userId] || '9999-12-31')).catch(() => {}) }, [userId, attTick])
   const mo = useMonth()
   const [dir, setDir] = useState(0)
   const [data, setData] = useState<{ rows: api.AttendanceRow[]; statuses: api.StatusRow[] } | null>(null)
@@ -181,18 +182,18 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
             return (
               <button key={k} className={'cd' + (s ? ' has' : '') + (k === today ? ' today' : '') + (isOff(d) ? ' off' : '') + (absent ? ' abs' : '') + (future ? ' fut' : '') + (s?.missedOut ? ' miss' : '') + (s?.open ? ' live' : '') + (pick === k ? ' sel' : '')}
                 style={s ? { ['--lvl' as string]: String(0.25 + lvl * 0.75) } : undefined} onClick={() => setPick(k)} disabled={future}
-                aria-label={d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) + (s ? ', worked ' + hm(s.worked) : absent ? ', absent' : '')}>
+                aria-label={d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) + (s ? ', worked ' + hm(s.worked) : absent ? ', leave' : '')}>
                 <span className="cd-n">{d.getDate()}</span>
                 {s && <span className="cd-in num"><span className="cd-inl">In </span>{d2(s.firstIn)}</span>}
                 {s && <span className="cd-h num">{hShort(s.worked)}</span>}
-                {absent && <span className="cd-x">Absent</span>}
+                {absent && <span className="cd-x">Leave</span>}
               </button>
             )
           })}
         </motion.div>
       </AnimatePresence>
       </>}
-      <div className="cal-key"><span><i className="k-has" />Worked (darker = longer)</span><span><i className="k-miss" />Auto punched out (forgot)</span><span><i className="k-abs" />Absent</span><span><i className="k-off" />Sunday</span></div>
+      <div className="cal-key"><span><i className="k-has" />Worked (darker = longer)</span><span><i className="k-miss" />Auto punched out (forgot)</span><span><i className="k-abs" />Leave</span><span><i className="k-off" />Sunday</span></div>
       <AnimatePresence mode="wait">
         {pick && view === 'month' && pick >= mo.from && pick <= mo.to && (
           <motion.div key={pick} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>

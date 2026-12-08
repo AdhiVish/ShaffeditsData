@@ -7,16 +7,14 @@ import { STATUS_COLOR } from './attendanceData'
 import { burstAt, toast } from './lib'
 import { useStore } from './store'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-export function useTimer(since: string | null) {
-  const [, tick] = useState(0)
-  useEffect(() => { if (!since) return; const iv = setInterval(() => tick((t) => t + 1), 1000); return () => clearInterval(iv) }, [since])
-  if (!since) return ''
-  const s = Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 1000))
-  return Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60)
+/** The current time, ticking every second: 3:42:07 pm. */
+function useClock() {
+  const [t, setT] = useState(() => new Date())
+  useEffect(() => { const iv = setInterval(() => setT(new Date()), 1000); return () => clearInterval(iv) }, [])
+  return t.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 }
 
-export const MSG: Record<WorkStatus, string> = {
+const MSG: Record<WorkStatus, string> = {
   Working: 'Back to work. Let’s go!',
   'In a meeting': 'In a meeting. Good luck!',
   Break: 'Enjoy your break.',
@@ -30,7 +28,7 @@ export default function Punch() {
   const [busy, setBusy] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const timer = useTimer(punch.open?.punch_in ?? null)
+  const clockNow = useClock()
   const phone = window.matchMedia('(max-width: 899px)').matches
 
   useEffect(() => { loadPunch() }, [loadPunch])
@@ -70,7 +68,7 @@ export default function Punch() {
 
   if (!punch.open) return (
     <motion.button layout ref={btn} className="punch in" disabled={busy} onClick={(e) => act('in', e.currentTarget)}>
-      <span className="punch-ic" aria-hidden="true">●</span>Punch in
+      <span className="punch-ic" aria-hidden="true">●</span>Punch in<span className="punch-now num">{clockNow}</span>
     </motion.button>
   )
 
@@ -81,7 +79,7 @@ export default function Punch() {
         style={{ ['--st' as string]: STATUS_COLOR[cur as WorkStatus] }}>
         <span className="punch-dot" aria-hidden="true" />
         <span className="punch-st">{cur}</span>
-        <span className="punch-t num">{timer}</span>
+        <span className="punch-t num">{clockNow}</span>
       </motion.button>
       {wrap(
         <AnimatePresence>
@@ -93,7 +91,7 @@ export default function Punch() {
               drag={phone ? 'y' : false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
               onDragEnd={(_, i) => { if (i.offset.y > 90 || i.velocity.y > 500) setOpen(false) }}>
               {phone && <span className="sheet-grab" aria-hidden="true" />}
-              <div className="pp-head"><b>Punched in at {new Date(punch.open.punch_in).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</b><span className="num">{timer}</span></div>
+              <div className="pp-head"><b>Punched in at {new Date(punch.open.punch_in).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</b><span className="num">{clockNow}</span></div>
               <p className="sub">What are you doing now? <span className="pp-note">Forget to punch out? It happens automatically at 6:30 pm.</span></p>
               <div className="pp-list">
                 {WORK_STATUSES.map((s) => (

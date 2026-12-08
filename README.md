@@ -88,7 +88,7 @@ Content is shared with the whole team in the database. Everyone approved can rea
 
 ## Attendance (Punch in / Punch out)
 
-Every teammate has a big **Punch in** card on the Overview page (and a small button in the top bar on every page). While punched in it shows a live timer and a status they can change: Working, In a meeting, Break, Lunch or Personal time (Break, Lunch and Personal time count as time away). **Attendance** shows each teammate their own calendar (Month or Year view, January 2026 to three years ahead, with the punch-in time on each day): days present, hours worked, absences, and a timeline of each day.
+Every teammate has a small **Punch in** button in the top bar on every page, with the live time next to it. While punched in it shows a live timer and a status they can change: Working, In a meeting, Break, Lunch or Personal time (Break, Lunch and Personal time count as time away). **Attendance** shows each teammate their own calendar (Month or Year view, January 2026 to three years ahead, with the punch-in time on each day): days present, hours worked, leave days, and a timeline of each day.
 
 Anyone still punched in at **6:30 pm India time** is punched out automatically at 18:30, and that day is marked "auto punched out". This runs on the server every 15 minutes (pg_cron) and also whenever someone opens the app.
 

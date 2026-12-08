@@ -244,3 +244,13 @@ export async function deleteContent(id: number) {
 export function canEditContent(p: Profile | null): boolean {
   return !!p && (isFull(p) || p.role_title === 'Content Manager')
 }
+
+/** The first day each person ever punched in (leave is only counted from then). */
+export async function firstPunchDays(userIds: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {}
+  await Promise.all(userIds.map(async (id) => {
+    const r = must(await sb.from('attendance').select('day').eq('user_id', id).order('day').limit(1)) as Array<{ day: string }> | null
+    if (r && r[0]) out[id] = r[0].day
+  }))
+  return out
+}

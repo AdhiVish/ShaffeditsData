@@ -84,6 +84,9 @@ export function TeamCalendars() {
   const cells = monthGrid(mo.y, mo.m).filter(Boolean) as Date[]
   const map = useMemo(() => new Map(summarize(data?.rows || [], data?.statuses || []).map((d) => [d.userId + '|' + d.day, d])), [data])
   const person = team.find((m) => m.id === who)
+  const [firsts, setFirsts] = useState<Record<string, string>>({})
+  const ids = team.map((m) => m.id).join(',')
+  useEffect(() => { if (ids) api.firstPunchDays(ids.split(',')).then(setFirsts).catch(() => {}) }, [ids, data])
   if (err === 'setup') return <Setup />
   return (
     <>
@@ -103,9 +106,9 @@ export function TeamCalendars() {
                         const k = ymd(d)
                         const s = map.get(m.id + '|' + k)
                         if (s) { days++; ms += s.worked }
-                        const absent = !s && k < today && k >= (m.created_at || '').slice(0, 10) && !isOff(d)
+                        const absent = !s && k < today && k >= (firsts[m.id] || '9999-12-31') && !isOff(d)
                         return <td key={k} className={(isOff(d) ? 'off ' : '') + (s ? (s.missedOut ? 'miss' : 'has') : absent ? 'abs' : '') + (s?.open ? ' live' : '')}
-                          title={m.full_name + ', ' + d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ': ' + (s ? hm(s.worked) + ' worked' + (s.missedOut ? ' (auto punched out at 6:30 pm)' : '') : absent ? 'absent' : '')}
+                          title={m.full_name + ', ' + d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ': ' + (s ? hm(s.worked) + ' worked' + (s.missedOut ? ' (auto punched out at 6:30 pm)' : '') : absent ? 'leave' : '')}
                           style={s ? { ['--lvl' as string]: String(0.25 + Math.min(1, s.worked / (8 * 3600e3)) * 0.75) } : undefined}
                           onClick={() => setWho(m.id)}><i /></td>
                       })}

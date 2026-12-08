@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Task } from '../types'
 import { CountUp, CPill, Empty, Go } from './bits'
 import { ago, CAD, CSTAT, fmtD, ISTAT, isDone, isLate, now, SERV, STAT, stats } from './lib'
-import { PunchCard, WhoIsIn } from './PunchCard'
+import { WhoIsIn } from './PunchCard'
 import { useClients, useStore, type GoParams } from './store'
 
 const LINES = ['Small steps, shipped daily.', 'Make something people remember.', 'Clear status, calm team.', 'Ship it, then celebrate it.', 'Good work deserves a good finish.']
@@ -165,7 +165,7 @@ export default function Overview() {
   return (
     <>
       <Hero L={L} mine={mine} />
-      {me.is_owner ? <WhoIsIn /> : <PunchCard />}
+      {me.is_owner && <WhoIsIn />}
       <div className="tiles">
         <Tile k="Open work" n={s.open} s={s.inprog + ' in progress'} c="t-lime" p={{ fStatus: 'Open' }} />
         <Tile k="Overdue" n={s.late} s={s.late ? 'Needs a nudge today' : 'All on schedule'} c={'t-white' + (s.late ? ' bad' : '')} p={{ fStatus: 'Overdue' }} />
