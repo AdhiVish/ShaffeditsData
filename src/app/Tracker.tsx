@@ -10,7 +10,9 @@ import '../styles/shell.css'
 import Activity from './Activity'
 import { MyAttendance, TeamCalendars, TeamToday } from './Attendance'
 import { ApplyLeave, LeaveRequests } from './Leave'
+import Meetings from './Meetings'
 import Punch from './Punch'
+import { CalendarConnect, useFinishCalendarConnect } from './CalendarConnect'
 import Content from './Content'
 import { IconCalendar, IconContent, IconHome, IconOut, IconTasks, IconTeam } from './icons'
 import { now, RM, toast } from './lib'
@@ -82,6 +84,7 @@ function App() {
   const main = useRef<HTMLElement>(null)
   const prevTab = useRef<Tab>(ui.tab)
   const visit = useVisitLog(me, ready)
+  useFinishCalendarConnect()
 
   // Founder: check for new leave requests every 2 minutes, and say so once when there are some.
   const toldLeave = useRef(false)
@@ -155,14 +158,14 @@ function App() {
   const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
   useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
   const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null)
-  const pageKey = ui.tab + ':' + (ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
+  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? 'Tasks' : ui.tab === 'content' ? 'Content' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
-  else if (ui.tab === 'tasks') page = <Tasks />
+  else if (ui.tab === 'tasks') page = ui.taskSub === 'meetings' ? <Meetings /> : <Tasks />
   else if (ui.tab === 'content') page = <Content />
   else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
   else page = ui.teamSub === 'approvals' ? <Approvals /> : ui.teamSub === 'activity' ? <Activity /> : <People />
@@ -173,6 +176,7 @@ function App() {
         <nav className="rail" aria-label="Sections">
           <div className="rail-brand"><span className="dot" /><b>Shaff Edits</b><em>Work Tracker</em></div>
           <div className="rail-items"><NavItems kind="rail" onPick={pick} /></div>
+          <div className="rail-cal"><CalendarConnect compact /></div>
           <div className="rail-me">
             <Avatar name={me.full_name} />
             <div className="rail-who"><b>{me.full_name}</b><span>{me.role_title}</span></div>
@@ -197,6 +201,7 @@ function App() {
                 {menu && (
                   <motion.div className="me-menu" initial={{ opacity: 0, scale: 0.92, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }} transition={{ duration: 0.16 }}>
                     <b>{me.full_name}</b><span>{me.role_title} · {me.email}</span>
+                    <CalendarConnect compact />
                     <button className="btn ghost" onClick={(e) => signOut(e.currentTarget)}><IconOut /> Sign out</button>
                   </motion.div>
                 )}
@@ -210,6 +215,17 @@ function App() {
                 <button key={k} role="tab" aria-selected={ui.teamSub === k} onClick={() => set({ teamSub: k, from: null }, true)}>
                   {ui.teamSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
                   <span className="sub-l">{label}{k === 'approvals' && pending > 0 && <i className="sub-b">{pending}</i>}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {ui.tab === 'tasks' && ready && ui.taskEdit === null && (
+            <div className="subnav" role="tablist" aria-label="Tasks pages">
+              {([['list', 'Tasks'], ['meetings', 'Meetings']] as const).map(([k, label]) => (
+                <button key={k} role="tab" aria-selected={ui.taskSub === k} onClick={() => set({ taskSub: k, from: null }, true)}>
+                  {ui.taskSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
+                  <span className="sub-l">{label}</span>
                 </button>
               ))}
             </div>

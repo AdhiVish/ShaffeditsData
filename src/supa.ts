@@ -83,7 +83,15 @@ export async function teamDirectory(): Promise<DirectoryEntry[]> {
 }
 
 // Tasks and comments. The database decides what each person can see.
+/** False until supabase/09_calendar.sql adds a time and reminder to tasks. */
+export let tasksHaveTime = true
 export async function listTasks(): Promise<TaskRow[]> {
+  if (tasksHaveTime) {
+    const r = await sb.from('tasks').select(TASK_FIELDS + ', due_time, reminder_minutes').order('created_at', { ascending: false })
+    if (!r.error) return (r.data as unknown as TaskRow[]) || []
+    if (!/due_time|reminder_minutes|column/i.test(r.error.message)) throw r.error
+    tasksHaveTime = false
+  }
   return (must(await sb.from('tasks').select(TASK_FIELDS).order('created_at', { ascending: false })) as TaskRow[]) || []
 }
 
@@ -277,4 +285,57 @@ export async function requestLeave(type: LeaveType, start: string, end: string, 
 export async function cancelLeave(id: number) { must(await sb.rpc('cancel_leave', { p_id: id })) }
 export async function decideLeave(id: number, approve: boolean, note: string) {
   must(await sb.rpc('decide_leave', { p_id: id, p_approve: approve, p_note: note }))
+}
+
+
+// Google Calendar (supabase/09_calendar.sql + the "gcal" server function).
+/** Call the gcal server function; throws with a readable message. */
+async function gcal<T = Record<string, unknown>>(body: Record<string, unknown>): Promise<T> {
+  const r = await sb.functions.invoke('gcal', { body })
+  if (r.error) {
+    let msg = r.error.message
+    try { const j = await (r.error as { context?: Response }).context?.json(); if (j?.error) msg = j.error } catch { /* keep */ }
+    throw new Error(msg)
+  }
+  return r.data as T
+}
+export const gcalRedirect = () => window.location.origin + import.meta.env.BASE_URL.replace(/\/$/, '') + '/gcal'
+export async function myCalendar(): Promise<{ connected: boolean; google_email: string } | null> {
+  const r = await sb.rpc('my_calendar')
+  if (r.error) return null // not set up yet
+  const row = (r.data as Array<{ connected: boolean; google_email: string }>)?.[0]
+  return row || { connected: false, google_email: '' }
+}
+export async function calendarConnectedIds(): Promise<string[]> {
+  const r = await sb.rpc('calendar_connected_ids')
+  return r.error ? [] : ((r.data as string[]) || [])
+}
+export async function gcalAuthUrl(): Promise<string> { return (await gcal<{ url: string }>({ action: 'auth_url', redirect_uri: gcalRedirect() })).url }
+export async function gcalConnect(code: string): Promise<string> { return (await gcal<{ email: string }>({ action: 'connect', code, redirect_uri: gcalRedirect() })).email }
+export async function gcalDisconnect() { await gcal({ action: 'disconnect' }) }
+export interface SyncResult { ok: boolean; meet?: string; results?: Array<{ uid: string; ok: boolean; reason?: string; detail?: string }> }
+export async function gcalSync(source: 'task' | 'meeting' | 'leave', id: number): Promise<SyncResult> {
+  return gcal<SyncResult>({ action: 'sync', source, id })
+}
+
+// Meetings
+export interface MeetingRow {
+  id: number; title: string; agenda: string; starts_at: string; ends_at: string; attendees: string[]
+  with_meet: boolean; meet_link: string; reminder_minutes: number; created_by: string | null; created_at: string
+}
+const MEETING_FIELDS = 'id, title, agenda, starts_at, ends_at, attendees, with_meet, meet_link, reminder_minutes, created_by, created_at'
+export async function listMeetings(): Promise<MeetingRow[]> {
+  return (must(await sb.from('meetings').select(MEETING_FIELDS).order('starts_at', { ascending: true }).limit(500)) as MeetingRow[]) || []
+}
+export type MeetingInput = Pick<MeetingRow, 'title' | 'agenda' | 'starts_at' | 'ends_at' | 'attendees' | 'with_meet' | 'reminder_minutes'>
+export async function createMeeting(m: MeetingInput): Promise<MeetingRow> {
+  return must(await sb.from('meetings').insert(m).select(MEETING_FIELDS).single()) as MeetingRow
+}
+export async function updateMeeting(id: number, m: Partial<MeetingInput>) {
+  const d = must(await sb.from('meetings').update(m).eq('id', id).select('id'))
+  if (!d || !d.length) throw new Error('Not allowed')
+}
+export async function deleteMeeting(id: number) { must(await sb.from('meetings').delete().eq('id', id)) }
+export async function getMeeting(id: number): Promise<MeetingRow | null> {
+  return must(await sb.from('meetings').select(MEETING_FIELDS).eq('id', id).maybeSingle()) as MeetingRow | null
 }

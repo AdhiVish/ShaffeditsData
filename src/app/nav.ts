@@ -7,6 +7,8 @@ export type Tab = 'overview' | 'tasks' | 'content' | 'attendance' | 'team'
 export type AttSub = 'today' | 'calendars' | 'requests' | 'me' | 'leave'
 const ATT_PAGES: AttSub[] = ['calendars', 'requests', 'me', 'leave']
 export type TeamSub = 'people' | 'approvals' | 'activity'
+/** Tasks tab: the task list or meetings. */
+export type TaskSub = 'list' | 'meetings'
 
 export interface Place {
   tab: Tab
@@ -15,6 +17,7 @@ export interface Place {
   cDiv: ContentKind
   teamSub: TeamSub
   attSub: AttSub
+  taskSub: TaskSub
 }
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
@@ -24,7 +27,7 @@ export const ORDER: Tab[] = ['overview', 'tasks', 'content', 'attendance', 'team
 
 export function pathFor(p: Place): string {
   let s = ''
-  if (p.tab === 'tasks') s = 'tasks' + (p.taskEdit !== null ? '/' + p.taskEdit : '')
+  if (p.tab === 'tasks') s = 'tasks' + (p.taskSub === 'meetings' ? '/meetings' : p.taskEdit !== null ? '/' + p.taskEdit : '')
   else if (p.tab === 'content') s = 'content/' + (p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
   else if (p.tab === 'attendance') s = 'attendance' + (p.attSub === 'today' ? '' : '/' + p.attSub)
   else if (p.tab === 'team') s = 'team' + (p.teamSub === 'people' ? '' : '/' + p.teamSub)
@@ -34,8 +37,9 @@ export function pathFor(p: Place): string {
 export function parsePath(path = window.location.pathname): Place {
   const parts = path.slice(BASE.length).replace(/^\/+|\/+$/g, '').split('/')
   const num = (x?: string) => (x && /^\d+$/.test(x) ? +x : null)
-  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today' }
-  if (parts[0] === 'tasks') { place.tab = 'tasks'; place.taskEdit = num(parts[1]) }
+  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list' }
+  if (parts[0] === 'tasks') { place.tab = 'tasks'; if (parts[1] === 'meetings') place.taskSub = 'meetings'; else place.taskEdit = num(parts[1]) }
+  else if (parts[0] === 'meetings') { place.tab = 'tasks'; place.taskSub = 'meetings' }
   else if (parts[0] === 'content') {
     place.tab = 'content'
     place.cDiv = parts[1] === 'copy' ? 'copy' : 'ideation'

@@ -43,6 +43,9 @@ export interface TaskRow {
   done_on: string | null
   notes: string | null
   created_at: string
+  /** hh:mm:ss, or null (09_calendar.sql) */
+  due_time?: string | null
+  reminder_minutes?: number
 }
 
 export interface CommentRow {
@@ -82,6 +85,9 @@ export interface Task {
   due: number
   done: number | null
   cadence: string
+  /** hh:mm or '' */
+  time: string
+  reminder: number
 }
 
 export type ContentKind = 'ideation' | 'copy'

@@ -1,7 +1,7 @@
 // Tasks: filters and table, the task editor, and comments.
 import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState } from 'react'
-import { ROLES } from '../supa'
+import { ROLES, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
 import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
 import { ago, burstAt, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
@@ -173,8 +173,12 @@ function Comments({ t }: { t: Task }) {
   )
 }
 
+/** Reminder choices (minutes before) for tasks and meetings. */
+export const REMINDERS: Array<[number, string]> = [[0, 'No reminder'], [10, '10 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [120, '2 hours before'], [1440, '1 day before']]
+export const fmtTime = (hm: string) => { const [h, m] = hm.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm') }
+
 function TaskEditor({ t }: { t: Task }) {
-  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor } = useStore()
+  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor, cal } = useStore()
   const [finishing, setFinishing] = useState(false)
   const isNew = ui.fresh === 't' + t.id
   const clients = useClients()
@@ -253,8 +257,19 @@ function TaskEditor({ t }: { t: Task }) {
             {owners.map((x) => <option key={x} value={x}>{x || (t.role ? 'Anyone with this role' : 'Unassigned')}</option>)}
           </select></label>
           <label>Due date<input type="date" value={iso(t.due)} disabled={!ed} onChange={(e) => setTField('due', e.target.value)} /></label>
+          {tasksHaveTime && <label>Time<input type="time" title="Optional. Leave empty for 10:00 am" value={t.time} disabled={!ed} onChange={(e) => setTField('time', e.target.value)} /></label>}
+          {tasksHaveTime && <label>Reminder<select value={t.reminder} disabled={!ed} onChange={(e) => setTField('reminder', e.target.value)}>
+            {REMINDERS.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
+          </select></label>}
           <label>Status{field('status', STAT)}</label>
         </div>
+        {tasksHaveTime && cal.ready && t.owner_id && (
+          <p className={'cal-note' + (cal.ids.includes(t.owner_id) ? ' on' : '')}>
+            {cal.ids.includes(t.owner_id)
+              ? <>📅 Goes to {t.owner_id === me.id ? 'your' : t.owner + '’s'} Google Calendar on {new Date(iso(t.due) + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} at {fmtTime(t.time || '10:00')}{t.reminder ? ', reminder ' + REMINDERS.find(([m]) => m === t.reminder)?.[1].toLowerCase() : ''}.</>
+              : <>{t.owner_id === me.id ? 'Connect your Google Calendar' : t.owner + ' has not connected Google Calendar yet'}, so this will not show in {t.owner_id === me.id ? 'your' : 'their'} calendar.</>}
+          </p>
+        )}
         <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, links to review, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
         {ed && (
           <div className="confirm-bar">

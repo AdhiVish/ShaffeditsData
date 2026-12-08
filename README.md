@@ -127,3 +127,22 @@ Teammates apply under **Attendance > Leave** (`/attendance/leave`): dates (from/
 
 - Content (`shaff-content-v4`) is still saved in each browser's localStorage, so team members do not see each other's content yet. Tasks saved in a browser before the move (`shaff-tasks-v3`) are not copied over.
 - The tracker starts empty. Team members come from approved accounts; clients are typed in on each task or content entry.
+
+## Google Calendar and meetings
+
+Tasks, meetings and approved leave go straight into each person's own Google Calendar, with reminders.
+
+- **Connect:** each teammate taps **Connect Google Calendar** (Overview banner, side rail, or account menu) once and allows access with their @shaffedits.com account.
+- **Tasks:** due date + optional time (empty = 10:00 am) + reminder. The assignee gets a 30-minute calendar event; changes and deletes follow.
+- **Meetings:** Tasks › Meetings (`/tasks/meetings`). The Founder, Developer and Content Manager schedule them; attendees get a Google invite with a Meet link (switch off for in-person).
+- **Leave:** approved leave shows as an all-day "On leave" block.
+
+Setup (once):
+1. Run `supabase/09_calendar.sql` in the SQL Editor.
+2. Google Cloud › APIs & Services › Library › **Google Calendar API** › Enable.
+3. Google Auth Platform › Data Access › add scope `.../auth/calendar.events`. Audience › **Make internal**.
+4. Google Auth Platform › Clients › your Web client › Authorized redirect URIs › add `http://localhost:5173/gcal` (and later `https://<live address>/gcal`).
+5. Supabase › Edge Functions › Secrets: add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (same Web client as Google sign-in) and `APP_URL` (`http://localhost:5173` for now).
+6. Supabase › Edge Functions › Deploy a new function › Via editor › name it `gcal` › paste `supabase/functions/gcal/index.ts` › Deploy.
+
+The Google permission (refresh token) is stored only in `google_tokens`, which the browser cannot read.

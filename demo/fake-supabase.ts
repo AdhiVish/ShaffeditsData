@@ -98,6 +98,9 @@ const leaves: any[] = [
 ]
 const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 
+// Meetings + Google Calendar (demo: connection kept per tab, events are pretend).
+const meetings: any[] = []
+const gcalOn = { has: (id: string) => (sessionStorage.getItem('demo-gcal') || '').split(',').includes(id), add: (id: string) => sessionStorage.setItem('demo-gcal', id), delete: (_id: string) => sessionStorage.removeItem('demo-gcal'), list: () => (sessionStorage.getItem('demo-gcal') || '').split(',').filter(Boolean) }
 const KEY = 'shaff-demo-user'
 const meId = () => sessionStorage.getItem(KEY)
 const me = () => people.find((p) => p.id === meId()) || null
@@ -112,13 +115,14 @@ function table(name: string): any[] {
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
   if (name === 'content_entries') return contentRows
+  if (name === 'meetings') return full(me()) ? meetings : meetings.filter((m) => m.attendees.includes(meId()) || m.created_by === meId())
   if (name === 'leave_requests') return me()?.is_owner ? leaves : leaves.filter((x) => x.user_id === meId())
   if (name === 'attendance') return me()?.is_owner ? attendance : attendance.filter((x) => x.user_id === meId())
   if (name === 'attendance_status') return me()?.is_owner ? attStatus : attStatus.filter((x) => x.user_id === meId())
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
-const store = (name: string) => (name === 'content_entries' ? contentRows : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
+const store = (name: string) => (name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
 
 function from(name: string) {
   let op = 'select'
@@ -161,8 +165,25 @@ function from(name: string) {
 export function createClient() {
   return {
     from,
+    functions: {
+      invoke: async (_n: string, { body }: any) => {
+        const p = me()
+        if (!p) return { data: null, error: { message: 'Not signed in' } }
+        if (body.action === 'auth_url') { gcalOn.add(p.id); return { data: { url: body.redirect_uri + '?code=demo&state=gcal' }, error: null } }
+        if (body.action === 'connect') { gcalOn.add(p.id); return { data: { ok: true, email: p.email }, error: null } }
+        if (body.action === 'disconnect') { gcalOn.delete(p.id); return { data: { ok: true }, error: null } }
+        if (body.action === 'sync') {
+          const m = body.source === 'meeting' ? meetings.find((x) => x.id === body.id) : null
+          if (m && m.with_meet) m.meet_link = 'https://meet.google.com/demo-' + m.id
+          return { data: { ok: true, meet: m?.meet_link || '', results: [{ uid: p.id, ok: true }] }, error: null }
+        }
+        return { data: null, error: { message: 'Unknown action' } }
+      },
+    },
     rpc: async (fn: string, args: any = {}) => {
       const p = me()
+      if (fn === 'my_calendar') return { data: [{ connected: !!p && gcalOn.has(p.id), google_email: p && gcalOn.has(p.id) ? p.email : '' }], error: null }
+      if (fn === 'calendar_connected_ids') return { data: gcalOn.list(), error: null }
       if (fn === 'session_start' && p) { const r = { id: nextId++, user_id: p.id, started_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), ended_at: null, device: args.p_device || '' }; sessions.unshift(r); return { data: r.id, error: null } }
       if (fn === 'request_leave' && p) {
         const r = { id: nextId++, user_id: p.id, leave_type: args.p_type, start_date: args.p_start, end_date: args.p_end, reason: args.p_reason, status: 'Pending', decided_at: null, decision_note: '', created_at: new Date().toISOString() }

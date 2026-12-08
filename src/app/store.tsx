@@ -4,9 +4,9 @@ import * as api from '../supa'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { iso, isDone, isoToOff, SERV, toast } from './lib'
-import { parsePath, pathFor, type AttSub, type Tab, type TeamSub } from './nav'
+import { parsePath, pathFor, type AttSub, type Tab, type TaskSub, type TeamSub } from './nav'
 
-export type { AttSub, Tab, TeamSub }
+export type { AttSub, Tab, TaskSub, TeamSub }
 
 export interface UI {
   tab: Tab
@@ -20,6 +20,7 @@ export interface UI {
   cDiv: ContentKind
   teamSub: TeamSub
   attSub: AttSub
+  taskSub: TaskSub
   from: Tab | null
   /** 't12' or 'c34' while a just-created task/entry is still a draft (shows Cancel + Assign/Save). */
   fresh: string | null
@@ -29,7 +30,7 @@ export interface UI {
 
 const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
 export type Filters = typeof FILTERS_OFF
-export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub; attSub?: AttSub }
+export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub; attSub?: AttSub; taskSub?: TaskSub }
 
 const CKEY = 'shaff-content-v4'
 function loadC(): ContentEntry[] {
@@ -65,7 +66,7 @@ function useStoreValue(me: Profile) {
   useEffect(() => {
     const path = pathFor(ui)
     if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
-  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub, ui.attSub]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub, ui.attSub, ui.taskSub]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setUI((s) => {
       const p = parsePath()
@@ -132,6 +133,7 @@ function useStoreValue(me: Profile) {
     owner_id: r.owner_id, owner: r.owner_id ? (namesRef.current.nameById[r.owner_id] || 'Former member') : '',
     role: r.assignee_role || '', created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
     due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, cadence: r.cadence,
+    time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
   }), [])
 
   const loadTasks = useCallback(async () => {
@@ -160,6 +162,22 @@ function useStoreValue(me: Profile) {
     }
   }, [])
 
+  // Google Calendar: after a save, update the calendar a few seconds later (once per burst of edits).
+  const [cal, setCal] = useState<{ ready: boolean; connected: boolean; email: string; ids: string[] }>({ ready: false, connected: false, email: '', ids: [] })
+  const calRef = useRef(cal)
+  calRef.current = cal
+  const loadCal = useCallback(async () => {
+    const [m, ids] = await Promise.all([api.myCalendar(), api.calendarConnectedIds()])
+    setCal({ ready: !!m, connected: !!m?.connected, email: m?.google_email || '', ids })
+  }, [])
+  const syncTimers = useRef<Record<string, number>>({})
+  const syncSoon = useCallback((source: 'task' | 'meeting' | 'leave', id: number, wait = 3000) => {
+    if (!calRef.current.ready || !calRef.current.ids.length) return
+    const k = source + id
+    clearTimeout(syncTimers.current[k])
+    syncTimers.current[k] = window.setTimeout(() => { api.gcalSync(source, id).catch(() => { /* calendar is best effort */ }) }, wait)
+  }, [])
+
   // Edits are batched per task and sent shortly after you stop typing.
   const pending = useRef<Record<number, Partial<TaskRow>>>({})
   const timer = useRef<number | undefined>(undefined)
@@ -171,6 +189,7 @@ function useStoreValue(me: Profile) {
       try {
         await api.updateTask(+id, batch[+id])
         setSaved((n) => n + 1)
+        syncSoon('task', +id)
       } catch {
         toast('Could not save your change. Check your connection and try again.')
       }
@@ -281,6 +300,7 @@ function useStoreValue(me: Profile) {
     const { open, edit, ...rest } = p
     setUI((s) => ({
       ...s, ...FILTERS_OFF, ...rest, tab,
+      taskSub: rest.taskSub ?? (tab === 'tasks' ? 'list' : s.taskSub),
       taskEdit: open ?? null, editId: edit ?? null, delArm: false,
       from: keepFrom && (s.tab === 'overview' || s.tab === 'team') ? s.tab : null,
       anim: s.anim + 1,
@@ -305,6 +325,12 @@ function useStoreValue(me: Profile) {
         n.status = v
         n.done = isDone(n) ? 0 : null
         patch = { status: n.status, done_on: n.done == null ? null : iso(n.done) }
+      } else if (f === 'time') {
+        n.time = v
+        patch = { due_time: v || null }
+      } else if (f === 'reminder') {
+        n.reminder = +v
+        patch = { reminder_minutes: +v }
       } else if (f === 'owner' || f === 'role') {
         if (f === 'owner') {
           // Picking a person files the task under their role too.
@@ -389,6 +415,7 @@ function useStoreValue(me: Profile) {
   const removeTask = useCallback(async (id: number, msg = 'Task deleted') => {
     delete pending.current[id]
     await api.deleteTask(id)
+    syncSoon('task', id, 0)
     setTasks((l) => l.filter((x) => x.id !== id))
     set({ taskEdit: null, delArm: false, fresh: null }, true)
     if (msg) toast(msg)
@@ -455,7 +482,7 @@ function useStoreValue(me: Profile) {
 
   return {
     me, full, assigner, ownerName, ui, set, go, resetFilters,
-    closeEditor, flushT, flushC,
+    closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
     tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,

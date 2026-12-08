@@ -144,7 +144,7 @@ export function ApplyLeave() {
 
 /** Founder (owner accounts): approve or deny requests. */
 export function LeaveRequests() {
-  const { members, leaveChanged } = useStore()
+  const { members, leaveChanged, syncSoon } = useStore()
   const { rows, err } = useLeave({})
   const [tab, setTab] = useState<'Pending' | 'Approved' | 'Denied' | 'all'>('Pending')
   const [note, setNote] = useState<Record<number, string>>({})
@@ -161,6 +161,7 @@ export function LeaveRequests() {
     setBusy(r.id)
     try {
       await api.decideLeave(r.id, ok, note[r.id] || '')
+      syncSoon('leave', r.id, 0)
       toast(ok ? 'Leave approved. It now shows on their calendar.' : 'Leave denied.')
       if (ok && el) burstAt(el)
       setDenyOpen(0)
