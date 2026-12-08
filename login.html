@@ -35,7 +35,7 @@
 
     <form class="lc" id="fup" novalidate hidden>
       <h2>Create your account</h2>
-      <p class="sub">Use your work email. If Shafeeq has already added it, you get in straight away. Otherwise Shafeeq approves new accounts first.</p>
+      <p class="sub">Use your work email. If Shafeeq has already added it, you get in straight away with the role he chose. Otherwise Shafeeq approves new accounts first.</p>
       <label>Full name<input id="upn" autocomplete="name" placeholder="e.g. Priya Raman" maxlength="80" required></label>
       <div class="two">
         <label>Role<select id="upr" required><option value="">Choose your role</option></select></label>
@@ -67,7 +67,7 @@ var $=function(id){return document.getElementById(id)};
 var fin=$('fin'),fup=$('fup');
 
 // Fill the role and service choices.
-Shaff.ROLES.forEach(function(r){var o=document.createElement('option');o.textContent=r;$('upr').appendChild(o)});
+Shaff.SIGNUP_ROLES.forEach(function(r){var o=document.createElement('option');o.textContent=r;$('upr').appendChild(o)});
 $('ups').innerHTML=Shaff.SERVICES.map(function(s){return '<label><input type="checkbox" value="'+s.replace(/"/g,'&quot;')+'"><span>'+s.replace(/&/g,'&amp;')+'</span></label>'}).join('');
 
 document.querySelectorAll('.show').forEach(function(b){b.onclick=function(){

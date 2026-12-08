@@ -11,10 +11,14 @@
     }
   });
 
-  // Choices on the Create account form: the roles on the shaffedits.com team page.
-  // Keep in sync with supabase/04_roles_google.sql.
-  var ROLES = ['Video Editor', 'Web Developer & Search Marketing Specialist', 'Content & Social Media Coordinator',
-    'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern'];
+  // Agency roles. Keep in sync with supabase/04_roles_access.sql.
+  //   FULL: see and manage everything. ASSIGNERS: can give tasks to anyone.
+  //   SIGNUP_ROLES: what people can pick themselves on Create account.
+  //   ROLES: what the Founder/Developer can give someone (Founder is never given).
+  var FULL = ['Founder', 'Developer'];
+  var ASSIGNERS = ['Founder', 'Developer', 'Content Manager'];
+  var ROLES = ['Developer', 'Content Manager', 'Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern'];
+  var SIGNUP_ROLES = ['Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern'];
   var SERVICES = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
 
   var FIELDS = 'id, email, full_name, role_title, phone, services, status, is_owner, viewer, created_at';
@@ -50,7 +54,7 @@
 
   // Tasks and comments (supabase/02_tasks.sql). The database decides what each
   // person can see: the owner gets every task, a member only their own.
-  var TASK_FIELDS = 'id, title, client, service, owner_id, status, cadence, due, done_on, notes, created_at';
+  var TASK_FIELDS = 'id, title, client, service, owner_id, assignee_role, created_by, status, cadence, due, done_on, notes, created_at';
   var COMMENT_FIELDS = 'id, task_id, parent_id, author_id, author_name, body, created_at';
 
   function must(r) {
@@ -130,8 +134,21 @@
     if (r.error) throw r.error;
   }
 
+  // Names and roles of approved team members (everyone signed in may read these).
+  async function teamDirectory() {
+    return must(await sb.rpc('team_directory')) || [];
+  }
+
+  // What a profile may do.
+  function isFull(p) { return !!p && (p.is_owner || FULL.indexOf(p.role_title) > -1); }
+  function canAssign(p) { return !!p && (p.is_owner || ASSIGNERS.indexOf(p.role_title) > -1); }
+
   window.Shaff = {
     cfg: cfg,
+    SIGNUP_ROLES: SIGNUP_ROLES,
+    teamDirectory: teamDirectory,
+    isFull: isFull,
+    canAssign: canAssign,
     setMemberRole: setMemberRole,
     signInWith: signInWith,
     sendReset: sendReset,

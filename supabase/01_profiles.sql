@@ -97,8 +97,7 @@ declare
   m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
   em text := lower(new.email);
   is_own boolean := exists (select 1 from public.owner_emails where email = em);
-  roles text[] := array['Video Editor', 'Web Developer & Search Marketing Specialist', 'Content & Social Media Coordinator',
-                        'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern'];
+  roles text[] := array['Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern'];
   allowed_services text[] := array['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
   nm text := left(trim(coalesce(nullif(m->>'full_name', ''), m->>'name', '')), 80);
   rl text := coalesce(m->>'role_title', '');
@@ -106,7 +105,7 @@ declare
   sv text[];
 begin
   if nm = '' then nm := split_part(em, '@', 1); end if;
-  if is_own then rl := 'Owner';
+  if is_own then rl := 'Founder';
   elsif not (rl = any (roles)) then rl := 'Team member';
   end if;
   select coalesce(array_agg(x), '{}') into sv
@@ -131,7 +130,7 @@ create trigger on_auth_user_created
 insert into public.profiles (id, email, full_name, role_title, status, is_owner)
 select u.id, lower(u.email),
        coalesce(nullif(trim(u.raw_user_meta_data->>'full_name'), ''), split_part(lower(u.email), '@', 1)),
-       case when o.email is not null then 'Owner' else 'Team member' end,
+       case when o.email is not null then 'Founder' else 'Team member' end,
        case when o.email is not null then 'approved' else 'pending' end,
        o.email is not null
 from auth.users u
@@ -140,7 +139,7 @@ on conflict (id) do nothing;
 
 -- Make sure listed owners are approved owners (e.g. after editing owner_emails).
 update public.profiles p
-set is_owner = true, status = 'approved', role_title = 'Owner'
+set is_owner = true, status = 'approved', role_title = 'Founder'
 from public.owner_emails o
 where o.email = p.email and (not p.is_owner or p.status <> 'approved');
 

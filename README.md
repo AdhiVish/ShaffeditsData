@@ -17,7 +17,7 @@ Serve the folder with any static server (for example VS Code Live Server: right-
 - `supabase/01_profiles.sql`: database setup for accounts.
 - `supabase/02_tasks.sql`: shared tasks and task comments, with access rules.
 - `supabase/03_invites.sql`: work emails the owner adds for team members.
-- `supabase/04_roles_google.sql`: roles from the shaffedits.com team page, and names for Google / Apple sign-ups.
+- `supabase/04_roles_access.sql`: agency roles, who sees which tasks, and names for Google / Apple sign-ups.
 
 ## Accounts (Supabase)
 
@@ -29,7 +29,7 @@ Serve the folder with any static server (for example VS Code Live Server: right-
 
 ### One-time setup in the Supabase dashboard
 
-1. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. Change the owner email in it first if needed. Then do the same with `supabase/02_tasks.sql`, `supabase/03_invites.sql` and `supabase/04_roles_google.sql`, in that order (re-run 03 and 04 after 01).
+1. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. Change the owner email in it first if needed. Then do the same with `supabase/02_tasks.sql`, `supabase/03_invites.sql` and `supabase/04_roles_access.sql`, in that order (re-run 03 and 04 after 01).
 2. Authentication > URL Configuration: set Site URL to where the tracker runs (for now `http://localhost:5500`) and add `http://localhost:5500/login.html` and `http://localhost:5500/forgot.html` to Redirect URLs, so confirmation, Google and password-reset links come back here. Add the same two pages for the real address when the tracker goes online.
 3. The owner creates their account on the sign-in page first, confirms the email, and signs in.
 
@@ -60,15 +60,32 @@ Off for now (`apple: false`). It needs a paid Apple Developer account (99 USD a 
 - Once a day, on first opening the tracker, a pop-up sums it up. "Turn on alerts on this device" in the bell panel also shows a notification on the computer or phone.
 - These reminders appear while the tracker is open. Reminders when it is closed (a daily email, or push notifications) need a scheduled job on the server: a next step.
 
+## Roles
+
+| Role | Who | Sees | Can assign tasks |
+|---|---|---|---|
+| Founder | Shafeeq (owner email) | Everything, approves accounts | To anyone |
+| Developer | Adhi | Everything, approves accounts | To anyone |
+| Content Manager | Juhainah | Tasks she assigned, plus her own | To anyone |
+| Video Editor | Rukshandha | Tasks for her or her role | Only herself |
+| Graphic Designer | Sadeeya | Tasks for her or her role | Only herself |
+| Meta Ads Manager | Shoaib | Tasks for him or his role | Only himself |
+| Social Media Intern | Rifa, Sanah | Tasks for them or their role | Only themselves |
+
+- A task can be for a **role** ("For role"), a **person** ("Assigned to"), or both. Everyone with that role sees a role task; the person who assigned it always does too. Picking a person fills in their role.
+- Someone who gets a role task can tap **I'll take it** to put their name on it. Only the Founder, Developer and Content Manager can hand a task to someone else.
+- Only whoever created a task, the Founder or the Developer can delete it.
+- The sign-up form offers the four roles that receive tasks. Give Developer and Content Manager under "Add a team member", or with the role picker on the member's card in the Team tab. Founder comes only from the owner email.
+- All of this is enforced in the database (`04_roles_access.sql`), not just hidden in the app.
+
 ## Tasks and comments
 
 - Stored in Supabase, so everyone sees the same tasks. Changes save about half a second after you stop typing; switching back to the tab reloads the latest.
-- The owner sees and edits every task. A member sees and edits only tasks assigned to them, and can add tasks for themselves. The database enforces this.
+- Who sees and edits which task follows the Roles table above. The database enforces this.
 - Anyone who can see a task can comment on it. You can delete your own comments; the owner can delete any.
 
 ## Known limits (next steps)
 
-- Roles come from the shaffedits.com team page for now; the final list is still to come.
 
 - Content (`shaff-content-v4`) is still saved in each browser's localStorage, so team members do not see each other's content yet. Tasks saved in a browser before the move (`shaff-tasks-v3`) are not copied over.
 - The tracker starts empty. Team members come from approved accounts; clients are typed in on each task or content entry.

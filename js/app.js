@@ -26,6 +26,7 @@
     fStatus: '',
     fClient: '',
     fCad: '',
+    fRole: '',
     q: '',
     cClient: '',
     cStatus: '',
@@ -45,8 +46,25 @@
   var invites = [];
 
   function ownerName() {
-    return me && me.is_owner ? me.full_name : 'Owner';
+    return me && Shaff.isFull(me) ? me.full_name : 'Owner';
   }
+
+  // Founder and Developer see everything (state.viewer is 'Owner' for them).
+  // Founder, Developer and Content Manager can give tasks to anyone.
+  function assigner() {
+    return Shaff.canAssign(me);
+  }
+
+  // Who a task is with, in words: a person, everyone in a role, or both.
+  function assignedText(t) {
+    if (t.owner && t.role) return esc(t.owner) + '<div class="sub">' + esc(t.role) + '</div>';
+    if (t.owner) return esc(t.owner);
+    if (t.role) return 'Anyone · ' + esc(t.role);
+    return '<span class="sub">Unassigned</span>';
+  }
+
+  // Team directory (name, role) for people without full access.
+  var directory = [];
 
   var app = document.getElementById('app');
   var tabsEl = document.getElementById('tabs');
@@ -85,10 +103,10 @@
     return fmt(t.due);
   }
 
+  // The database already sends each person only the tasks they may see:
+  // everything for full access; otherwise their own, their role's, and ones they assigned.
   function scope() {
-    return state.viewer === 'Owner' ? tasks : tasks.filter(function (t) {
-      return t.owner === state.viewer;
-    });
+    return tasks;
   }
 
   function tabs() {
@@ -249,7 +267,8 @@
   }
 
   function canEditT(t) {
-    return state.viewer === 'Owner' || t.owner === state.viewer;
+    if (!me) return false;
+    return state.viewer === 'Owner' || t.owner_id === me.id || t.created_by === me.id || (!!t.role && t.role === me.role_title);
   }
 
   // Tasks and comments live in Supabase (supabase/02_tasks.sql), shared by the whole team.
@@ -268,7 +287,8 @@
   function buildNames() {
     nameById = {};
     idByName = {};
-    var list = me && me.is_owner ? members : (me ? [me] : []);
+    var list = me && Shaff.isFull(me) ? members : directory.map(function (d) { return Object.assign({ status: 'approved' }, d); });
+    if (me && !Shaff.isFull(me) && !list.some(function (m) { return m.id === me.id; })) list.push(me);
     list.forEach(function (m) {
       if (m.is_owner) return;
       nameById[m.id] = m.full_name;
@@ -284,6 +304,8 @@
       service: r.service,
       owner_id: r.owner_id,
       owner: r.owner_id ? (nameById[r.owner_id] || 'Former member') : '',
+      role: r.assignee_role || '',
+      created_by: r.created_by,
       status: r.status,
       notes: r.notes || '',
       comments: [],
@@ -352,7 +374,7 @@
 
   // Database columns for a change made in the app.
   function patchFor(t, f) {
-    if (f === 'owner') return { owner_id: idByName[t.owner] || null };
+    if (f === 'owner' || f === 'role') return { owner_id: idByName[t.owner] || null, assignee_role: t.role || null };
     if (f === 'due') return { due: iso(t.due) };
     if (f === 'status') return { status: t.status, done_on: t.done == null ? null : iso(t.done) };
     var p = {};
@@ -380,8 +402,14 @@
       t.status = v;
       t.done = isDone(t) ? 0 : null;
     } else if (f === 'owner') {
+      // Picking a person files the task under their role too.
       t.owner = v;
       t.owner_id = idByName[v] || null;
+      if (v && PEOPLE[v] && Shaff.ROLES.indexOf(PEOPLE[v]) > -1) t.role = PEOPLE[v];
+    } else if (f === 'role') {
+      // A new role clears a person who isn't in it.
+      t.role = v;
+      if (t.owner && v && PEOPLE[t.owner] !== v) { t.owner = ''; t.owner_id = null; }
     } else t[f] = v;
     queueT(t.id, patchFor(t, f));
   }
@@ -399,10 +427,11 @@
     return scope().filter(function (t) {
       return (!state.fService || t.service === state.fService) &&
         (!state.fPerson || t.owner === state.fPerson) &&
+        (!state.fRole || t.role === state.fRole) &&
         statusMatch(t, state.fStatus) &&
         (!state.fClient || t.client === state.fClient) &&
         (!state.fCad || t.cadence === state.fCad) &&
-        (!state.q || ((t.title || '') + t.client + t.service + t.owner + (t.notes || '')).toLowerCase().indexOf(state.q.toLowerCase()) > -1);
+        (!state.q || ((t.title || '') + t.client + t.service + t.owner + t.role + (t.notes || '')).toLowerCase().indexOf(state.q.toLowerCase()) > -1);
     }).sort(function (a, b) {
       return (isDone(a) - isDone(b)) || (a.due - b.due);
     });
@@ -413,7 +442,7 @@
     return '<div class="tbl"><table><thead><tr><th>Task</th><th>Client</th><th>Service</th><th>Assigned to</th><th>Due</th><th>Status</th></tr></thead><tbody>' +
       (f.length ? f.map(function (t) {
         var can = canEditT(t);
-        return '<tr><td><button class="lnk" data-act="topen" data-id="' + t.id + '">' + esc(t.title || 'Untitled task') + '<span class="ed">' + (can ? 'Edit' : 'View') + '</span>' + ccBadge(t) + '</button></td><td>' + esc(t.client) + '</td><td>' + esc(t.service) + '<div class="sub">' + esc(t.cadence) + '</div></td><td>' + esc(t.owner) + '</td><td class="num">' + dueText(t) + '</td><td>' +
+        return '<tr><td><button class="lnk" data-act="topen" data-id="' + t.id + '">' + esc(t.title || 'Untitled task') + '<span class="ed">' + (can ? 'Edit' : 'View') + '</span>' + ccBadge(t) + '</button></td><td>' + esc(t.client) + '</td><td>' + esc(t.service) + '<div class="sub">' + esc(t.cadence) + '</div></td><td>' + assignedText(t) + '</td><td class="num">' + dueText(t) + '</td><td>' +
           (can ? '<select class="st" data-id="' + t.id + '" aria-label="Status of ' + esc(t.title) + '">' + STAT.map(function (x) {
             return '<option' + (x === t.status ? ' selected' : '') + '>' + x + '</option>';
           }).join('') + '</select>' : pill(t.status)) + '</td></tr>';
@@ -439,7 +468,7 @@
       var te = findT(state.taskEdit);
       if (te) return taskEditor(te);
     }
-    var mine = state.viewer !== 'Owner';
+    var mine = !assigner();
 
     function opts(arr, cur2, label) {
       return '<option value="">' + label + '</option>' + arr.map(function (x) {
@@ -449,7 +478,7 @@
 
     return topbar() + '<div class="filters"><button class="btn" data-act="tnew">+ New task</button><input id="q" type="search" placeholder="Search task or client" value="' + esc(state.q) + '" aria-label="Search">' +
       '<select id="fService" aria-label="Service">' + opts(SERV, state.fService, 'All services') + '</select>' +
-      (mine ? '' : '<select id="fPerson" aria-label="Person">' + opts(Object.keys(PEOPLE), state.fPerson, 'Everyone') + '</select>') +
+      (mine ? '' : '<select id="fRole" aria-label="Role">' + opts(Shaff.ROLES, state.fRole, 'All roles') + '</select><select id="fPerson" aria-label="Person">' + opts(Object.keys(PEOPLE), state.fPerson, 'Everyone') + '</select>') +
       '<select id="fClient" aria-label="Client">' + opts(clientList(), state.fClient, 'All clients') + '</select>' +
       '<select id="fCad" aria-label="Cadence">' + opts(CAD, state.fCad, 'Any cadence') + '</select>' +
       '<select id="fStatus" aria-label="Status">' + opts(['Overdue', 'Open', 'Due today', 'Shared this week'].concat(STAT), state.fStatus, 'Any status') + '</select></div><div id="tres">' + tasksTable() + '</div>';
@@ -465,17 +494,28 @@
       }).join('') + '</select>';
     }
 
-    var owners = state.viewer === 'Owner' ? [''].concat(Object.keys(PEOPLE)) : [t.owner];
+    // Assigners pick a role and/or a person; everyone else sees who it is with.
+    var can = assigner();
+    var owners = can ? [''].concat(Object.keys(PEOPLE).filter(function (n) { return !t.role || PEOPLE[n] === t.role; })) : [t.owner];
+    if (t.owner && owners.indexOf(t.owner) < 0) owners.push(t.owner);
+    var roleSel = '<label>For role<select data-tf="role"' + (ed && can ? '' : ' disabled') + '><option value="">No role</option>' +
+      Shaff.ROLES.concat(t.role && Shaff.ROLES.indexOf(t.role) < 0 ? [t.role] : []).map(function (r) {
+        return '<option' + (r === t.role ? ' selected' : '') + '>' + esc(r) + '</option>';
+      }).join('') + '</select></label>';
+    // People without assign rights may pick up a task for their role.
+    var claim = ed && !can && !t.owner_id && t.role && me && t.role === me.role_title;
 
     return '<div class="acts" style="margin-bottom:10px"><button class="btn ghost" data-act="tback">← All tasks</button><span id="sv" class="sv">Saved</span></div><div class="editor">' +
-      (ed ? '' : '<div class="ro">Assigned to ' + esc(t.owner) + '. You can view this task but only the assignee or the owner can edit it.</div>') +
+      (ed ? '' : '<div class="ro">This task is with ' + (t.owner ? esc(t.owner) : 'the ' + esc(t.role || 'team')) + '. You can view it; only they, whoever assigned it, the Founder or the Developer can edit it.</div>') +
+      (claim ? '<div class="callout"><div><b>This task is for every ' + esc(t.role) + '.</b><div class="sub">Pick it up so the team knows you are on it.</div></div><button class="btn" data-act="tclaim">I\'ll take it</button></div>' : '') +
       '<label>Task<input class="ttl" data-tf="title" value="' + esc(t.title) + '" placeholder="e.g. Instagram feed designs x12"' + dis + '></label>' +
-      '<div class="fields"><label>Client' + clientInput('tf', t.client, dis) + '</label><label>Service' + sel('service', SERV) + '</label><label>Assigned to' + '<select data-tf="owner"' + dis + '>' + owners.map(function (x) {
-        return '<option value="' + esc(x) + '"' + (x === t.owner ? ' selected' : '') + '>' + (x ? esc(x) : 'Unassigned') + '</option>';
+      '<div class="fields"><label>Client' + clientInput('tf', t.client, dis) + '</label><label>Service' + sel('service', SERV) + '</label>' + roleSel + '<label>Assigned to' + '<select data-tf="owner"' + (ed && can ? '' : ' disabled') + '>' + owners.map(function (x) {
+        return '<option value="' + esc(x) + '"' + (x === t.owner ? ' selected' : '') + '>' + (x ? esc(x) : (t.role ? 'Anyone with this role' : 'Unassigned')) + '</option>';
       }).join('') + '</select></label>' +
       '<label>Due date<input type="date" data-tf="due" value="' + iso(t.due) + '"' + dis + '></label><label>Status' + sel('status', STAT) + '</label><label>Cadence' + sel('cadence', CAD) + '</label></div>' +
       '<label>Notes or brief<textarea data-tf="notes" style="min-height:160px" placeholder="Add the brief, links to review, or anything the team should know."' + dis + '>' + esc(t.notes || '') + '</textarea></label>' + commentsHTML(t) +
-      (ed ? '<div class="acts"><button class="btn ghost danger" data-act="tdel">' + (state.delArm ? 'Tap again to delete' : 'Delete task') + '</button></div>' : '') + '</div>';
+      // Only whoever created the task, the Founder or the Developer can delete it.
+      (ed && (state.viewer === 'Owner' || (me && t.created_by === me.id)) ? '<div class="acts"><button class="btn ghost danger" data-act="tdel">' + (state.delArm ? 'Tap again to delete' : 'Delete task') + '</button></div>' : '') + '</div>';
   }
 
   async function memberAction(a, b) {
@@ -805,7 +845,7 @@
   }
 
   function resetFilters() {
-    state.fService = state.fPerson = state.fStatus = state.fClient = state.fCad = state.q = '';
+    state.fService = state.fPerson = state.fStatus = state.fClient = state.fCad = state.fRole = state.q = '';
     state.cClient = state.cStatus = state.cFormat = state.cq = '';
   }
 
@@ -935,7 +975,8 @@
         title: '',
         client: state.fClient || '',
         service: SERV[0],
-        owner_id: me.is_owner ? (idByName[state.fPerson] || null) : me.id,
+        owner_id: assigner() ? (idByName[state.fPerson] || null) : me.id,
+        assignee_role: assigner() ? (state.fRole || (state.fPerson && Shaff.ROLES.indexOf(PEOPLE[state.fPerson]) > -1 ? PEOPLE[state.fPerson] : null)) : (Shaff.ROLES.indexOf(me.role_title) > -1 ? me.role_title : null),
         status: 'To do',
         cadence: 'Weekly',
         due: iso(3)
@@ -950,6 +991,15 @@
         b.disabled = false;
         toast('Could not add the task. Check your connection and try again.');
       });
+    } else if (a === 'tclaim') {
+      var ct2 = findT(state.taskEdit);
+      if (!ct2) return;
+      ct2.owner = me.full_name;
+      ct2.owner_id = me.id;
+      queueT(ct2.id, { owner_id: me.id });
+      flushT();
+      render();
+      toast('It\'s yours. Good luck!');
     } else if (a === 'topen') {
       state.taskEdit = +b.dataset.id;
       state.delArm = false;
@@ -1110,6 +1160,13 @@
 
     if (el.dataset.tf) {
       setTField(el.dataset.tf, el.value);
+      // Role and person depend on each other: redraw so the lists match.
+      if (el.dataset.tf === 'role' || el.dataset.tf === 'owner') {
+        var sy = window.scrollY;
+        render();
+        window.scrollTo(0, sy);
+        return;
+      }
       if (el.dataset.tf === 'status') {
         var tt = findT(state.taskEdit);
         var r3 = el.getBoundingClientRect();
@@ -1752,12 +1809,18 @@
   // 'Owner' for the owner or the person's full name, as the rest of the app expects.
   async function startApp(p) {
     me = p;
-    state.viewer = p.viewer;
+    // Founder and Developer get the full view (approvals, everyone's tasks).
+    state.viewer = Shaff.isFull(p) ? 'Owner' : p.full_name;
     state.tab = 'overview';
-    if (p.is_owner) await refreshMembers();
-    else PEOPLE[p.full_name] = PEOPLE[p.full_name] || p.role_title;
+    if (Shaff.isFull(p)) await refreshMembers();
+    else {
+      try { directory = await Shaff.teamDirectory(); } catch (e) { directory = []; }
+      // Assigners can give work to anyone; others only see names.
+      if (Shaff.canAssign(p)) directory.forEach(function (d) { PEOPLE[d.full_name] = d.role_title; });
+      PEOPLE[p.full_name] = PEOPLE[p.full_name] || p.role_title;
+    }
     await loadTasks();
-    document.getElementById('whobox').innerHTML = '<button class="bell" id="bell" type="button" aria-expanded="false" aria-haspopup="dialog" aria-label="Reminders">' + BELL + '<span class="bdg" hidden></span></button><span>Signed in as <b>' + esc(p.full_name) + (p.is_owner ? ' (Owner)' : '') + '</b></span><button class="btn ghost" id="so" type="button">Sign out</button>';
+    document.getElementById('whobox').innerHTML = '<button class="bell" id="bell" type="button" aria-expanded="false" aria-haspopup="dialog" aria-label="Reminders">' + BELL + '<span class="bdg" hidden></span></button><span>Signed in as <b>' + esc(p.full_name) + '</b> · ' + esc(p.role_title) + '</span><button class="btn ghost" id="so" type="button">Sign out</button>';
     document.getElementById('so').onclick = async function () {
       this.disabled = true;
       stopVoice();
