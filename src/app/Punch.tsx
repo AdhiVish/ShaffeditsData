@@ -7,11 +7,11 @@ import { STATUS_COLOR } from './attendanceData'
 import { burstAt, toast } from './lib'
 import { useStore } from './store'
 
-/** The current time, ticking every second: 3:42:07 pm. */
+/** The current time, hours and minutes: 3:42 pm. */
 function useClock() {
   const [t, setT] = useState(() => new Date())
   useEffect(() => { const iv = setInterval(() => setT(new Date()), 1000); return () => clearInterval(iv) }, [])
-  return t.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit' })
+  return t.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 }
 
 const MSG: Record<WorkStatus, string> = {
