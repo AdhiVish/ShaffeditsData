@@ -13,7 +13,7 @@ npm run demo     # sample data, no database: http://localhost:5174/login
 npm run build    # production files in dist/ (host them anywhere static)
 ```
 
-**Demo mode** shows the whole app with a sample team and tasks, without touching Supabase. Sign in with a first name as the email and any password, e.g. `juhainah@shaffedits.com`, to see what each role sees (shafeeq, adhi, juhainah, rukshandha, sadeeya, shoaib, rifa, sanah). Nothing is saved; reload to reset.
+**Demo mode** shows the whole app with a sample team and tasks, without touching Supabase. Sign in with a role as the email and any password, e.g. `content-manager@demo`, to see what each role sees (founder, developer, content-manager, video-editor, graphic-designer, meta-ads-manager, social-media-intern). Nothing is saved; reload to reset.
 
 ## Pages
 
@@ -38,7 +38,7 @@ One app, one address per page: `/login` (sign-in, Continue with Google, Create a
 - Anyone can click "New here? Create an account" on the sign-in page and enter their full name, role, phone/WhatsApp, services, work email and password.
 - New accounts wait as **pending**. The owner approves or rejects them in the Team tab under "Waiting for approval". Only approved members can open the tracker. Approved members show up on the Team tab and can be assigned tasks. "Remove access" takes it away again.
 - The owner can also add a member's work email, name and role in the Team tab under "Add a team member". That person then creates an account on the sign-in page with that email, chooses their own password, and is approved straight away with the details the owner entered. If they had already signed up, adding their email approves them.
-- The owner email listed in `owner_emails` in the SQL file (currently shaffedits.dev@gmail.com and shafeeq@shaffedits.com) is approved automatically as Owner.
+- The owner email listed in `owner_emails` in the SQL file (set in `supabase/01_profiles.sql`) is approved automatically as Owner.
 - The session lasts until the browser tab is closed.
 
 ### One-time setup in the Supabase dashboard
@@ -76,15 +76,15 @@ Off for now (`apple: false`). It needs a paid Apple Developer account (99 USD a 
 
 ## Roles
 
-| Role | Who | Sees | Can assign tasks |
-|---|---|---|---|
-| Founder | Shafeeq (owner email) | Everything, approves accounts | To anyone |
-| Developer | Adhi | Everything, approves accounts | To anyone |
-| Content Manager | Juhainah | Tasks she assigned, plus her own | To anyone |
-| Video Editor | Rukshandha | Tasks for her or her role | Only herself |
-| Graphic Designer | Sadeeya | Tasks for her or her role | Only herself |
-| Meta Ads Manager | Shoaib | Tasks for him or his role | Only himself |
-| Social Media Intern | Rifa, Sanah | Tasks for them or their role | Only themselves |
+| Role | Sees | Can assign tasks |
+|---|---|---|
+| Founder (owner email) | Everything, approves accounts | To anyone |
+| Developer | Everything, approves accounts | To anyone |
+| Content Manager | Tasks they assigned, plus their own | To anyone |
+| Video Editor | Tasks for them or their role | Only themselves |
+| Graphic Designer | Tasks for them or their role | Only themselves |
+| Meta Ads Manager | Tasks for them or their role | Only themselves |
+| Social Media Intern | Tasks for them or their role | Only themselves |
 
 - A task can be for a **role** ("For role"), a **person** ("Assigned to"), or both. Everyone with that role sees a role task; the person who assigned it always does too. Picking a person fills in their role.
 - Someone who gets a role task can tap **I'll take it** to put their name on it. Only the Founder, Developer and Content Manager can hand a task to someone else.

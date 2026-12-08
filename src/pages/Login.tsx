@@ -15,8 +15,8 @@ const APPLE_SVG = (
 
 /** What to say to someone whose account is not approved (yet). */
 function statusMsg(p: Profile): string {
-  if (p.status === 'pending') return "Your account is waiting for Shafeeq's approval. You can sign in once it is approved."
-  if (p.status === 'rejected') return 'Your account was not approved. Ask Shafeeq if you think this is a mistake.'
+  if (p.status === 'pending') return "Your account is waiting for the Founder's approval. You can sign in once it is approved."
+  if (p.status === 'rejected') return 'Your account was not approved. Ask the Founder if you think this is a mistake.'
   return ''
 }
 
@@ -51,7 +51,7 @@ export default function Login() {
       const hp = hashParams(ARRIVED_HASH)
       const ed = hp.get('error_description')
       if (ed) setInErr('That link did not work: ' + ed.replace(/\+/g, ' ') + '.')
-      else setOk('Email confirmed. Shafeeq will approve your account, then you can sign in.')
+      else setOk('Email confirmed. The Founder will approve your account, then you can sign in.')
       history.replaceState(null, '', window.location.pathname)
     }
     // Already signed in and approved: go straight to the tracker. Coming back from
@@ -98,7 +98,7 @@ export default function Login() {
         return
       }
       const p = await currentProfile()
-      if (!p) { await sb.auth.signOut(); setInErr('Your account has no profile yet. Ask Shafeeq to check it.'); return }
+      if (!p) { await sb.auth.signOut(); setInErr('Your account has no profile yet. Ask the Founder to check it.'); return }
       if (p.status !== 'approved') { await sb.auth.signOut(); setInErr(statusMsg(p)); return }
       lock.reset()
       go('home')
@@ -151,8 +151,8 @@ export default function Login() {
       setUp({ name: '', role: '', phone: '', email: '', pw: '', pw2: '', services: [] })
       show('in'); setEmail(em)
       setOk(signedIn
-        ? 'Account created. Shafeeq will approve it, then you can sign in.'
-        : 'Account created. Check ' + em + ' for a confirmation email and click the link. Shafeeq will then approve your account.')
+        ? 'Account created. The Founder will approve it, then you can sign in.'
+        : 'Account created. Check ' + em + ' for a confirmation email and click the link. The Founder will then approve your account.')
     } catch { setUpErr(offline()) } finally { setBusy('') }
   }
 
@@ -176,17 +176,17 @@ export default function Login() {
                   {p === 'google' ? GOOGLE_SVG : APPLE_SVG}Continue with {p === 'google' ? 'Google' : 'Apple'}
                 </button>
               ))}
-              <p className="sub lhelp">Use your Google Workspace work account. New accounts still need Shafeeq's approval.</p>
+              <p className="sub lhelp">Use your Google Workspace work account. New accounts still need the Founder's approval.</p>
             </div>
           )}
           <button type="button" className="lswitch" onClick={() => show('up')}>New here? Create an account</button>
-          <p className="sub lhelp">Trouble signing in? Ask Shafeeq to check your account.</p>
+          <p className="sub lhelp">Trouble signing in? Ask the Founder to check your account.</p>
         </form>
       ) : (
         <form className="lc" id="fup" noValidate onSubmit={signUp}>
           <h2>Create your account</h2>
-          <p className="sub">Use your work email. If Shafeeq has already added it, you get in straight away with the role he chose. Otherwise Shafeeq approves new accounts first.</p>
-          <label>Full name<input ref={ref('name')} autoComplete="name" placeholder="e.g. Priya Raman" maxLength={80} required value={up.name} onChange={(e) => setU('name', e.target.value)} aria-invalid={bad === 'name' || undefined} /></label>
+          <p className="sub">Use your work email. If the Founder or Developer has already added it, you get in straight away with the role they chose. Otherwise they approve new accounts first.</p>
+          <label>Full name<input ref={ref('name')} autoComplete="name" placeholder="Your full name" maxLength={80} required value={up.name} onChange={(e) => setU('name', e.target.value)} aria-invalid={bad === 'name' || undefined} /></label>
           <div className="two">
             <label>Role<select ref={ref('role')} required value={up.role} onChange={(e) => setU('role', e.target.value)} aria-invalid={bad === 'role' || undefined}>
               <option value="">Choose your role</option>

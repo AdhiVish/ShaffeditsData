@@ -130,7 +130,7 @@ export default function Owner() {
           <span className="obadge">OWNER</span>
           <h2>Set up the owner account</h2>
           <p className="sub">Only the owner email set in Supabase becomes the owner. You only do this once.</p>
-          <label>Your name<input ref={ref('name')} autoComplete="name" placeholder="e.g. Shafeeq" maxLength={80} required value={up.name} onChange={(e) => setU('name', e.target.value)} aria-invalid={bad === 'name' || undefined} /></label>
+          <label>Your name<input ref={ref('name')} autoComplete="name" placeholder="Your full name" maxLength={80} required value={up.name} onChange={(e) => setU('name', e.target.value)} aria-invalid={bad === 'name' || undefined} /></label>
           <label>Owner email<input ref={ref('email')} type="email" autoComplete="email" inputMode="email" placeholder="owner@example.com" required value={up.email} onChange={(e) => setU('email', e.target.value)} aria-invalid={bad === 'email' || undefined} /></label>
           <label>Password<PasswordInput id="upp" inputRef={ref('pw')} value={up.pw} onChange={(v) => setU('pw', v)} autoComplete="new-password" placeholder="At least 8 characters" shown={showUp} onToggle={() => setShowUp(!showUp)} invalid={bad === 'pw'} /></label>
           <label>Confirm password<input ref={ref('pw2')} type={showUp ? 'text' : 'password'} autoComplete="new-password" placeholder="Type it again" required value={up.pw2} onChange={(e) => setU('pw2', e.target.value)} aria-invalid={bad === 'pw2' || undefined} /></label>

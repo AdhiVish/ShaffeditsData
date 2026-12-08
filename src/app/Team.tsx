@@ -45,7 +45,7 @@ function AddMember() {
       <form className="addm" id="addm" noValidate onSubmit={submit}>
         <div className="fields">
           <label htmlFor="am-email">Work email<input id="am-email" type="email" autoComplete="off" required placeholder="name@shaffedits.com" value={f.email} onChange={(e) => upd('email', e.target.value)} aria-invalid={inv('email')} /></label>
-          <label htmlFor="am-name">Full name<input id="am-name" autoComplete="off" required maxLength={80} placeholder="e.g. Priya Raman" value={f.name} onChange={(e) => upd('name', e.target.value)} aria-invalid={inv('name')} /></label>
+          <label htmlFor="am-name">Full name<input id="am-name" autoComplete="off" required maxLength={80} placeholder="Their full name" value={f.name} onChange={(e) => upd('name', e.target.value)} aria-invalid={inv('name')} /></label>
           <label htmlFor="am-role">Role<select id="am-role" required value={f.role} onChange={(e) => upd('role', e.target.value)} aria-invalid={inv('role')}>
             <option value="">Choose a role</option>{api.ROLES.map((r) => <option key={r}>{r}</option>)}
           </select></label>

@@ -3,9 +3,9 @@
 -- Safe to run again.
 --
 -- Roles and what they can do (enforced here, not just in the app):
---   Founder (Shafeeq)              sees and manages everything, approves accounts
---   Developer (Adhi)               sees and manages everything, approves accounts
---   Content Manager (Juhainah)     assigns tasks to anyone; sees tasks she assigned and her own
+--   Founder                        sees and manages everything, approves accounts
+--   Developer                      sees and manages everything, approves accounts
+--   Content Manager                assigns tasks to anyone; sees tasks they assigned and their own
 --   Video Editor, Graphic Designer,
 --   Meta Ads Manager,
 --   Social Media Intern            receive tasks; can only add tasks for themselves

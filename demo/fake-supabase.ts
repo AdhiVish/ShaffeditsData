@@ -1,41 +1,36 @@
 // Demo mode only (npm run demo): stands in for @supabase/supabase-js with sample
-// team and tasks kept in memory. Sign in as anyone with their first name as the email,
-// e.g. juhainah@shaffedits.com, any password. Nothing is saved; reload to reset.
+// team and tasks kept in memory. Sign in with a role as the email,
+// e.g. content-manager@demo or founder@demo, any password. Nothing is saved; reload to reset.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const day = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10) }
-const P = (id: string, name: string, role: string, extra: any = {}) => ({
-  id, email: id + '@shaffedits.com', full_name: name, role_title: role, phone: '+91 98765 4321' + id.length,
-  services: [], status: 'approved', is_owner: false, viewer: name, created_at: '2026-12-02T10:00:00Z', ...extra,
-})
+const P = (role: string, extra: any = {}) => {
+  const id = role.toLowerCase().replace(/\s+/g, '-')
+  return { id, email: id + '@demo', full_name: role, role_title: role, phone: '', services: [], status: 'approved', is_owner: false, viewer: role, created_at: '2026-12-02T10:00:00Z', ...extra }
+}
+// One sample account per role, named after the role. Real people sign up once the app is live.
 const people: any[] = [
-  P('shafeeq', 'Shafeeq', 'Founder', { is_owner: true, viewer: 'Owner' }),
-  P('adhi', 'Adhi', 'Developer'),
-  P('juhainah', 'Juhainah', 'Content Manager'),
-  P('rukshandha', 'Rukshandha', 'Video Editor'),
-  P('sadeeya', 'Sadeeya', 'Graphic Designer'),
-  P('shoaib', 'Shoaib', 'Meta Ads Manager'),
-  P('rifa', 'Rifa', 'Social Media Intern'),
-  P('sanah', 'Sanah', 'Social Media Intern'),
-  P('hana', 'Hana', 'Video Editor', { status: 'pending', created_at: new Date().toISOString() }),
+  P('Founder', { is_owner: true, viewer: 'Owner' }),
+  P('Developer'),
+  P('Content Manager'),
+  P('Video Editor'),
+  P('Graphic Designer'),
+  P('Meta Ads Manager'),
+  P('Social Media Intern'),
 ]
 let nextId = 100
 const T = (title: string, client: string, service: string, owner: string | null, role: string | null, by: string, status: string, due: number) =>
   ({ id: nextId++, title, client, service, owner_id: owner, assignee_role: role, created_by: by, status, cadence: 'Weekly', due: day(due), done_on: null, notes: '', created_at: '2026-12-01T10:00:00Z' })
 const tasks: any[] = [
-  T('Festive carousel designs x6', 'Kaveri Silks', 'Design', null, 'Graphic Designer', 'juhainah', 'To do', 0),
-  T('Menu poster', 'Brew Lane Cafe', 'Design', 'sadeeya', 'Graphic Designer', 'shafeeq', 'In progress', -1),
-  T('Brand reel edit, 30s', 'Brew Lane Cafe', 'Video', 'rukshandha', 'Video Editor', 'shafeeq', 'In progress', -2),
-  T('Weekly Instagram captions', 'Nimbus Fitness', 'Content', null, 'Social Media Intern', 'juhainah', 'To do', 1),
-  T('Story ideas for clinic', 'Orchid Dental', 'Content', 'sanah', 'Social Media Intern', 'juhainah', 'In review', 2),
-  T('Lead ad campaign setup', 'Nimbus Fitness', 'Meta Ads', 'shoaib', 'Meta Ads Manager', 'shafeeq', 'In progress', 0),
-  T('Website homepage build', 'Orchid Dental', 'Website', 'adhi', 'Developer', 'shafeeq', 'In progress', 3),
-  T('December content calendar', 'Kaveri Silks', 'Content', 'juhainah', 'Content Manager', 'shafeeq', 'In review', 1),
-  T('Logo refresh options', 'Nimbus Fitness', 'Design', 'sadeeya', 'Graphic Designer', 'sadeeya', 'To do', 6),
+  T('Festive carousel designs x6', 'Sample client A', 'Design', null, 'Graphic Designer', 'content-manager', 'To do', 0),
+  T('Menu poster', 'Sample client B', 'Design', 'graphic-designer', 'Graphic Designer', 'founder', 'In progress', -1),
+  T('Brand reel edit, 30s', 'Sample client B', 'Video', 'video-editor', 'Video Editor', 'founder', 'In progress', -2),
+  T('Weekly Instagram captions', 'Sample client C', 'Content', null, 'Social Media Intern', 'content-manager', 'To do', 1),
+  T('Lead ad campaign setup', 'Sample client C', 'Meta Ads', 'meta-ads-manager', 'Meta Ads Manager', 'founder', 'In progress', 0),
+  T('Website homepage build', 'Sample client A', 'Website', 'developer', 'Developer', 'founder', 'In progress', 3),
+  T('Monthly content calendar', 'Sample client A', 'Content', 'content-manager', 'Content Manager', 'founder', 'In review', 1),
 ]
-const comments: any[] = [
-  { id: nextId++, task_id: tasks[1].id, parent_id: null, author_id: 'shafeeq', author_name: 'Shafeeq', body: 'Client wants the prices bigger.', created_at: new Date(Date.now() - 3600e3).toISOString() },
-]
+const comments: any[] = []
 const invites: any[] = []
 
 const KEY = 'shaff-demo-user'
