@@ -170,7 +170,7 @@ function Comments({ t }: { t: Task }) {
         </div>
       )) : <p className="empty">No comments yet. Start the conversation.</p>}
       <Composer id="cmmain" ph="Add a comment for the team" onPost={(txt) => postComment(t.id, txt, null)} />
-      <p className="vhint sub">Tip: use the microphone key on your keyboard to dictate.</p>
+      <p className="vhint sub">Tip: to speak instead of typing, click in the box and press {/Mac|iPhone|iPad/.test(navigator.userAgent) ? 'the microphone key (or Fn twice)' : /Android/.test(navigator.userAgent) ? 'the microphone on your keyboard' : <b>Windows key + H</b>}.</p>
     </div>
   )
 }

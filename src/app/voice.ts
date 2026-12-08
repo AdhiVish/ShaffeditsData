@@ -43,7 +43,9 @@ export function initVoice() {
   if (started) return
   started = true
   const ready = () => document.body.classList.add('voice')
-  const fb = () => { if (window.SpeechRecognition || window.webkitSpeechRecognition) ready() }
+  // Brave has the speech API but blocks the service behind it, so the mic would always fail there.
+  const brave = !!(navigator as Navigator & { brave?: unknown }).brave
+  const fb = () => { if (!brave && (window.SpeechRecognition || window.webkitSpeechRecognition)) ready() }
   try {
     if (window.claude?.use) {
       window.claude.use('dictation').then((d) => {
