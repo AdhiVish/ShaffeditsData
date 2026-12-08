@@ -3,8 +3,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as api from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { iso, isDone, isoToOff, SERV, toast } from './lib'
+import { parsePath, pathFor, type Tab, type TeamSub } from './nav'
 
-export type Tab = 'overview' | 'tasks' | 'content' | 'team'
+export type { Tab, TeamSub }
 
 export interface UI {
   tab: Tab
@@ -16,6 +17,7 @@ export interface UI {
   taskEdit: number | null
   delArm: boolean
   cDiv: ContentKind
+  teamSub: TeamSub
   from: Tab | null
   /** Bumped to replay the entrance animation. */
   anim: number
@@ -23,7 +25,7 @@ export interface UI {
 
 const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fCad: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
 export type Filters = typeof FILTERS_OFF
-export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind }
+export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub }
 
 const CKEY = 'shaff-content-v4'
 function loadC(): ContentEntry[] {
@@ -41,10 +43,27 @@ function fromComment(c: CommentRow): Comment {
 function useStoreValue(me: Profile) {
   const full = api.isFull(me)
   const assigner = api.canAssign(me)
+  // Where you are comes from the address bar (/tasks/12, /team/activity, ...).
+  const start = parsePath()
+  if (start.tab === 'team' && !full) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
-    tab: 'overview', viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF,
-    editId: null, taskEdit: null, delArm: false, cDiv: 'ideation', from: null, anim: 1,
+    viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, anim: 1,
   })
+
+  // Keep the address bar in step with the screen, and follow Back/Forward.
+  useEffect(() => {
+    const path = pathFor(ui)
+    if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const pop = () => setUI((s) => {
+      const p = parsePath()
+      if (p.tab === 'team' && !full) p.tab = 'overview'
+      return { ...s, ...p, delArm: false, anim: s.anim + 1 }
+    })
+    window.addEventListener('popstate', pop)
+    return () => window.removeEventListener('popstate', pop)
+  }, [full])
   // Tasks as loaded; `owner` (the person's name) is filled in from owner_id when read.
   const [rawTasks, setTasks] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')

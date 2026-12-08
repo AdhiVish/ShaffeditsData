@@ -32,6 +32,18 @@ const tasks: any[] = [
 ]
 const comments: any[] = []
 const invites: any[] = []
+// Sample sign-ins: today and the last few days.
+const at = (dayOff: number, h: number, m: number) => { const d = new Date(); d.setDate(d.getDate() + dayOff); d.setHours(h, m, 0, 0); return d.toISOString() }
+const S = (uid: string, d: number, h1: number, m1: number, h2: number | null, m2: number, ended: boolean, device: string) =>
+  ({ id: nextId++, user_id: uid, started_at: at(d, h1, m1), last_seen_at: h2 === null ? new Date().toISOString() : at(d, h2, m2), ended_at: ended && h2 !== null ? at(d, h2, m2) : null, device })
+const sessions: any[] = [
+  S('graphic-designer', 0, 9, 4, null, 0, false, 'Windows · Chrome'),
+  S('video-editor', 0, 9, 32, 12, 48, true, 'Mac · Safari'),
+  S('content-manager', 0, 10, 15, 11, 2, false, 'Android phone · Chrome'),
+  S('meta-ads-manager', -1, 9, 50, 18, 5, true, 'Windows · Edge'),
+  S('social-media-intern', -1, 11, 0, 15, 40, true, 'iPhone · Safari'),
+  S('graphic-designer', -2, 9, 10, 17, 55, true, 'Windows · Chrome'),
+]
 
 const KEY = 'shaff-demo-user'
 const meId = () => sessionStorage.getItem(KEY)
@@ -46,6 +58,7 @@ function table(name: string): any[] {
   if (name === 'tasks') return tasks.filter(sees)
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
+  if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
 const store = (name: string) => (name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
@@ -56,7 +69,7 @@ function from(name: string) {
   let one = false
   const filt: Array<[string, any]> = []
   const q: any = {
-    select: () => q, order: () => q,
+    select: () => q, order: () => q, limit: () => q, gte: () => q,
     eq: (k: string, v: any) => { filt.push([k, v]); return q },
     maybeSingle: () => { one = true; return q }, single: () => { one = true; return q },
     insert: (r: any) => { op = 'insert'; patch = r; return q },
@@ -86,10 +99,19 @@ function from(name: string) {
 export function createClient() {
   return {
     from,
-    rpc: async (fn: string) => ({
+    rpc: async (fn: string, args: any = {}) => {
+      const p = me()
+      if (fn === 'session_start' && p) { const r = { id: nextId++, user_id: p.id, started_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), ended_at: null, device: args.p_device || '' }; sessions.unshift(r); return { data: r.id, error: null } }
+      if (fn === 'session_ping' || fn === 'session_end') {
+        const r = sessions.find((x) => x.id === args.p_id)
+        if (r) { r.last_seen_at = new Date().toISOString(); if (fn === 'session_end') r.ended_at = r.last_seen_at }
+        return { data: null, error: null }
+      }
+      return {
       data: fn === 'team_directory' && me() ? people.filter((p) => p.status === 'approved' && !p.is_owner).map((p) => ({ id: p.id, full_name: p.full_name, role_title: p.role_title })) : [],
       error: null,
-    }),
+      }
+    },
     auth: {
       getSession: async () => ({ data: { session: session() } }),
       onAuthStateChange: (cb: any) => { listeners.push(cb); return { data: { subscription: { unsubscribe() {} } } } },

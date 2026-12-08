@@ -164,33 +164,39 @@ function Members() {
   )
 }
 
-export default function Team() {
-  const { PEOPLE, tasks } = useStore()
+/** Team > Approvals: add members, approve sign-ups, roles, added emails. */
+export function Approvals() {
+  return <Members />
+}
+
+/** Team > People: each approved member's open work. */
+export function People() {
+  const { PEOPLE, tasks, set } = useStore()
   const people = Object.keys(PEOPLE)
-  if (!people.length) return <><Members /><section className="panel"><h2>Team</h2><p className="empty">No approved team members yet. When people sign up, approve them above and they will appear here.</p></section></>
+  if (!people.length) return (
+    <section className="panel"><h2>Team</h2><p className="empty">No approved team members yet. Approve sign-ups under Approvals and they will appear here.</p>
+      <button className="btn" style={{ marginTop: 10 }} onClick={() => set({ teamSub: 'approvals' }, true)}>Go to Approvals</button></section>
+  )
   return (
-    <>
-      <Members />
-      <div className="people">{people.map((p) => {
-        const l = tasks.filter((t) => t.owner === p)
-        const q = stats(l)
-        const open = l.filter((t) => !isDone(t)).sort((a, b) => a.due - b.due)
-        return (
-          <section className="panel pc" key={p}>
-            <h3><Go tab="tasks" p={{ fPerson: p }}>{p}</Go></h3>
-            <div className="sub">{PEOPLE[p]}</div>
-            <div className="stats">
-              <Go tab="tasks" p={{ fPerson: p, fStatus: 'Open' }} className="go stat"><b className="num">{q.open}</b>Open</Go>
-              <Go tab="tasks" p={{ fPerson: p, fStatus: 'Overdue' }} className="go stat"><b className="num" style={q.late ? { color: 'var(--bad)' } : undefined}>{q.late}</b>Overdue</Go>
-              <Go tab="tasks" p={{ fPerson: p, fStatus: 'Shared with client' }} className="go stat"><b className="num">{q.done}</b>Shared</Go>
-              <div><b className="num">{q.ontime === null ? '–' : q.ontime + '%'}</b>On time</div>
-            </div>
-            <ul>{open.length ? open.map((t) => (
-              <li key={t.id}><Go tab="tasks" p={{ open: t.id }}>{t.title || 'Untitled task'} <span className="sub">· {t.client}</span></Go><span className="num" style={{ whiteSpace: 'nowrap' }}><DueText t={t} /></span></li>
-            )) : <li className="sub">Nothing open</li>}</ul>
-          </section>
-        )
-      })}</div>
-    </>
+    <div className="people">{people.map((p) => {
+      const l = tasks.filter((t) => t.owner === p)
+      const q = stats(l)
+      const open = l.filter((t) => !isDone(t)).sort((a, b) => a.due - b.due)
+      return (
+        <section className="panel pc" key={p}>
+          <h3><Go tab="tasks" p={{ fPerson: p }}>{p}</Go></h3>
+          <div className="sub">{PEOPLE[p]}</div>
+          <div className="stats">
+            <Go tab="tasks" p={{ fPerson: p, fStatus: 'Open' }} className="go stat"><b className="num">{q.open}</b>Open</Go>
+            <Go tab="tasks" p={{ fPerson: p, fStatus: 'Overdue' }} className="go stat"><b className="num" style={q.late ? { color: 'var(--bad)' } : undefined}>{q.late}</b>Overdue</Go>
+            <Go tab="tasks" p={{ fPerson: p, fStatus: 'Shared with client' }} className="go stat"><b className="num">{q.done}</b>Shared</Go>
+            <div><b className="num">{q.ontime === null ? '–' : q.ontime + '%'}</b>On time</div>
+          </div>
+          <ul>{open.length ? open.map((t) => (
+            <li key={t.id}><Go tab="tasks" p={{ open: t.id }}>{t.title || 'Untitled task'} <span className="sub">· {t.client}</span></Go><span className="num" style={{ whiteSpace: 'nowrap' }}><DueText t={t} /></span></li>
+          )) : <li className="sub">Nothing open</li>}</ul>
+        </section>
+      )
+    })}</div>
   )
 }

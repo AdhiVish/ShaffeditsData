@@ -148,3 +148,31 @@ export async function sendReset(email: string) {
 export function offline(): string {
   return navigator.onLine === false ? 'You are offline. Check your connection and try again.' : 'Could not reach the server. Try again.'
 }
+
+// Sign-in / sign-out times (supabase/05_activity.sql). Times come from the database clock.
+export interface SessionRow {
+  id: number
+  user_id: string
+  started_at: string
+  last_seen_at: string
+  ended_at: string | null
+  device: string
+}
+
+export async function sessionStart(device: string): Promise<number | null> {
+  return (must(await sb.rpc('session_start', { p_device: device })) as number | null) ?? null
+}
+
+export async function sessionPing(id: number) {
+  must(await sb.rpc('session_ping', { p_id: id }))
+}
+
+export async function sessionEnd(id: number) {
+  must(await sb.rpc('session_end', { p_id: id }))
+}
+
+/** Visits that started on or after `since` (Founder/Developer see everyone's). */
+export async function listSessions(since: string): Promise<SessionRow[]> {
+  return (must(await sb.from('member_sessions').select('id, user_id, started_at, last_seen_at, ended_at, device')
+    .gte('started_at', since).order('started_at', { ascending: false }).limit(1000)) as SessionRow[]) || []
+}

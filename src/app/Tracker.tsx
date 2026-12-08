@@ -1,22 +1,80 @@
-// The tracker: checks sign-in, then shows the header, tabs and the current screen.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+// The tracker: checks sign-in, then shows the navigation (side rail on computers,
+// floating dock on phones), the page title bar and the current page.
+import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion/react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { go as goPage } from '../routes'
 import * as api from '../supa'
 import type { Profile } from '../types'
 import '../styles/app.css'
+import '../styles/shell.css'
+import Activity from './Activity'
 import Content from './Content'
+import { IconContent, IconHome, IconOut, IconTasks, IconTeam } from './icons'
 import { now, RM } from './lib'
+import { ORDER, type Tab, type TeamSub } from './nav'
 import Overview from './Overview'
-import Reminders from './Reminders'
-import { StoreProvider, useStore, type Tab } from './store'
+import Reminders, { remGroups } from './Reminders'
+import { endVisit, useVisitLog } from './visits'
+import { StoreProvider, useStore } from './store'
 import Tasks from './Tasks'
-import Team from './Team'
+import { People, Approvals } from './Team'
 import { initVoice, stopVoice } from './voice'
 
+const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
+  { tab: 'overview', label: 'Overview', icon: <IconHome /> },
+  { tab: 'tasks', label: 'Tasks', icon: <IconTasks /> },
+  { tab: 'content', label: 'Content', icon: <IconContent /> },
+  { tab: 'team', label: 'Team', icon: <IconTeam /> },
+]
+const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
+const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const
+
+/** Side rail (computers) or floating dock (phones): same items, different shape. */
+function NavItems({ kind, onPick }: { kind: 'rail' | 'dock'; onPick: (t: Tab) => void }) {
+  const { ui, tasks, members } = useStore()
+  const g = remGroups(tasks)
+  const badge: Partial<Record<Tab, number>> = {
+    tasks: g.late.length + g.today.length,
+    team: members.filter((m) => m.status === 'pending').length,
+  }
+  const list = SECTIONS.filter((s) => s.tab !== 'team' || ui.viewer === 'Owner')
+  return (
+    <>
+      {list.map((s) => {
+        const on = ui.tab === s.tab
+        return (
+          <button key={s.tab} className={'ni' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={() => onPick(s.tab)}>
+            {on && <motion.span layoutId={kind + '-pill'} className="ni-pill" transition={SPRING} />}
+            <span className="ni-ic">{s.icon}{!!badge[s.tab] && <span className={'ni-b' + (s.tab === 'tasks' && g.late.length ? ' bad' : '')}>{badge[s.tab]! > 99 ? '99+' : badge[s.tab]}</span>}</span>
+            <span className="ni-l">{s.label}</span>
+          </button>
+        )
+      })}
+    </>
+  )
+}
+
+function Avatar({ name }: { name: string }) {
+  return <span className="av-me" aria-hidden="true">{name.trim().charAt(0).toUpperCase() || '?'}</span>
+}
+
+function Skeleton() {
+  return (
+    <div className="skel" aria-busy="true" aria-label="Loading">
+      <div className="sk sk-h" />
+      <div className="sk-row">{[0, 1, 2, 3].map((i) => <div key={i} className="sk sk-t" />)}</div>
+      <div className="sk sk-p" /><div className="sk sk-p" />
+    </div>
+  )
+}
+
 function App() {
-  const { me, full, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending } = useStore()
+  const { me, full, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
   const [ready, setReady] = useState(false)
+  const [menu, setMenu] = useState(false)
   const main = useRef<HTMLElement>(null)
+  const prevTab = useRef<Tab>(ui.tab)
+  const visit = useVisitLog(me, ready)
 
   useEffect(() => {
     let live = true
@@ -35,57 +93,122 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Entrance animation when the screen changes.
+  // Cards rise in, one after another, when a page opens.
   useLayoutEffect(() => {
     const el = main.current
     if (!ready || !el || RM) return
-    el.querySelectorAll<HTMLElement>('.hero,.tile,.panel,.card,.editor,.tbl,.filters').forEach((x, i) => {
+    el.querySelectorAll<HTMLElement>('.hero,.tile,.panel,.card,.editor,.filters,.act-card').forEach((x, i) => {
       x.classList.remove('rise')
       void x.offsetWidth
       x.classList.add('rise')
-      x.style.animationDelay = Math.min(i * 45, 450) + 'ms'
+      x.style.animationDelay = Math.min(i * 40, 360) + 'ms'
     })
     el.classList.add('enter')
     const t = setTimeout(() => el.classList.remove('enter'), 1500)
     return () => clearTimeout(t)
   }, [ui.anim, ready])
 
+  // Close the phone menu on outside tap.
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: MouseEvent) => { if (!(e.target as Element).closest('.me-menu,.me-btn')) setMenu(false) }
+    document.addEventListener('click', close)
+    return () => document.removeEventListener('click', close)
+  }, [menu])
+
   async function signOut(btn: HTMLButtonElement) {
     btn.disabled = true
     stopVoice()
+    await endVisit(visit)
     try { await api.sb.auth.signOut() } catch { /* signed out anyway */ }
     goPage(me.is_owner ? 'owner' : 'login')
   }
 
-  const tabs: Array<[Tab, string]> = [['overview', 'Overview'], ['tasks', 'Tasks'], ['content', 'Content']]
-  if (ui.viewer === 'Owner') tabs.push(['team', 'Team'])
-  const screen = ui.tab === 'overview' ? <Overview /> : ui.tab === 'tasks' ? <Tasks /> : ui.tab === 'content' ? <Content /> : <Team />
+  function pick(tab: Tab) {
+    setMenu(false)
+    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
+    set({ tab, editId: null, taskEdit: null, delArm: false, from: null }, true)
+    window.scrollTo(0, 0)
+  }
+
+  // Pages slide in from the side you're heading to; opening a task or entry slides in from the right.
+  const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
+  useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
+  const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null)
+  const pageKey = ui.tab + ':' + (ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
+  const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
+
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? 'Tasks' : ui.tab === 'content' ? 'Content' : 'Team'
+  const pending = members.filter((m) => m.status === 'pending').length
+  let page: ReactNode
+  if (ui.tab === 'overview') page = <Overview />
+  else if (ui.tab === 'tasks') page = <Tasks />
+  else if (ui.tab === 'content') page = <Content />
+  else page = ui.teamSub === 'approvals' ? <Approvals /> : ui.teamSub === 'activity' ? <Activity /> : <People />
 
   return (
-    <div style={{ visibility: ready ? undefined : 'hidden' }}>
-      <header>
-        <div className="bar">
-          <div className="brand"><h1><span className="dot" />Shaff Edits <em>Work Tracker</em></h1>
-            <p id="stamp">Live status as of {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-          <div className="who" id="whobox">
-            {ready && <Reminders />}
-            <span>Signed in as <b>{me.full_name}</b> · {me.role_title}</span>
-            <button className="btn ghost" id="so" type="button" onClick={(e) => signOut(e.currentTarget)}>Sign out</button>
+    <LayoutGroup>
+      <div className="shell">
+        <nav className="rail" aria-label="Sections">
+          <div className="rail-brand"><span className="dot" /><b>Shaff Edits</b><em>Work Tracker</em></div>
+          <div className="rail-items"><NavItems kind="rail" onPick={pick} /></div>
+          <div className="rail-me">
+            <Avatar name={me.full_name} />
+            <div className="rail-who"><b>{me.full_name}</b><span>{me.role_title}</span></div>
+            <button className="icon-btn" aria-label="Sign out" title="Sign out" onClick={(e) => signOut(e.currentTarget)}><IconOut /></button>
           </div>
-        </div>
-        <nav role="tablist" id="tabs">
-          {tabs.map(([k, label]) => (
-            <button key={k} role="tab" aria-selected={ui.tab === k}
-              onClick={() => set({ tab: k, editId: null, taskEdit: null, delArm: false, from: null }, true)}>{label}</button>
-          ))}
         </nav>
-      </header>
-      <main id="app" ref={main}>
-        {tasksErr && <p className="note" role="alert" style={{ marginBottom: 14, color: 'var(--bad)' }}>{tasksErr}</p>}
-        {ready && screen}
-        <p className="note" style={{ marginTop: 14 }}>Tasks and comments are shared with your team. Content is still saved in this browser only.</p>
-      </main>
-    </div>
+
+        <div className="stage">
+          <header className="top">
+            <div className="top-l">
+              <div className="top-brand"><span className="dot" />Shaff Edits</div>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.h1 key={title} className="top-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22 }}>{title}</motion.h1>
+              </AnimatePresence>
+              <p className="top-date">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            </div>
+            <div className="top-r">
+              {ready && <Reminders />}
+              <button className="me-btn" aria-label="Account" aria-expanded={menu} onClick={() => setMenu(!menu)}><Avatar name={me.full_name} /></button>
+              <AnimatePresence>
+                {menu && (
+                  <motion.div className="me-menu" initial={{ opacity: 0, scale: 0.92, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }} transition={{ duration: 0.16 }}>
+                    <b>{me.full_name}</b><span>{me.role_title} · {me.email}</span>
+                    <button className="btn ghost" onClick={(e) => signOut(e.currentTarget)}><IconOut /> Sign out</button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </header>
+
+          {ui.tab === 'team' && ready && (
+            <div className="subnav" role="tablist" aria-label="Team pages">
+              {TEAM_SUBS.map(([k, label]) => (
+                <button key={k} role="tab" aria-selected={ui.teamSub === k} onClick={() => set({ teamSub: k, from: null }, true)}>
+                  {ui.teamSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
+                  <span className="sub-l">{label}{k === 'approvals' && pending > 0 && <i className="sub-b">{pending}</i>}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <main id="app" ref={main}>
+            {tasksErr && <p className="note" role="alert" style={{ marginBottom: 14, color: 'var(--bad)' }}>{tasksErr}</p>}
+            {!ready ? <Skeleton /> : (
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div key={pageKey} initial={{ opacity: 0, x: dx }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -dx / 2 }} transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}>
+                  {page}
+                </motion.div>
+              </AnimatePresence>
+            )}
+            <p className="note" style={{ marginTop: 14 }}>Tasks and comments are shared with your team. Content is still saved in this browser only.</p>
+          </main>
+        </div>
+
+        <nav className="dock" aria-label="Sections"><NavItems kind="dock" onPick={pick} /></nav>
+      </div>
+    </LayoutGroup>
   )
 }
 
@@ -105,5 +228,9 @@ export default function Tracker() {
   }, [])
 
   if (!me) return null
-  return <StoreProvider me={me}><App /></StoreProvider>
+  return (
+    <MotionConfig reducedMotion="user">
+      <StoreProvider me={me}><App /></StoreProvider>
+    </MotionConfig>
+  )
 }

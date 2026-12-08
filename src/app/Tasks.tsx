@@ -1,4 +1,5 @@
 // Tasks: filters and table, the task editor, and comments.
+import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState } from 'react'
 import { ROLES } from '../supa'
 import type { Comment, Task } from '../types'
@@ -35,10 +36,12 @@ function TaskTable({ list }: { list: Task[] }) {
     <div className="tbl"><table>
       <thead><tr><th>Task</th><th>Client</th><th>Service</th><th>Assigned to</th><th>Due</th><th>Status</th></tr></thead>
       <tbody>
+        <AnimatePresence initial={false}>
         {list.length ? list.map((t) => {
           const can = canEditT(t)
+          // Rows glide to their new place when filters or statuses change the order.
           return (
-            <tr key={t.id}>
+            <motion.tr key={t.id} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, layout: { type: 'spring', stiffness: 500, damping: 42 } }}>
               <td><button className="lnk" onClick={() => { set({ taskEdit: t.id, delArm: false }, true); window.scrollTo(0, 0) }}>{t.title || 'Untitled task'}<span className="ed">{can ? 'Edit' : 'View'}</span><CommentCount t={t} /></button></td>
               <td>{t.client}</td>
               <td>{t.service}<div className="sub">{t.cadence}</div></td>
@@ -53,9 +56,10 @@ function TaskTable({ list }: { list: Task[] }) {
                   if (el.value === STAT[4] && was !== el.value) burstAt(el)
                 }}>{STAT.map((x) => <option key={x}>{x}</option>)}</select>
               ) : <Pill s={t.status} />}</td>
-            </tr>
+            </motion.tr>
           )
-        }) : <tr><td colSpan={6} className="empty">{tasks.length ? 'No tasks match these filters.' : 'No tasks yet. Tap + New task to add one.'}</td></tr>}
+        }) : <motion.tr key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><td colSpan={6} className="empty">{tasks.length ? 'No tasks match these filters.' : 'No tasks yet. Tap + New task to add one.'}</td></motion.tr>}
+        </AnimatePresence>
       </tbody>
     </table></div>
   )

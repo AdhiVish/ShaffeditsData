@@ -1,6 +1,8 @@
 // Reminders: a bell in the header lists overdue, due today and coming-up tasks.
 // Once a day you also get a pop-up and, if allowed, a device notification (while the tracker is open).
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Task } from '../types'
 import { DueText } from './bits'
 import { iso, isDone, SOON_DAYS, toast } from './lib'
@@ -101,30 +103,50 @@ export default function Reminders() {
   )
 
   const p = perm()
+  // Phones get a bottom sheet you can swipe down; computers a drop-down card.
+  const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 899px)').matches
+  const wrap = (x: React.ReactNode) => (phone ? createPortal(x, document.body) : x)
+  const body = (
+    <>
+      {phone && <span className="sheet-grab" aria-hidden="true" />}
+      <div className="rh"><h2>Reminders</h2><button className="rx" aria-label="Close reminders" onClick={() => { setOpen(false); bell.current?.focus() }}>×</button></div>
+      {owner && <p className="sub" style={{ margin: '-4px 0 6px' }}>Everyone's open tasks.</p>}
+      {group('Overdue', 'late', g.late, 'Nothing overdue. Nice.')}
+      {group('Due today', 'today', g.today, 'Nothing due today.')}
+      {group('Coming up (next ' + SOON_DAYS + ' days)', 'soon', g.soon, 'Nothing in the next ' + SOON_DAYS + ' days.')}
+      <div className="rf">
+        {p === 'granted' && <p className="sub ron">Alerts are on for this device.</p>}
+        {p === 'default' && <button className="btn" onClick={async () => {
+          const r = await Notification.requestPermission()
+          if (r === 'granted') { toast('Alerts are on. You will get a daily reminder here.'); notify(remGroups(tasks)) }
+          setPermTick((x) => x + 1)
+        }}>Turn on alerts on this device</button>}
+        {p === 'denied' && <p className="sub">Alerts are blocked. Allow notifications for this site in your browser settings.</p>}
+      </div>
+    </>
+  )
   return (
     <>
-      <button ref={bell} className={'bell' + (g.late.length ? ' bad' : '')} id="bell" type="button" aria-expanded={open} aria-haspopup="dialog"
+      <button ref={bell} className={'bell' + (g.late.length ? ' bad ring' : '')} id="bell" type="button" aria-expanded={open} aria-haspopup="dialog"
         aria-label={'Reminders' + (sum ? ': ' + sum : '')} onClick={(e) => { e.stopPropagation(); setOpen(!open) }}>
-        {BELL}<span className="bdg" hidden={!n}>{n > 99 ? '99+' : n}</span>
+        {BELL}
+        <AnimatePresence>{n > 0 && <motion.span key="b" className="bdg" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 22 }}>{n > 99 ? '99+' : n}</motion.span>}</AnimatePresence>
       </button>
-      <div ref={panel} id="rem" className="rem" hidden={!open} role="dialog" aria-label="Reminders">
-        {open && <>
-          <div className="rh"><h2>Reminders</h2><button className="rx" aria-label="Close reminders" onClick={() => { setOpen(false); bell.current?.focus() }}>×</button></div>
-          {owner && <p className="sub" style={{ margin: '-4px 0 6px' }}>Everyone's open tasks.</p>}
-          {group('Overdue', 'late', g.late, 'Nothing overdue. Nice.')}
-          {group('Due today', 'today', g.today, 'Nothing due today.')}
-          {group('Coming up (next ' + SOON_DAYS + ' days)', 'soon', g.soon, 'Nothing in the next ' + SOON_DAYS + ' days.')}
-          <div className="rf">
-            {p === 'granted' && <p className="sub ron">Alerts are on for this device.</p>}
-            {p === 'default' && <button className="btn" onClick={async () => {
-              const r = await Notification.requestPermission()
-              if (r === 'granted') { toast('Alerts are on. You will get a daily reminder here.'); notify(remGroups(tasks)) }
-              setPermTick((x) => x + 1)
-            }}>Turn on alerts on this device</button>}
-            {p === 'denied' && <p className="sub">Alerts are blocked. Allow notifications for this site in your browser settings.</p>}
-          </div>
-        </>}
-      </div>
+      {/* On phones the sheet lives at the top of the page so nothing (like the dock) covers it. */}
+      {wrap(<AnimatePresence>
+        {open && phone && <motion.div key="bg" className="sheet-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />}
+        {open && (
+          <motion.div key="rem" ref={panel} id="rem" className={'rem' + (phone ? ' sheet' : '')} role="dialog" aria-label="Reminders"
+            initial={phone ? { y: '100%' } : { opacity: 0, scale: 0.96, y: -8 }}
+            animate={phone ? { y: 0 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={phone ? { y: '100%' } : { opacity: 0, scale: 0.97, y: -6 }}
+            transition={phone ? { type: 'spring', stiffness: 420, damping: 40 } : { duration: 0.16 }}
+            drag={phone ? 'y' : false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+            onDragEnd={(_, info) => { if (info.offset.y > 90 || info.velocity.y > 500) setOpen(false) }}>
+            {body}
+          </motion.div>
+        )}
+      </AnimatePresence>)}
     </>
   )
 }

@@ -74,6 +74,14 @@ Off for now (`apple: false`). It needs a paid Apple Developer account (99 USD a 
 - Once a day, on first opening the tracker, a pop-up sums it up. "Turn on alerts on this device" in the bell panel also shows a notification on the computer or phone.
 - These reminders appear while the tracker is open. Reminders when it is closed (a daily email, or push notifications) need a scheduled job on the server: a next step.
 
+## Pages and navigation
+
+Each section has its own address: `/` Overview, `/tasks` (a task: `/tasks/12`), `/content/ideas` and `/content/copy`, and for the Founder and Developer `/team`, `/team/approvals` and `/team/activity`. Back/Forward and reload keep you where you are. Computers get a side rail; phones a floating dock at the bottom.
+
+## Activity (sign-in and sign-out times)
+
+Team > Activity shows, for each member, when they signed in and out today, how long they stayed, whether they are online now, and their device, plus a log for the last 7 or 30 days. Run `supabase/05_activity.sql` once to switch it on. Times come from the database clock. If someone closes the app without signing out, it shows when they were last seen. Members can only ever see their own times; the Founder and Developer see everyone's.
+
 ## Roles
 
 | Role | Sees | Can assign tasks |
