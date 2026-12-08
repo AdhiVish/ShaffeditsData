@@ -10,5 +10,5 @@ export const config = {
   apple: false,
   // Google Workspace domain: the Google account picker shows only accounts from it.
   // A hint, not a lock: the Founder's approval still decides who gets in. '' = any account.
-  googleDomain: 'shaffedits.com',
+  googleDomain: '',
 }

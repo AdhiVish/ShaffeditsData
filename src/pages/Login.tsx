@@ -176,7 +176,7 @@ export default function Login() {
                   {p === 'google' ? GOOGLE_SVG : APPLE_SVG}Continue with {p === 'google' ? 'Google' : 'Apple'}
                 </button>
               ))}
-              <p className="sub lhelp">Use your Google Workspace work account. New accounts still need the Founder's approval.</p>
+              <p className="sub lhelp">Use the Google account you work with. New accounts still need the Founder's approval.</p>
             </div>
           )}
           <button type="button" className="lswitch" onClick={() => show('up')}>New here? Create an account</button>
