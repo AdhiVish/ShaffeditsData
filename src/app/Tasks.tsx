@@ -176,7 +176,9 @@ function Comments({ t }: { t: Task }) {
 }
 
 function TaskEditor({ t }: { t: Task }) {
-  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE } = useStore()
+  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor } = useStore()
+  const [finishing, setFinishing] = useState(false)
+  const isNew = ui.fresh === 't' + t.id
   const clients = useClients()
   const [deleting, setDeleting] = useState(false)
   const ed = canEditT(t)
@@ -198,6 +200,30 @@ function TaskEditor({ t }: { t: Task }) {
       }
     }}>{list.map((x) => <option key={x}>{x}</option>)}</select>
   )
+  /** Confirm: save and go back. New tasks are assigned; edits are saved. */
+  async function finish(el: HTMLElement) {
+    if (!t.title.trim()) { toast('Give the task a name first.'); (document.querySelector('.editor .ttl') as HTMLInputElement | null)?.focus(); return }
+    setFinishing(true)
+    try {
+      await flushT()
+      if (isNew) {
+        toast(t.owner ? 'Task assigned to ' + t.owner + '.' : t.role ? 'Task sent to every ' + t.role + '.' : 'Task added.')
+        burstAt(el)
+      } else toast('Saved.')
+      closeEditor()
+    } finally { setFinishing(false) }
+  }
+  /** Leave a new task without assigning it: throw the draft away. */
+  async function discard() {
+    try { await removeTask(t.id, 'Draft discarded.') } catch { toast('Could not discard it. Try again.') }
+    closeEditor()
+  }
+  function back() {
+    if (isNew && !t.title.trim()) { discard(); return }
+    if (isNew) set({ fresh: null })
+    closeEditor()
+  }
+
   async function del() {
     if (!ui.delArm) { set({ delArm: true }); return }
     setDeleting(true)
@@ -206,7 +232,7 @@ function TaskEditor({ t }: { t: Task }) {
   return (
     <>
       <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={() => set({ taskEdit: null, delArm: false }, true)}>← All tasks</button>
+        <button className="btn ghost" onClick={back}>{ui.from ? '← Back' : '← All tasks'}</button>
         <SavedFlash />
       </div>
       <div className="editor">
@@ -233,6 +259,14 @@ function TaskEditor({ t }: { t: Task }) {
           <label>Cadence{field('cadence', CAD)}</label>
         </div>
         <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, links to review, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
+        {ed && (
+          <div className="confirm-bar">
+            {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
+            <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>
+              {isNew ? (assigner ? (t.owner ? 'Assign to ' + (ROLES.includes(t.owner) || t.owner === 'Founder' ? t.owner : t.owner.split(' ')[0]) : t.role ? 'Send to every ' + t.role : 'Add task') : 'Add task') : 'Save & close'}
+            </button>
+          </div>
+        )}
         <Comments t={t} />
         {canDelete && <div className="acts"><button className="btn ghost danger" disabled={deleting} onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete task'}</button></div>}
       </div>

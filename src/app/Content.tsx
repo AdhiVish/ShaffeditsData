@@ -28,7 +28,7 @@ function ContentList() {
     setBusy(true)
     try {
       const e = await createC(c)
-      set({ editId: e.id }, true)
+      set({ editId: e.id, fresh: 'c' + e.id }, true)
       window.scrollTo(0, 0)
     } catch { toast('Could not add it. Check your connection and try again.') } finally { setBusy(false) }
   }
@@ -74,7 +74,9 @@ function ContentList() {
 }
 
 function ContentEditor({ c }: { c: ContentEntry }) {
-  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName } = useStore()
+  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor } = useStore()
+  const isNew = ui.fresh === 'c' + c.id
+  const [finishing, setFinishing] = useState(false)
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState('')
   const isI = c.kind === 'ideation'
@@ -124,6 +126,26 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     } catch { setCopied('Copy not allowed here') }
   }
 
+  /** Confirm: save and go back to the list. */
+  async function finish(el: HTMLElement) {
+    if (!c.title.trim()) { toast('Give it a title first.'); (document.querySelector('.editor .ttl') as HTMLInputElement | null)?.focus(); return }
+    setFinishing(true)
+    try {
+      await flushC()
+      toast(isI ? (isNew ? 'Idea added. Nice one!' : 'Idea saved.') : (isNew ? 'Copy added.' : 'Copy saved.'))
+      if (isNew) burstAt(el)
+      closeEditor()
+    } finally { setFinishing(false) }
+  }
+  async function discard() {
+    try { await removeC(c.id); toast('Draft discarded.') } catch { toast('Could not discard it. Try again.') }
+    closeEditor()
+  }
+  function back() {
+    if (isNew && !c.title.trim() && !c.body.trim().replace(TEMPLATE[c.format] || '', '').trim()) { discard(); return }
+    closeEditor()
+  }
+
   function del() {
     if (!ui.delArm) { set({ delArm: true }); return }
     removeC(c.id).then(() => set({ editId: null, delArm: false }), () => toast('Could not delete it. Check your connection and try again.'))
@@ -136,7 +158,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   return (
     <>
       <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={() => set({ editId: null, delArm: false }, true)}>← All {isI ? 'ideation' : 'copywriting'}</button>
+        <button className="btn ghost" onClick={back}>← All {isI ? 'ideation' : 'copywriting'}</button>
         <SavedFlash />
       </div>
       {!canEditC && <p className="ro-note">Only the Content Manager can edit content. You can read and copy it.</p>}
@@ -183,6 +205,12 @@ function ContentEditor({ c }: { c: ContentEntry }) {
         </div>
         </fieldset>
       </div>
+      {canEditC && (
+        <div className="confirm-bar on-dark">
+          {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
+          <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>{isNew ? (isI ? 'Add idea' : 'Add copy') : 'Save & close'}</button>
+        </div>
+      )}
       <div className="acts" style={{ marginTop: 12 }}>
         <button className="btn ghost" onClick={copyText}>{copied || 'Copy text'}</button>
         {canEditC && <button className="btn ghost danger" onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete entry'}</button>}

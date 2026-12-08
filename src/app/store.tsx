@@ -21,6 +21,8 @@ export interface UI {
   teamSub: TeamSub
   attSub: AttSub
   from: Tab | null
+  /** 't12' or 'c34' while a just-created task/entry is still a draft (shows Cancel + Assign/Save). */
+  fresh: string | null
   /** Bumped to replay the entrance animation. */
   anim: number
 }
@@ -56,7 +58,7 @@ function useStoreValue(me: Profile) {
   if (start.tab === 'team' && !full) start.tab = 'overview'
   start.attSub = fixAtt(start.attSub, me.is_owner)
   const [ui, setUI] = useState<UI>({
-    viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, anim: 1,
+    viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, fresh: null, anim: 1,
   })
 
   // Keep the address bar in step with the screen, and follow Back/Forward.
@@ -347,9 +349,34 @@ function useStoreValue(me: Profile) {
     })
     const nt = fromRow(row)
     setTasks((l) => [nt, ...l])
-    set({ taskEdit: nt.id, delArm: false }, true)
+    set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id }, true)
     window.scrollTo(0, 0)
   }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
+
+  /** Leave a task or content editor: back to where you came from (Overview/Team) or the list. */
+  const closeEditor = useCallback(() => {
+    const from = uiRef.current.from
+    if (from) { setUI((s) => ({ ...s, tab: from, taskEdit: null, editId: null, delArm: false, fresh: null, from: null, anim: s.anim + 1 })); window.scrollTo(0, 0); return }
+    setUI((s) => ({ ...s, taskEdit: null, editId: null, delArm: false, fresh: null, anim: s.anim + 1 }))
+    window.scrollTo(0, 0)
+  }, [])
+
+  // Left a new draft another way (menu, Back button): forget it, and remove it if it is still empty.
+  useEffect(() => {
+    const f = ui.fresh
+    if (!f) return
+    const open = f[0] === 't' ? ui.taskEdit : ui.editId
+    if (open === +f.slice(1)) return
+    setUI((s) => ({ ...s, fresh: null }))
+    const id = +f.slice(1)
+    if (f[0] === 't') {
+      const t = rawTasks.find((x) => x.id === id)
+      if (t && !t.title.trim()) { delete pending.current[id]; api.deleteTask(id).then(() => setTasks((l) => l.filter((x) => x.id !== id))).catch(() => {}) }
+    } else {
+      const c = contentRef.current.find((x) => x.id === id)
+      if (c && !c.title.trim() && !c.body.trim()) removeC(id).catch(() => {})
+    }
+  }, [ui.fresh, ui.taskEdit, ui.editId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Put your own name on a task meant for your whole role. */
   const claimTask = useCallback((id: number) => {
@@ -359,12 +386,12 @@ function useStoreValue(me: Profile) {
     toast("It's yours. Good luck!")
   }, [me, queueT, flushT])
 
-  const removeTask = useCallback(async (id: number) => {
+  const removeTask = useCallback(async (id: number, msg = 'Task deleted') => {
     delete pending.current[id]
     await api.deleteTask(id)
     setTasks((l) => l.filter((x) => x.id !== id))
-    set({ taskEdit: null, delArm: false }, true)
-    toast('Task deleted')
+    set({ taskEdit: null, delArm: false, fresh: null }, true)
+    if (msg) toast(msg)
   }, [set])
 
   const postComment = useCallback(async (taskId: number, text: string, parent: number | null) => {
@@ -428,6 +455,7 @@ function useStoreValue(me: Profile) {
 
   return {
     me, full, assigner, ownerName, ui, set, go, resetFilters,
+    closeEditor, flushT, flushC,
     tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,

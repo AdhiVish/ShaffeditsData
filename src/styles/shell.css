@@ -470,3 +470,19 @@ main { padding-top: 6px; }
 .leave-form label, .lv-dates > *, .leave-form form > * { min-width: 0; }
 .leave-form input[type="date"] { -webkit-appearance: none; appearance: none; min-height: 46px; }
 .lv-submit { box-sizing: border-box; }
+
+/* Confirm bar in task and content editors: stays at the bottom while typing */
+.confirm-bar {
+  position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+  margin: 4px -6px 0; padding: 10px; border-radius: 16px; background: rgba(255, 255, 255, .92);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 8px 30px rgba(0, 0, 0, .18), 0 0 0 1px var(--line);
+}
+.confirm-bar.on-dark { margin: 12px 0 0; }
+.confirm-bar .cb-hint { margin-right: auto; font-size: 12.5px; padding-left: 4px; }
+.confirm-bar .btn.ghost { color: var(--ink); border-color: #c9ccd6; }
+.cb-go { min-width: 170px; height: 46px; font-size: 15px; }
+@media (max-width: 899px) {
+  .confirm-bar { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .confirm-bar .btn { flex: 1; min-width: 0; }
+  .confirm-bar .cb-hint { display: none; }
+}
