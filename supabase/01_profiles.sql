@@ -18,9 +18,9 @@ create table if not exists public.owner_emails (
 alter table public.owner_emails enable row level security;
 -- No policies: the browser cannot read or change this list.
 
+-- The owner (Founder) email. Only this address becomes the owner.
+delete from public.owner_emails where email <> 'hi@shaffedits.com';
 insert into public.owner_emails (email) values
-  ('shaffedits.dev@gmail.com'),       -- owner emails
-  ('shafeeq@shaffedits.com'),
   ('hi@shaffedits.com')
 on conflict do nothing;
 
