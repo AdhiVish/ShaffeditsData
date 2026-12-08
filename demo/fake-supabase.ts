@@ -31,6 +31,13 @@ const tasks: any[] = [
   T('Monthly content calendar', 'Sample client A', 'Content', 'content-manager', 'Content Manager', 'founder', 'In review', 1),
 ]
 const comments: any[] = []
+const C = (kind: string, title: string, client: string, format: string, status: string, d: number, body: string) =>
+  ({ id: nextId++, kind, title, client, format, platform: 'Instagram', author: 'Content Manager', publish_date: day(d), status, body, links: [], idea_id: null, created_at: new Date().toISOString() })
+const contentRows: any[] = [
+  C('ideation', 'Festive offer: 5 reel concepts', 'Sample client A', 'Reel', 'Finalized', 6, 'Hook 1: "You have 3 days left..."\nHook 2: behind the scenes of the festive menu'),
+  C('ideation', 'Customer story carousel', 'Sample client B', 'Carousel', 'Brainstorm', 10, 'Before / after, three slides, quote at the end'),
+  C('copy', 'Trainer spotlight reel script', 'Sample client A', 'Reel', 'Writing', 3, 'HOOK:\nMeet the coach who...'),
+]
 const invites: any[] = []
 // Sample sign-ins: today and the last few days.
 const at = (dayOff: number, h: number, m: number) => { const d = new Date(); d.setDate(d.getDate() + dayOff); d.setHours(h, m, 0, 0); return d.toISOString() }
@@ -96,12 +103,13 @@ function table(name: string): any[] {
   if (name === 'tasks') return tasks.filter(sees)
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
+  if (name === 'content_entries') return contentRows
   if (name === 'attendance') return me()?.is_owner ? attendance : attendance.filter((x) => x.user_id === meId())
   if (name === 'attendance_status') return me()?.is_owner ? attStatus : attStatus.filter((x) => x.user_id === meId())
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
-const store = (name: string) => (name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
+const store = (name: string) => (name === 'content_entries' ? contentRows : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
 
 function from(name: string) {
   let op = 'select'

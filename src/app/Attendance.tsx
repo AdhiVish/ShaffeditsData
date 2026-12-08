@@ -103,7 +103,7 @@ export function TeamCalendars() {
                         const k = ymd(d)
                         const s = map.get(m.id + '|' + k)
                         if (s) { days++; ms += s.worked }
-                        const absent = !s && k < today && !isOff(d)
+                        const absent = !s && k < today && k >= (m.created_at || '').slice(0, 10) && !isOff(d)
                         return <td key={k} className={(isOff(d) ? 'off ' : '') + (s ? (s.missedOut ? 'miss' : 'has') : absent ? 'abs' : '') + (s?.open ? ' live' : '')}
                           title={m.full_name + ', ' + d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + ': ' + (s ? hm(s.worked) + ' worked' + (s.missedOut ? ' (auto punched out at 6:30 pm)' : '') : absent ? 'absent' : '')}
                           style={s ? { ['--lvl' as string]: String(0.25 + Math.min(1, s.worked / (8 * 3600e3)) * 0.75) } : undefined}

@@ -73,7 +73,7 @@ function Skeleton() {
 }
 
 function App() {
-  const { me, full, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
+  const { me, full, loadContent, cMode, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState(false)
   const main = useRef<HTMLElement>(null)
@@ -85,7 +85,7 @@ function App() {
     ;(async () => {
       if (full) await refreshMembers()
       else setDirectory(await api.teamDirectory().catch(() => []))
-      await loadTasks()
+      await Promise.all([loadTasks(), loadContent()])
       if (live) setReady(true)
     })()
     initVoice()
@@ -101,7 +101,7 @@ function App() {
   useLayoutEffect(() => {
     const el = main.current
     if (!ready || !el || RM) return
-    el.querySelectorAll<HTMLElement>('.hero,.tile,.panel,.card,.editor,.filters,.act-card,.att-row').forEach((x, i) => {
+    el.querySelectorAll<HTMLElement>('.hero,.pcard,.tile,.panel,.card,.editor,.filters,.act-card,.att-row').forEach((x, i) => {
       x.classList.remove('rise')
       void x.offsetWidth
       x.classList.add('rise')
@@ -219,7 +219,7 @@ function App() {
                 </motion.div>
               </AnimatePresence>
             )}
-            <p className="note" style={{ marginTop: 14 }}>Tasks and comments are shared with your team. Content is still saved in this browser only.</p>
+            <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>
           </main>
         </div>
 

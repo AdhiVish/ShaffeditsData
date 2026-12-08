@@ -7,26 +7,80 @@ import { clock, hm, hShort, isOff, monthGrid, STATUS_COLOR, summarize, ymd, type
 import { useStore } from './store'
 
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** 9:21 (no am/pm) for small cells. */
+const d2 = (d: Date) => { const h = d.getHours() % 12 || 12; return h + ':' + String(d.getMinutes()).padStart(2, '0') + (d.getHours() < 12 ? 'a' : 'p') }
+
+/** Twelve small months; tap one to open it. */
+function YearView({ y, days, today, joined, onMonth }: { y: number; days: Map<string, DaySummary>; today: string; joined: string; onMonth: (m: number) => void }) {
+  return (
+    <div className="yv">
+      {Array.from({ length: 12 }, (_, m) => {
+        let n = 0, ms = 0
+        const cells = monthGrid(y, m)
+        cells.forEach((d) => { const s = d && days.get(ymd(d)); if (s) { n++; ms += s.worked } })
+        return (
+          <motion.button key={m} className="yv-m" onClick={() => onMonth(m)} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: m * 0.02 }}>
+            <div className="yv-h"><b>{new Date(y, m, 1).toLocaleDateString('en-IN', { month: 'long' })}</b>{n > 0 && <span className="sub num">{n}d · {hShort(ms)}</span>}</div>
+            <div className="yv-w">{WEEK.map((w) => <i key={w}>{w[0]}</i>)}</div>
+            <div className="yv-g">
+              {cells.map((d, i) => {
+                if (!d) return <span key={i} />
+                const k = ymd(d), s = days.get(k)
+                const absent = !s && k < today && k >= joined && !isOff(d)
+                return <span key={k} className={(s ? (s.missedOut ? 'miss' : 'has') : absent ? 'abs' : '') + (isOff(d) ? ' off' : '') + (k === today ? ' today' : '')}
+                  style={s ? { ['--lvl' as string]: String(0.25 + Math.min(1, s.worked / FULL_DAY) * 0.75) } : undefined}>{d.getDate()}</span>
+              })}
+            </div>
+          </motion.button>
+        )
+      })}
+    </div>
+  )
+}
 const FULL_DAY = 8 * 3600e3
+
+/** Calendars run from January 2026 (when the tracker started) to 3 years past this year. */
+export const MIN_YEAR = 2026
+export const maxYear = () => new Date().getFullYear() + 3
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 1).toLocaleDateString('en-IN', { month: 'long' }))
 
 export function useMonth() {
   const t = new Date()
-  const [ym, setYm] = useState({ y: t.getFullYear(), m: t.getMonth() })
-  const shift = (n: number) => setYm(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() } })
+  const [ym, setYmRaw] = useState({ y: t.getFullYear(), m: t.getMonth() })
+  const clamp = (y: number, m: number) => {
+    const d = new Date(y, m, 1)
+    if (d.getFullYear() < MIN_YEAR) return { y: MIN_YEAR, m: 0 }
+    if (d.getFullYear() > maxYear()) return { y: maxYear(), m: 11 }
+    return { y: d.getFullYear(), m: d.getMonth() }
+  }
+  const setYm = (y: number, m: number) => setYmRaw(clamp(y, m))
+  const shift = (n: number) => setYmRaw(({ y, m }) => clamp(y, m + n))
   const label = new Date(ym.y, ym.m, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   const from = ymd(new Date(ym.y, ym.m, 1))
   const to = ymd(new Date(ym.y, ym.m + 1, 0))
   const isNow = ym.y === t.getFullYear() && ym.m === t.getMonth()
-  return { ...ym, shift, label, from, to, isNow, reset: () => setYm({ y: t.getFullYear(), m: t.getMonth() }) }
+  const atStart = ym.y === MIN_YEAR && ym.m === 0
+  const atEnd = ym.y === maxYear() && ym.m === 11
+  return { ...ym, shift, setYm, label, from, to, isNow, atStart, atEnd, reset: () => setYmRaw({ y: t.getFullYear(), m: t.getMonth() }) }
 }
 
-export function MonthNav({ mo, dir }: { mo: ReturnType<typeof useMonth>; dir?: (n: number) => void }) {
+const YEARS = () => Array.from({ length: maxYear() - MIN_YEAR + 1 }, (_, i) => MIN_YEAR + i)
+
+export function MonthNav({ mo, dir, yearOnly }: { mo: ReturnType<typeof useMonth>; dir?: (n: number) => void; yearOnly?: boolean }) {
+  const step = yearOnly ? 12 : 1
   return (
     <div className="mnav">
-      <button className="icon-btn light" aria-label="Previous month" onClick={() => { dir?.(-1); mo.shift(-1) }}>‹</button>
-      <b>{mo.label}</b>
-      <button className="icon-btn light" aria-label="Next month" onClick={() => { dir?.(1); mo.shift(1) }} disabled={mo.isNow}>›</button>
-      {!mo.isNow && <button className="go" onClick={mo.reset}>This month</button>}
+      <button className="icon-btn light" aria-label={yearOnly ? 'Previous year' : 'Previous month'} disabled={yearOnly ? mo.y <= MIN_YEAR : mo.atStart} onClick={() => { dir?.(-1); mo.shift(-step) }}>‹</button>
+      {!yearOnly && (
+        <select className="mnav-sel" aria-label="Month" value={mo.m} onChange={(e) => { const m = +e.target.value; dir?.(m > mo.m ? 1 : -1); mo.setYm(mo.y, m) }}>
+          {MONTHS.map((n, i) => <option key={n} value={i}>{n}</option>)}
+        </select>
+      )}
+      <select className="mnav-sel" aria-label="Year" value={mo.y} onChange={(e) => { const y = +e.target.value; dir?.(y > mo.y ? 1 : -1); mo.setYm(y, mo.m) }}>
+        {YEARS().map((y) => <option key={y} value={y}>{y}</option>)}
+      </select>
+      <button className="icon-btn light" aria-label={yearOnly ? 'Next year' : 'Next month'} disabled={yearOnly ? mo.y >= maxYear() : mo.atEnd} onClick={() => { dir?.(1); mo.shift(step) }}>›</button>
+      {!mo.isNow && <button className="go" onClick={() => { dir?.(0); mo.reset() }}>Today</button>}
     </div>
   )
 }
@@ -65,20 +119,25 @@ export function DayDetail({ d }: { d: DaySummary }) {
 
 /** Monthly calendar for one person. */
 export default function Calendar({ userId, name }: { userId: string; name?: string }) {
-  const { attTick } = useStore()
+  const { attTick, me, members } = useStore()
+  // Absences count only from the day the account was created.
+  const joined = ((userId === me.id ? me : members.find((m) => m.id === userId))?.created_at || '').slice(0, 10)
   const mo = useMonth()
   const [dir, setDir] = useState(0)
   const [data, setData] = useState<{ rows: api.AttendanceRow[]; statuses: api.StatusRow[] } | null>(null)
   const [err, setErr] = useState('')
   const [pick, setPick] = useState<string | null>(ymd(new Date()))
+  const [view, setView] = useState<'month' | 'year'>('month')
+  const from = view === 'year' ? mo.y + '-01-01' : mo.from
+  const to = view === 'year' ? mo.y + '-12-31' : mo.to
 
   useEffect(() => {
     let live = true
     setData(null)
-    api.listAttendance(mo.from, mo.to, userId).then((r) => { if (live) { setData(r); setErr('') } })
+    api.listAttendance(from, to, userId).then((r) => { if (live) { setData(r); setErr('') } })
       .catch((e) => { if (live) setErr(/attendance|schema cache|does not exist/i.test(String(e?.message)) ? 'setup' : 'load') })
     return () => { live = false }
-  }, [mo.from, mo.to, userId, attTick])
+  }, [from, to, userId, attTick])
 
   const days = useMemo(() => new Map(summarize(data?.rows || [], data?.statuses || []).map((d) => [d.day, d])), [data])
   const today = ymd(new Date())
@@ -93,7 +152,12 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
     <section className="panel cal">
       <div className="cal-head">
         <h2>{name ? name + ' · ' : ''}Attendance</h2>
-        <MonthNav mo={mo} dir={setDir} />
+        <div className="cal-ctl">
+          <div className="seg2" role="group" aria-label="View">
+            {(['month', 'year'] as const).map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{view === v && <motion.span layoutId={'cv-' + userId} className="seg2-pill" />}<span>{v === 'month' ? 'Month' : 'Year'}</span></button>)}
+          </div>
+          <MonthNav mo={mo} dir={setDir} yearOnly={view === 'year'} />
+        </div>
       </div>
       <div className="cal-stats">
         <span><b className="num">{present}</b> days present</span>
@@ -101,6 +165,9 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
         <span><b className="num">{present ? hm(worked / present) : '–'}</b> a day on average</span>
         {missed > 0 && <span className="bad"><b className="num">{missed}</b> auto punch-out{missed === 1 ? '' : 's'}</span>}
       </div>
+      {view === 'year' ? (
+        <YearView y={mo.y} days={days} today={today} joined={joined} onMonth={(m) => { mo.setYm(mo.y, m); setView('month') }} />
+      ) : <>
       <div className="cal-week">{WEEK.map((w) => <span key={w}>{w}</span>)}</div>
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={mo.from} className="cal-grid" initial={{ opacity: 0, x: dir * 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -dir * 30 }} transition={{ duration: 0.2 }}>
@@ -109,13 +176,14 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
             const k = ymd(d)
             const s = days.get(k)
             const future = k > today
-            const absent = !s && !future && !isOff(d) && k !== today
+            const absent = !s && !future && !isOff(d) && k !== today && k >= joined
             const lvl = s ? Math.min(1, s.worked / FULL_DAY) : 0
             return (
               <button key={k} className={'cd' + (s ? ' has' : '') + (k === today ? ' today' : '') + (isOff(d) ? ' off' : '') + (absent ? ' abs' : '') + (future ? ' fut' : '') + (s?.missedOut ? ' miss' : '') + (s?.open ? ' live' : '') + (pick === k ? ' sel' : '')}
                 style={s ? { ['--lvl' as string]: String(0.25 + lvl * 0.75) } : undefined} onClick={() => setPick(k)} disabled={future}
                 aria-label={d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) + (s ? ', worked ' + hm(s.worked) : absent ? ', absent' : '')}>
                 <span className="cd-n">{d.getDate()}</span>
+                {s && <span className="cd-in num"><span className="cd-inl">In </span>{d2(s.firstIn)}</span>}
                 {s && <span className="cd-h num">{hShort(s.worked)}</span>}
                 {absent && <span className="cd-x">Absent</span>}
               </button>
@@ -123,9 +191,10 @@ export default function Calendar({ userId, name }: { userId: string; name?: stri
           })}
         </motion.div>
       </AnimatePresence>
+      </>}
       <div className="cal-key"><span><i className="k-has" />Worked (darker = longer)</span><span><i className="k-miss" />Auto punched out (forgot)</span><span><i className="k-abs" />Absent</span><span><i className="k-off" />Sunday</span></div>
       <AnimatePresence mode="wait">
-        {pick && (
+        {pick && view === 'month' && pick >= mo.from && pick <= mo.to && (
           <motion.div key={pick} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
             <h3 className="dd-title">{new Date(pick + 'T00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
             {!data ? <p className="empty">Loading…</p> : picked ? <DayDetail d={picked} /> : <p className="empty">{pick === today ? 'Not punched in yet today.' : 'No attendance this day.'}</p>}

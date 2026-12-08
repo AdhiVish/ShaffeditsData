@@ -73,7 +73,11 @@ function useStoreValue(me: Profile) {
   // Tasks as loaded; `owner` (the person's name) is filled in from owner_id when read.
   const [rawTasks, setTasks] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')
-  const [content, setContent] = useState<ContentEntry[]>(loadC)
+  const [content, setContent] = useState<ContentEntry[]>([])
+  // 'db' once content_entries exists (07_content.sql); 'local' keeps the old in-browser storage until then.
+  const [cMode, setCMode] = useState<'loading' | 'db' | 'local'>('loading')
+  const cModeRef = useRef(cMode)
+  cModeRef.current = cMode
   const [members, setMembers] = useState<Profile[]>([])
   const [membersErr, setMembersErr] = useState('')
   const [invites, setInvites] = useState<Invite[]>([])
@@ -173,17 +177,91 @@ function useStoreValue(me: Profile) {
   }, [flushT])
   const hasPending = () => Object.keys(pending.current).length > 0
 
-  // Content is still kept in this browser only.
+  // Content: in the database (07_content.sql), or in this browser until that is set up.
   const contentRef = useRef(content)
   contentRef.current = content
+  const canEditC = api.canEditContent(me)
   const cTimer = useRef<number | undefined>(undefined)
-  const saveCNow = useCallback(() => {
-    try { localStorage.setItem(CKEY, JSON.stringify(contentRef.current)) } catch { /* storage full or blocked */ }
+  const cPending = useRef<Record<number, Partial<api.ContentRow>>>({})
+  const flushC = useCallback(async () => {
+    clearTimeout(cTimer.current)
+    if (cModeRef.current !== 'db') return
+    const batch = cPending.current
+    cPending.current = {}
+    for (const id of Object.keys(batch)) {
+      try { await api.updateContent(+id, batch[+id]); setSaved((n) => n + 1) }
+      catch { toast('Could not save the content change. Check your connection and try again.') }
+    }
   }, [])
+  const saveCNow = useCallback(() => {
+    if (cModeRef.current === 'local') { try { localStorage.setItem(CKEY, JSON.stringify(contentRef.current)) } catch { /* storage full or blocked */ } }
+    else flushC()
+  }, [flushC])
   useEffect(() => {
+    if (cMode !== 'local') return
     clearTimeout(cTimer.current)
     cTimer.current = window.setTimeout(saveCNow, 300)
-  }, [content, saveCNow])
+  }, [content, saveCNow, cMode])
+
+  const fromCRow = (r: api.ContentRow): ContentEntry => ({
+    id: r.id, kind: r.kind, title: r.title, client: r.client, format: r.format, platform: r.platform, author: r.author,
+    date: r.publish_date || '', status: r.status, body: r.body, links: r.links || [], ideaId: r.idea_id,
+  })
+  const toCRow = (c: Partial<ContentEntry>): Partial<api.ContentRow> => {
+    const r: Partial<api.ContentRow> = {}
+    for (const [k, v] of Object.entries(c)) {
+      if (k === 'id') continue
+      if (k === 'date') r.publish_date = (v as string) || null
+      else if (k === 'ideaId') r.idea_id = v as number | null
+      else (r as Record<string, unknown>)[k] = v
+    }
+    return r
+  }
+
+  const loadContent = useCallback(async () => {
+    let rows: api.ContentRow[]
+    try { rows = await api.listContent() } catch (e) {
+      if (/content_entries|schema cache|does not exist/i.test(String((e as Error)?.message))) { setCMode('local'); setContent(loadC()) }
+      return
+    }
+    // First time on the database: move anything saved in this browser into it.
+    const local = loadC()
+    if (local.length && canEditC) {
+      const idMap = new Map<number, number>()
+      const ordered = [...local.filter((c) => c.kind === 'ideation'), ...local.filter((c) => c.kind !== 'ideation')]
+      let moved = 0
+      for (const c of ordered) {
+        try {
+          const r = await api.createContent({ ...(toCRow({ ...c, ideaId: c.ideaId ? idMap.get(c.ideaId) ?? null : null }) as Omit<api.ContentRow, 'id'>) })
+          idMap.set(c.id, r.id); rows.unshift(r); moved++
+        } catch { /* keep going */ }
+      }
+      if (moved === local.length) localStorage.removeItem(CKEY)
+      if (moved) toast('Moved ' + moved + ' content entr' + (moved === 1 ? 'y' : 'ies') + ' from this browser into the shared database.')
+    }
+    setCMode('db')
+    setContent(rows.map(fromCRow))
+  }, [canEditC]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Add a content entry; returns it with its id. */
+  const createC = useCallback(async (c: Omit<ContentEntry, 'id'>): Promise<ContentEntry> => {
+    if (cModeRef.current !== 'db') { const e = { ...c, id: Date.now() }; setContent((l) => [e, ...l]); return e }
+    const e = fromCRow(await api.createContent(toCRow(c) as Omit<api.ContentRow, 'id'>))
+    setContent((l) => [e, ...l])
+    return e
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const patchC = useCallback((id: number, patch: Partial<ContentEntry>) => {
+    setContent((l) => l.map((c) => (c.id === id ? { ...c, ...patch } : c)))
+    setSaved((n) => n + 1)
+    if (cModeRef.current !== 'db') return
+    cPending.current[id] = { ...cPending.current[id], ...toCRow(patch) }
+    clearTimeout(cTimer.current)
+    cTimer.current = window.setTimeout(flushC, 500)
+  }, [flushC]) // eslint-disable-line react-hooks/exhaustive-deps
+  const removeC = useCallback(async (id: number) => {
+    if (cModeRef.current === 'db') { delete cPending.current[id]; await api.deleteContent(id) }
+    setContent((l) => l.filter((c) => c.id !== id))
+  }, [])
 
   const canEditT = useCallback((t: Task) =>
     ui.viewer === 'Owner' || t.owner_id === me.id || t.created_by === me.id || (!!t.role && t.role === me.role_title), [ui.viewer, me])
@@ -298,9 +376,8 @@ function useStoreValue(me: Profile) {
 
   /** Change one field of the open content entry. */
   const setCField = useCallback((f: keyof ContentEntry, v: unknown) => {
-    setContent((l) => l.map((c) => (c.id === ui.editId ? { ...c, [f]: v } : c)))
-    setSaved((n) => n + 1)
-  }, [ui.editId])
+    if (ui.editId !== null) patchC(ui.editId, { [f]: v } as Partial<ContentEntry>)
+  }, [ui.editId, patchC])
 
   // Before the tab closes or hides, send unsaved edits.
   useEffect(() => {
@@ -311,13 +388,14 @@ function useStoreValue(me: Profile) {
       } else if (!hasPending() && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) {
         // Back on the tab: pick up what teammates changed meanwhile (unless a task is open).
         if (uiRef.current.taskEdit === null) loadTasks()
+        if (uiRef.current.editId === null && cModeRef.current === 'db') loadContent()
       }
     }
     const hide = () => { if (hasPending()) flushT(); saveCNow() }
     document.addEventListener('visibilitychange', vis)
     window.addEventListener('pagehide', hide)
     return () => { document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', hide) }
-  }, [flushT, saveCNow, loadTasks])
+  }, [flushT, saveCNow, loadTasks, loadContent])
 
   const ownerName = full ? me.full_name : 'Owner'
 
@@ -338,7 +416,7 @@ function useStoreValue(me: Profile) {
   return {
     me, full, assigner, ownerName, ui, set, go, resetFilters,
     tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, claimTask, removeTask, postComment, removeComment, hasPending,
-    content, setContent, setCField,
+    content, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,
     punch, loadPunch, punchAction, attTick,

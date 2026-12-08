@@ -82,9 +82,13 @@ Each section has its own address: `/` Overview, `/tasks` (a task: `/tasks/12`), 
 
 Team > Activity shows, for each member, when they signed in and out today, how long they stayed, whether they are online now, and their device, plus a log for the last 7 or 30 days. Run `supabase/05_activity.sql` once to switch it on. Times come from the database clock. If someone closes the app without signing out, it shows when they were last seen. Members can only ever see their own times; the Founder and Developer see everyone's.
 
+## Content (ideation and copywriting)
+
+Content is shared with the whole team in the database. Everyone approved can read it and copy text; only the **Content Manager** (and the Founder and Developer) can add, edit, move to copywriting or delete. Run `supabase/07_content.sql` once. Anything saved in a browser before that is moved into the database automatically the first time the Content Manager (or Founder/Developer) opens the app there.
+
 ## Attendance (Punch in / Punch out)
 
-Every teammate has a **Punch in** button in the top bar. While punched in it shows a live timer and a status they can change: Working, In a meeting, Break, Lunch or Personal time (Break, Lunch and Personal time count as time away). **Attendance** shows each teammate their own monthly calendar: days present, hours worked, absences, and a timeline of each day.
+Every teammate has a big **Punch in** card on the Overview page (and a small button in the top bar on every page). While punched in it shows a live timer and a status they can change: Working, In a meeting, Break, Lunch or Personal time (Break, Lunch and Personal time count as time away). **Attendance** shows each teammate their own calendar (Month or Year view, January 2026 to three years ahead, with the punch-in time on each day): days present, hours worked, absences, and a timeline of each day.
 
 Anyone still punched in at **6:30 pm India time** is punched out automatically at 18:30, and that day is marked "auto punched out". This runs on the server every 15 minutes (pg_cron) and also whenever someone opens the app.
 

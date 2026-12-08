@@ -1,4 +1,4 @@
-// Content: ideation and copywriting entries (saved in this browser for now).
+// Content: ideation and copywriting, shared with the team. The Content Manager (and Founder/Developer) edit; others read.
 import { useState } from 'react'
 import type { ContentEntry } from '../types'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
@@ -6,7 +6,8 @@ import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, ISTAT, PLAT, TEMPLATE, toast
 import { useClients, useStore } from './store'
 
 function ContentList() {
-  const { ui, set, go, resetFilters, content, setContent, ownerName } = useStore()
+  const { ui, set, go, resetFilters, content, createC, canEditC, ownerName } = useStore()
+  const [busy, setBusy] = useState(false)
   const clients = useClients()
   const isI = ui.cDiv === 'ideation'
   const on = !!(ui.cClient || ui.cStatus || ui.cFormat || ui.cq)
@@ -17,15 +18,19 @@ function ContentList() {
     (!q || (x.title + x.body + x.client).toLowerCase().includes(q)),
   ).sort((a, b) => ((a.date || '9999') < (b.date || '9999') ? -1 : 1))
 
-  function add() {
-    const c: ContentEntry = {
-      id: Date.now(), kind: ui.cDiv, title: '', client: ui.cClient || '', format: FORMATS[0], platform: 'Instagram',
+  async function add() {
+    if (busy) return
+    const c: Omit<ContentEntry, 'id'> = {
+      kind: ui.cDiv, title: '', client: ui.cClient || '', format: FORMATS[0], platform: 'Instagram',
       author: ui.viewer === 'Owner' ? ownerName : ui.viewer, date: '', status: isI ? ISTAT[0] : CSTAT[0],
       body: isI ? '' : TEMPLATE[FORMATS[0]], links: [], ideaId: null,
     }
-    setContent((l) => [c, ...l])
-    set({ editId: c.id }, true)
-    window.scrollTo(0, 0)
+    setBusy(true)
+    try {
+      const e = await createC(c)
+      set({ editId: e.id }, true)
+      window.scrollTo(0, 0)
+    } catch { toast('Could not add it. Check your connection and try again.') } finally { setBusy(false) }
   }
 
   return (
@@ -43,7 +48,7 @@ function ContentList() {
       </div>
       <p className="flow">{isI ? 'Collect and refine ideas for reels, carousels, statics and stories. Finalize an idea to send it to copywriting.' : 'Write the final copy for finalized ideas. Each format opens with its own template.'}</p>
       <div className="filters">
-        <button className="btn" onClick={add}>+ New {isI ? 'idea' : 'copy'}</button>
+        {canEditC && <button className="btn" onClick={add} disabled={busy}>+ New {isI ? 'idea' : 'copy'}</button>}
         <input id="cq" type="search" placeholder="Search" value={ui.cq} aria-label="Search content" onChange={(e) => set({ cq: e.target.value })} />
         <select aria-label="Format" value={ui.cFormat} onChange={(e) => set({ cFormat: e.target.value })}><Opts list={FORMATS} all="All formats" /></select>
         <select aria-label="Client" value={ui.cClient} onChange={(e) => set({ cClient: e.target.value })}><Opts list={clients} all="All clients" /></select>
@@ -62,14 +67,14 @@ function ContentList() {
               {x.body && <p>{x.body.replace(/\s+/g, ' ').slice(0, 120)}{x.body.length > 120 ? '…' : ''}</p>}
             </button>
           )
-        }) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>Nothing here yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</p>}
+        }) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{canEditC ? <>Nothing here yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</> : 'Nothing here yet. The Content Manager adds ideas and copy here.'}</p>}
       </div></div>
     </>
   )
 }
 
 function ContentEditor({ c }: { c: ContentEntry }) {
-  const { ui, set, content, setContent, setCField, PEOPLE, me, ownerName } = useStore()
+  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName } = useStore()
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState('')
   const isI = c.kind === 'ideation'
@@ -83,13 +88,15 @@ function ContentEditor({ c }: { c: ContentEntry }) {
 
   const open = (id: number) => { set({ editId: id, delArm: false }, true); window.scrollTo(0, 0) }
 
-  function toCopy(btn: HTMLElement) {
+  async function toCopy(btn: HTMLElement) {
     if (copyOf) { set({ cDiv: 'copy', editId: copyOf.id }, true); return }
-    const cp: ContentEntry = {
-      id: Date.now(), kind: 'copy', title: c.title, client: c.client, format: c.format, platform: c.platform, author: c.author, date: c.date,
+    const draft: Omit<ContentEntry, 'id'> = {
+      kind: 'copy', title: c.title, client: c.client, format: c.format, platform: c.platform, author: c.author, date: c.date,
       status: CSTAT[0], body: TEMPLATE[c.format] + (c.body ? '\n\n--- Finalized ideas ---\n' + c.body : ''), links: c.links.slice(), ideaId: c.id,
     }
-    setContent((l) => [cp, ...l.map((x) => (x.id === c.id ? { ...x, status: 'Moved to copywriting' } : x))])
+    let cp: ContentEntry
+    try { cp = await createC(draft) } catch { toast('Could not move it. Check your connection and try again.'); return }
+    patchC(c.id, { status: 'Moved to copywriting' })
     set({ cDiv: 'copy', editId: cp.id }, true)
     window.scrollTo(0, 0)
     toast('Moved to copywriting. Over to the writers!')
@@ -119,8 +126,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
 
   function del() {
     if (!ui.delArm) { set({ delArm: true }); return }
-    setContent((l) => l.filter((x) => x.id !== c.id))
-    set({ editId: null, delArm: false })
+    removeC(c.id).then(() => set({ editId: null, delArm: false }), () => toast('Could not delete it. Check your connection and try again.'))
   }
 
   const sel = (f: 'format' | 'platform' | 'author' | 'status', list: string[], onChange: (v: string, el: HTMLSelectElement) => void) => (
@@ -133,10 +139,11 @@ function ContentEditor({ c }: { c: ContentEntry }) {
         <button className="btn ghost" onClick={() => set({ editId: null, delArm: false }, true)}>← All {isI ? 'ideation' : 'copywriting'}</button>
         <SavedFlash />
       </div>
+      {!canEditC && <p className="ro-note">Only the Content Manager can edit content. You can read and copy it.</p>}
       <div className="editor">
         {isI && c.status === 'Finalized' && (
-          <div className="callout"><div><b>This idea is finalized.</b><div className="sub">Send it to copywriting to write the final copy.</div></div>
-            <button className="btn" onClick={(e) => toCopy(e.currentTarget)}>Move to copywriting →</button></div>
+          <div className="callout"><div><b>This idea is finalized.</b><div className="sub">{canEditC ? 'Send it to copywriting to write the final copy.' : 'The Content Manager will send it to copywriting.'}</div></div>
+            {canEditC && <button className="btn" onClick={(e) => toCopy(e.currentTarget)}>Move to copywriting →</button>}</div>
         )}
         {isI && c.status === 'Moved to copywriting' && copyOf && (
           <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">Written by {copyOf.author} · {copyOf.status}</div></div>
@@ -146,6 +153,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
           <div className="callout"><div><b>Written from an ideation entry.</b><div className="sub">{src.title || 'Untitled entry'}</div></div>
             <button className="btn ghost" onClick={() => open(src.id)}>View ideation</button></div>
         )}
+        <fieldset className="ed-fs" disabled={!canEditC}>
         <label>Title<input className="ttl" value={c.title} placeholder={isI ? 'e.g. Diwali sale: 5 reel concepts' : 'e.g. Trainer spotlight reel script'} onChange={(e) => setCField('title', e.target.value)} /></label>
         <div className="fields">
           <label>Client<ClientInput value={c.client} clients={useClients()} onChange={(v) => setCField('client', v)} /></label>
@@ -173,10 +181,11 @@ function ContentEditor({ c }: { c: ContentEntry }) {
             <button className="btn ghost" onClick={addLink}>Add</button>
           </div>
         </div>
-        <div className="acts">
-          <button className="btn ghost" onClick={copyText}>{copied || 'Copy text'}</button>
-          <button className="btn ghost danger" onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete entry'}</button>
-        </div>
+        </fieldset>
+      </div>
+      <div className="acts" style={{ marginTop: 12 }}>
+        <button className="btn ghost" onClick={copyText}>{copied || 'Copy text'}</button>
+        {canEditC && <button className="btn ghost danger" onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete entry'}</button>}
       </div>
     </>
   )

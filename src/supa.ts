@@ -220,3 +220,27 @@ export async function myOpenPunch(userId: string) {
   const s = must(await sb.from('attendance_status').select('id, attendance_id, user_id, status, started_at, ended_at').eq('attendance_id', a.id).is('ended_at', null).maybeSingle()) as StatusRow | null
   return { open: a, status: s }
 }
+
+// Content tab (supabase/07_content.sql). Everyone approved reads; Content Manager + full access edit.
+export interface ContentRow {
+  id: number; kind: 'ideation' | 'copy'; title: string; client: string; format: string; platform: string; author: string
+  publish_date: string | null; status: string; body: string; links: string[]; idea_id: number | null
+}
+const CONTENT_FIELDS = 'id, kind, title, client, format, platform, author, publish_date, status, body, links, idea_id'
+export async function listContent(): Promise<ContentRow[]> {
+  return (must(await sb.from('content_entries').select(CONTENT_FIELDS).order('created_at', { ascending: false })) as ContentRow[]) || []
+}
+export async function createContent(row: Omit<ContentRow, 'id'>): Promise<ContentRow> {
+  return must(await sb.from('content_entries').insert(row).select(CONTENT_FIELDS).single()) as ContentRow
+}
+export async function updateContent(id: number, patch: Partial<ContentRow>) {
+  const d = must(await sb.from('content_entries').update(patch).eq('id', id).select('id'))
+  if (!d || !d.length) throw new Error('Not allowed')
+}
+export async function deleteContent(id: number) {
+  must(await sb.from('content_entries').delete().eq('id', id))
+}
+/** Content Manager, Founder and Developer can edit content. */
+export function canEditContent(p: Profile | null): boolean {
+  return !!p && (isFull(p) || p.role_title === 'Content Manager')
+}

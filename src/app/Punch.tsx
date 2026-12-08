@@ -8,7 +8,7 @@ import { burstAt, toast } from './lib'
 import { useStore } from './store'
 
 const pad = (n: number) => String(n).padStart(2, '0')
-function useTimer(since: string | null) {
+export function useTimer(since: string | null) {
   const [, tick] = useState(0)
   useEffect(() => { if (!since) return; const iv = setInterval(() => tick((t) => t + 1), 1000); return () => clearInterval(iv) }, [since])
   if (!since) return ''
@@ -16,7 +16,7 @@ function useTimer(since: string | null) {
   return Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60)
 }
 
-const MSG: Record<WorkStatus, string> = {
+export const MSG: Record<WorkStatus, string> = {
   Working: 'Back to work. Let’s go!',
   'In a meeting': 'In a meeting. Good luck!',
   Break: 'Enjoy your break.',
