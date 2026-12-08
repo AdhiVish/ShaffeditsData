@@ -1,0 +1,155 @@
+// Fixed lists, date maths and small effects used across the tracker.
+import type { Task } from '../types'
+
+export const STAT = ['To do', 'In progress', 'In review', 'Approved', 'Shared with client']
+export const SERV = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
+/** How often the work is delivered to the client. */
+export const CAD = ['Daily', 'Weekly', 'Monthly']
+export const ISTAT = ['Brainstorm', 'Under review', 'Revisions', 'Finalized', 'Moved to copywriting']
+export const CSTAT = ['To write', 'Writing', 'In review', 'Approved', 'Sent to client']
+export const FORMATS = ['Reel', 'Carousel', 'Static', 'Story']
+export const PLAT = ['Instagram', 'YouTube', 'Facebook', 'LinkedIn', 'Website', 'Meta Ads', 'Google Ads', 'SEO']
+export const TEMPLATE: Record<string, string> = {
+  Reel: 'HOOK (0-3s):\n\nSCENES:\n\nVOICEOVER / ON-SCREEN TEXT:\n\nCAPTION:\n\nHASHTAGS:\n\nCTA:',
+  Carousel: 'SLIDE 1 (cover):\n\nSLIDE 2:\n\nSLIDE 3:\n\nSLIDE 4:\n\nLAST SLIDE (CTA):\n\nCAPTION:\n\nHASHTAGS:',
+  Static: 'ON-IMAGE TEXT:\n\nCAPTION:\n\nHASHTAGS:\n\nCTA:',
+  Story: 'FRAME 1:\n\nFRAME 2:\n\nFRAME 3:\n\nSTICKER / POLL / LINK:\n\nCTA:',
+}
+/** Reminders look this many days ahead. */
+export const SOON_DAYS = 3
+
+// "Today" is fixed when the page opens; past midnight the page reloads.
+export const now = new Date()
+export const RM = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+/** Short date for a day offset: fmt(-2) -> "6 Dec". */
+export function fmt(o: number): string {
+  return new Date(now.getTime() + o * 864e5).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
+
+/** yyyy-mm-dd for a day offset. */
+export function iso(o: number): string {
+  const d = new Date(now.getTime() + o * 864e5)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+
+/** Day offset from today for yyyy-mm-dd. */
+export function isoToOff(x: string): number {
+  const q = x.split('-')
+  const d = new Date(+q[0], +q[1] - 1, +q[2])
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((d.getTime() - t0.getTime()) / 864e5)
+}
+
+/** Long date for yyyy-mm-dd, or "No date set". */
+export function fmtD(x: string): string {
+  if (!x) return 'No date set'
+  const p = x.split('-')
+  return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export const isDone = (t: Task) => t.status === STAT[4]
+export const isLate = (t: Task) => !isDone(t) && t.due < 0
+
+export function stats(list: Task[]) {
+  const done = list.filter(isDone)
+  const on = done.filter((t) => (t.done ?? 0) <= t.due).length
+  return {
+    total: list.length,
+    done: done.length,
+    open: list.length - done.length,
+    late: list.filter(isLate).length,
+    ready: list.filter((t) => t.status === 'Approved').length,
+    ontime: done.length ? Math.round(on / done.length * 100) : null,
+    inprog: list.filter((t) => t.status === 'In progress').length,
+  }
+}
+
+export function statusMatch(t: Task, st: string): boolean {
+  if (!st) return true
+  if (st === 'Overdue') return isLate(t)
+  if (st === 'Open') return !isDone(t)
+  if (st === 'Due today') return !isDone(t) && t.due === 0
+  if (st === 'Shared this week') return isDone(t) && (t.done ?? -99) >= -6
+  return t.status === st
+}
+
+export function words(t: string): number {
+  const m = String(t || '').trim().match(/\S+/g)
+  return m ? m.length : 0
+}
+
+export function ago(ts: number): string {
+  const m = Math.round((Date.now() - ts) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return m + 'm ago'
+  const h = Math.round(m / 60)
+  if (h < 24) return h + 'h ago'
+  const d = Math.round(h / 24)
+  return d < 7 ? d + 'd ago' : new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
+
+export function cheer(st: string, who: string): string {
+  if (st === 'Shared with client' || st === 'Sent to client') return 'Shared with the client. Great work' + (who ? ', ' + who : '') + '!'
+  if (st === 'Finalized') return 'Idea finalized. Ready for copywriting!'
+  if (st === 'Revisions') return 'Back for revisions. Almost there.'
+  if (st === 'To write') return 'Added to the writing queue.'
+  if (st === 'Approved') return 'Approved. Ready to go to the client.'
+  if (st === 'In progress' || st === 'Writing') return "Started. Let's go!"
+  if (st === 'In review') return 'Sent for review. Nice one.'
+  return 'Status updated.'
+}
+
+/** Short message at the bottom of the screen. */
+export function toast(msg: string) {
+  const t = document.createElement('div')
+  t.className = 'toast'
+  t.setAttribute('role', 'status')
+  t.textContent = msg
+  document.body.appendChild(t)
+  requestAnimationFrame(() => t.classList.add('on'))
+  setTimeout(() => {
+    t.classList.remove('on')
+    setTimeout(() => t.remove(), 300)
+  }, 2400)
+}
+
+/** Confetti from the centre of an element. */
+export function burstAt(el: Element) {
+  const r = el.getBoundingClientRect()
+  burst(r.left + r.width / 2, r.top + r.height / 2)
+}
+
+export function burst(cx: number, cy: number) {
+  if (RM) return
+  const cv = document.createElement('canvas')
+  cv.width = innerWidth
+  cv.height = innerHeight
+  cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:60'
+  document.body.appendChild(cv)
+  const ctx = cv.getContext('2d')!
+  const cols = ['#aeff00', '#2641ff', '#ffffff', '#aeff00']
+  const ps = Array.from({ length: 70 }, (_, i) => {
+    const an = Math.random() * Math.PI * 2
+    const v = 3 + Math.random() * 7
+    return { x: cx, y: cy, vx: Math.cos(an) * v, vy: Math.sin(an) * v - 4, s: 5 + Math.random() * 5, c: cols[i % 4], r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4 }
+  })
+  const t0 = performance.now()
+  const f = (t: number) => {
+    const k = (t - t0) / 1300
+    ctx.clearRect(0, 0, cv.width, cv.height)
+    if (k >= 1) { cv.remove(); return }
+    for (const p of ps) {
+      p.vy += 0.25; p.x += p.vx; p.y += p.vy; p.vx *= 0.99; p.r += p.vr
+      ctx.save()
+      ctx.globalAlpha = 1 - k
+      ctx.translate(p.x, p.y)
+      ctx.rotate(p.r)
+      ctx.fillStyle = p.c
+      ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6)
+      ctx.restore()
+    }
+    requestAnimationFrame(f)
+  }
+  requestAnimationFrame(f)
+}

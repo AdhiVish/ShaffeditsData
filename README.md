@@ -4,20 +4,34 @@ Front-end prototype for the agency work tracker. Plain HTML, CSS and JavaScript,
 
 ## Run it
 
-Serve the folder with any static server (for example VS Code Live Server: right-click `login.html`, Open with Live Server) and open `login.html`.
+Built with React + TypeScript (Vite). Needs Node.js 20 or newer.
+
+```
+npm install
+npm run dev      # the real app, connected to Supabase: http://localhost:5173/login
+npm run demo     # sample data, no database: http://localhost:5174/login
+npm run build    # production files in dist/ (host them anywhere static)
+```
+
+**Demo mode** shows the whole app with a sample team and tasks, without touching Supabase. Sign in with a first name as the email and any password, e.g. `juhainah@shaffedits.com`, to see what each role sees (shafeeq, adhi, juhainah, rukshandha, sadeeya, shoaib, rifa, sanah). Nothing is saved; reload to reset.
+
+## Pages
+
+One app, one address per page: `/login` (sign-in, Continue with Google, Create account), `/owner` (owner sign-in and one-time setup), `/forgot` (forgot password), `/` (the tracker: Overview, Tasks, Content, Team). Old addresses like `/login.html` still work.
 
 ## Files
 
-- `login.html`: sign-in (email + password, or Continue with Google) and Create account. On success it redirects to `index.html`.
-- `forgot.html`: Forgot password. Sends a reset link, then lets the person choose a new password.
-- `index.html`: the tracker (Overview, Tasks, Content, Team). Redirects to `login.html` if nobody approved is signed in.
-- `css/styles.css`, `js/app.js`: tracker styles and logic.
-- `js/config.js`: Supabase URL and publishable key (safe in the browser; never put the secret key here).
-- `js/supa.js`: shared Supabase client and account helpers.
-- `supabase/01_profiles.sql`: database setup for accounts.
-- `supabase/02_tasks.sql`: shared tasks and task comments, with access rules.
-- `supabase/03_invites.sql`: work emails the owner adds for team members.
-- `supabase/04_roles_access.sql`: agency roles, who sees which tasks, and names for Google / Apple sign-ups.
+- `src/config.ts`: Supabase URL and publishable key (safe in the browser; never put the secret key here), Google/Apple switches.
+- `src/supa.ts`: Supabase client, roles, and account/task helpers.
+- `src/pages/`: Login, Owner and Forgot pages.
+- `src/app/`: the tracker. `Tracker.tsx` (sign-in check, header, tabs), `store.tsx` (data and saving), `Overview.tsx`, `Tasks.tsx`, `Content.tsx`, `Team.tsx`, `Reminders.tsx`.
+- `src/styles/`: `app.css` (tracker) and `login.css` (sign-in pages).
+- `demo/fake-supabase.ts`: sample data for `npm run demo` only.
+- `supabase/*.sql`: database tables and security rules (run in the Supabase SQL Editor).
+
+## Hosting
+
+`npm run build`, then upload `dist/` to any static host (AWS Amplify, GitHub Pages, S3, Netlify). The build also writes `dist/404.html` so `/login` and the other pages open on reload. In a sub-folder (e.g. `https://example.com/tracker/`), build with `BASE=/tracker/ npm run build`. On AWS Amplify, add a rewrite: source `</^[^.]+$|\.(?!(css|js|png|svg|ico|woff2?)$)([^.]+$)/>`, target `/index.html`, type 200.
 
 ## Accounts (Supabase)
 
@@ -30,20 +44,20 @@ Serve the folder with any static server (for example VS Code Live Server: right-
 ### One-time setup in the Supabase dashboard
 
 1. SQL Editor > New query > paste `supabase/01_profiles.sql` > Run. Change the owner email in it first if needed. Then do the same with `supabase/02_tasks.sql`, `supabase/03_invites.sql` and `supabase/04_roles_access.sql`, in that order (re-run 03 and 04 after 01).
-2. Authentication > URL Configuration: set Site URL to where the tracker runs (for now `http://localhost:5500`) and add `http://localhost:5500/login.html` and `http://localhost:5500/forgot.html` to Redirect URLs, so confirmation, Google and password-reset links come back here. Add the same two pages for the real address when the tracker goes online.
+2. Authentication > URL Configuration: set Site URL to where the tracker runs (for now `http://localhost:5173`) and add `http://localhost:5173/login`, `http://localhost:5173/owner` and `http://localhost:5173/forgot` to Redirect URLs, so confirmation, Google and password-reset links come back here. Add the same pages for the real address when the tracker goes online.
 3. The owner creates their account on the sign-in page first, confirms the email, and signs in.
 
 Supabase's built-in email sender only sends a few emails per hour. If confirmations stop arriving, connect your own SMTP (Authentication > Emails) or turn off Confirm email (Authentication > Sign In / Providers > Email). Owner approval still controls who gets in.
 
 ### Sign in with Google (Google Workspace)
 
-The "Continue with Google" button is on the sign-in page (`google: true` in `js/config.js`). It works once Google is switched on in Supabase:
+The "Continue with Google" button is on the sign-in page (`google: true` in `src/config.ts`). It works once Google is switched on in Supabase:
 
 1. Google Cloud Console (signed in with the Workspace admin account) > create a project > APIs & Services > OAuth consent screen: User type **Internal** (only shaffedits.com accounts can use it), app name "Shaff Edits Work Tracker".
 2. Credentials > Create credentials > OAuth client ID > Web application. Authorized redirect URI: `https://imhnhhbbmcwhytmblqcp.supabase.co/auth/v1/callback`. Copy the Client ID and Client secret.
 3. Supabase > Authentication > Sign In / Providers > Google: turn it on, paste the Client ID and secret, Save.
 
-A new Google sign-in creates an account that waits for the owner's approval (its role shows as "Team member"; the owner picks the right role on the member's card in the Team tab). If the owner added that email under "Add a team member" first, they get straight in with that role. `googleDomain` in `js/config.js` makes Google's account picker show only shaffedits.com accounts.
+A new Google sign-in creates an account that waits for the owner's approval (its role shows as "Team member"; the owner picks the right role on the member's card in the Team tab). If the owner added that email under "Add a team member" first, they get straight in with that role. `googleDomain` in `src/config.ts` makes Google's account picker show only shaffedits.com accounts.
 
 ### Sign in with Apple
 
@@ -51,7 +65,7 @@ Off for now (`apple: false`). It needs a paid Apple Developer account (99 USD a 
 
 ### Forgot password
 
-"Forgot password?" on the member and owner sign-in pages opens `forgot.html`. Supabase emails a one-time link; it opens `forgot.html` again to choose a new password. Google sign-ins have no password to reset. The built-in email sender limit above applies to these emails too.
+"Forgot password?" on the member and owner sign-in pages opens `/forgot`. Supabase emails a one-time link; it opens `/forgot` again to choose a new password. Google sign-ins have no password to reset. The built-in email sender limit above applies to these emails too.
 
 ## Reminders
 

@@ -1,0 +1,102 @@
+export type Status = 'pending' | 'approved' | 'rejected'
+
+export interface Profile {
+  id: string
+  email: string
+  full_name: string
+  role_title: string
+  phone: string | null
+  services: string[] | null
+  status: Status
+  is_owner: boolean
+  viewer: string
+  created_at: string
+}
+
+export interface DirectoryEntry {
+  id: string
+  full_name: string
+  role_title: string
+}
+
+export interface Invite {
+  email: string
+  full_name: string
+  role_title: string
+  phone: string | null
+  services: string[] | null
+  created_at: string
+}
+
+/** A task as the database stores it. */
+export interface TaskRow {
+  id: number
+  title: string | null
+  client: string | null
+  service: string
+  owner_id: string | null
+  assignee_role: string | null
+  created_by: string | null
+  status: string
+  cadence: string
+  due: string
+  done_on: string | null
+  notes: string | null
+  created_at: string
+}
+
+export interface CommentRow {
+  id: number
+  task_id: number
+  parent_id: number | null
+  author_id: string
+  author_name: string | null
+  body: string
+  created_at: string
+}
+
+export interface Comment {
+  id: number
+  author: string
+  author_id: string
+  text: string
+  ts: number
+  parent: number | null
+}
+
+/** A task in the app: dates are days from today (0 = today, -2 = two days ago). */
+export interface Task {
+  id: number
+  title: string
+  client: string
+  service: string
+  owner_id: string | null
+  /** Name of the person it is assigned to ('' if nobody). */
+  owner: string
+  /** Role it is for ('' if none). */
+  role: string
+  created_by: string | null
+  status: string
+  notes: string
+  comments: Comment[]
+  due: number
+  done: number | null
+  cadence: string
+}
+
+export type ContentKind = 'ideation' | 'copy'
+
+export interface ContentEntry {
+  id: number
+  kind: ContentKind
+  title: string
+  client: string
+  format: string
+  platform: string
+  author: string
+  date: string
+  status: string
+  body: string
+  links: string[]
+  ideaId: number | null
+}

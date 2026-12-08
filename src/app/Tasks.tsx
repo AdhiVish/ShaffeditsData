@@ -1,0 +1,245 @@
+// Tasks: filters and table, the task editor, and comments.
+import { useRef, useState } from 'react'
+import { ROLES } from '../supa'
+import type { Comment, Task } from '../types'
+import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
+import { ago, burstAt, CAD, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
+import { useClients, useStore } from './store'
+import { stopVoice, toggleVoice } from './voice'
+
+const MIC = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+
+function useFiltered() {
+  const { tasks, ui } = useStore()
+  const q = ui.q.toLowerCase()
+  return tasks.filter((t) =>
+    (!ui.fService || t.service === ui.fService) &&
+    (!ui.fPerson || t.owner === ui.fPerson) &&
+    (!ui.fRole || t.role === ui.fRole) &&
+    statusMatch(t, ui.fStatus) &&
+    (!ui.fClient || t.client === ui.fClient) &&
+    (!ui.fCad || t.cadence === ui.fCad) &&
+    (!q || (t.title + t.client + t.service + t.owner + t.role + t.notes).toLowerCase().includes(q)),
+  ).sort((a, b) => (Number(isDone(a)) - Number(isDone(b))) || (a.due - b.due))
+}
+
+function CommentCount({ t }: { t: Task }) {
+  const n = t.comments.length
+  if (!n) return null
+  return <span className="cc" title={n + ' comment' + (n === 1 ? '' : 's')}><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H8l-5 4z" fill="currentColor" /></svg>{n}</span>
+}
+
+function TaskTable({ list }: { list: Task[] }) {
+  const { tasks, canEditT, set, setStatus } = useStore()
+  return (
+    <div className="tbl"><table>
+      <thead><tr><th>Task</th><th>Client</th><th>Service</th><th>Assigned to</th><th>Due</th><th>Status</th></tr></thead>
+      <tbody>
+        {list.length ? list.map((t) => {
+          const can = canEditT(t)
+          return (
+            <tr key={t.id}>
+              <td><button className="lnk" onClick={() => { set({ taskEdit: t.id, delArm: false }, true); window.scrollTo(0, 0) }}>{t.title || 'Untitled task'}<span className="ed">{can ? 'Edit' : 'View'}</span><CommentCount t={t} /></button></td>
+              <td>{t.client}</td>
+              <td>{t.service}<div className="sub">{t.cadence}</div></td>
+              <td><AssignedText t={t} /></td>
+              <td className="num"><DueText t={t} /></td>
+              <td>{can ? (
+                <select className="st" value={t.status} aria-label={'Status of ' + t.title} onChange={(e) => {
+                  const el = e.target
+                  const was = t.status
+                  setStatus(t.id, el.value)
+                  toast(cheer(el.value, t.owner))
+                  if (el.value === STAT[4] && was !== el.value) burstAt(el)
+                }}>{STAT.map((x) => <option key={x}>{x}</option>)}</select>
+              ) : <Pill s={t.status} />}</td>
+            </tr>
+          )
+        }) : <tr><td colSpan={6} className="empty">{tasks.length ? 'No tasks match these filters.' : 'No tasks yet. Tap + New task to add one.'}</td></tr>}
+      </tbody>
+    </table></div>
+  )
+}
+
+function TaskList() {
+  const { ui, set, assigner, PEOPLE, newTask } = useStore()
+  const clients = useClients()
+  const list = useFiltered()
+  const [adding, setAdding] = useState(false)
+  const on = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fClient || ui.fCad || ui.fRole || ui.q)
+  const f = (k: 'fService' | 'fRole' | 'fPerson' | 'fClient' | 'fCad' | 'fStatus') => ({ value: ui[k], onChange: (e: React.ChangeEvent<HTMLSelectElement>) => set({ [k]: e.target.value }) })
+  async function add() {
+    if (adding) return
+    setAdding(true)
+    try { await newTask() } catch { toast('Could not add the task. Check your connection and try again.') } finally { setAdding(false) }
+  }
+  return (
+    <>
+      <TopBar on={on} count={list.length} />
+      <div className="filters">
+        <button className="btn" onClick={add} disabled={adding}>+ New task</button>
+        <input id="q" type="search" placeholder="Search task or client" value={ui.q} aria-label="Search" onChange={(e) => set({ q: e.target.value })} />
+        <select id="fService" aria-label="Service" {...f('fService')}><Opts list={SERV} all="All services" /></select>
+        {assigner && <>
+          <select id="fRole" aria-label="Role" {...f('fRole')}><Opts list={ROLES} all="All roles" /></select>
+          <select id="fPerson" aria-label="Person" {...f('fPerson')}><Opts list={Object.keys(PEOPLE)} all="Everyone" /></select>
+        </>}
+        <select id="fClient" aria-label="Client" {...f('fClient')}><Opts list={clients} all="All clients" /></select>
+        <select id="fCad" aria-label="Cadence" {...f('fCad')}><Opts list={CAD} all="Any cadence" /></select>
+        <select id="fStatus" aria-label="Status" {...f('fStatus')}><Opts list={['Overdue', 'Open', 'Due today', 'Shared this week', ...STAT]} all="Any status" /></select>
+      </div>
+      <div id="tres"><TaskTable list={list} /></div>
+    </>
+  )
+}
+
+/** Comment box with voice typing. Uncontrolled, so dictation can write into it. */
+function Composer({ id, ph, onPost }: { id: string; ph: string; onPost: (text: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const ta = useRef<HTMLTextAreaElement>(null)
+  async function post() {
+    const txt = ta.current?.value.trim() || ''
+    if (!txt || busy) return
+    stopVoice()
+    setBusy(true)
+    try { await onPost(txt); if (ta.current) ta.current.value = '' } catch { toast('Could not post the comment. Check your connection and try again.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="cbox">
+      <textarea id={id} ref={ta} rows={2} placeholder={ph} aria-label={ph} />
+      <div className="live" id={'lv' + id} aria-live="polite" />
+      <div className="cact">
+        <button type="button" className="mic" aria-label="Dictate with your voice" title="Dictate with your voice" onClick={(e) => toggleVoice(e.currentTarget, id)}>{MIC}</button>
+        <button type="button" className="btn" disabled={busy} onClick={post}>{id === 'cmmain' ? 'Comment' : 'Reply'}</button>
+      </div>
+    </div>
+  )
+}
+
+/** Delete button that asks for a second tap. */
+function ArmedButton({ label, armedLabel, onConfirm, className = 'go' }: { label: string; armedLabel: string; onConfirm: () => Promise<void>; className?: string }) {
+  const [armed, setArmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  return (
+    <button type="button" className={className} disabled={busy} onClick={async () => {
+      if (!armed) { setArmed(true); return }
+      setBusy(true)
+      try { await onConfirm() } catch { setBusy(false) }
+    }}>{armed ? armedLabel : label}</button>
+  )
+}
+
+function Comments({ t }: { t: Task }) {
+  const { me, ui, ownerName, PEOPLE, postComment, removeComment } = useStore()
+  const [replying, setReplying] = useState<Record<number, boolean>>({})
+  const tops = t.comments.filter((c) => !c.parent).sort((a, b) => a.ts - b.ts)
+  const one = (c: Comment, isReply: boolean) => {
+    const can = c.author_id === me.id || ui.viewer === 'Owner'
+    const own = c.author === ownerName
+    return (
+      <div className="cmt" key={c.id}>
+        <div className={'av' + (own ? ' own' : '')} aria-hidden="true">{c.author.charAt(0)}</div>
+        <div className="cb">
+          <div className="ch"><b>{c.author}</b><span className="sub">{PEOPLE[c.author] || (own ? 'Owner' : '')} · {ago(c.ts)}</span></div>
+          <div className="ct">{c.text}</div>
+          <div className="ca">
+            {!isReply && <button type="button" className="go" onClick={() => {
+              setReplying((r) => ({ ...r, [c.id]: !r[c.id] }))
+              setTimeout(() => document.getElementById('rt' + c.id)?.focus(), 0)
+            }}>Reply</button>}
+            {can && <ArmedButton label="Delete" armedLabel="Tap again to delete" onConfirm={() => removeComment(t.id, c.id).catch((e) => { toast('Could not delete the comment. Try again.'); throw e })} />}
+          </div>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="cms">
+      <h3>Comments <span className="sub">{t.comments.length}</span></h3>
+      {tops.length ? tops.map((c) => (
+        <div className="thread" key={c.id}>
+          {one(c, false)}
+          <div className="replies">
+            {t.comments.filter((r) => r.parent === c.id).sort((a, b) => a.ts - b.ts).map((r) => one(r, true))}
+            <div className="rb" hidden={!replying[c.id]}><Composer id={'rt' + c.id} ph="Write a reply" onPost={(txt) => postComment(t.id, txt, c.id)} /></div>
+          </div>
+        </div>
+      )) : <p className="empty">No comments yet. Start the conversation.</p>}
+      <Composer id="cmmain" ph="Add a comment for the team" onPost={(txt) => postComment(t.id, txt, null)} />
+      <p className="vhint sub">Tip: use the microphone key on your keyboard to dictate.</p>
+    </div>
+  )
+}
+
+function TaskEditor({ t }: { t: Task }) {
+  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE } = useStore()
+  const clients = useClients()
+  const [deleting, setDeleting] = useState(false)
+  const ed = canEditT(t)
+  const pick = ed && assigner
+  // Assigners pick a role and/or a person; everyone else sees who it is with.
+  const owners = assigner ? ['', ...Object.keys(PEOPLE).filter((n) => !t.role || PEOPLE[n] === t.role)] : [t.owner]
+  if (t.owner && !owners.includes(t.owner)) owners.push(t.owner)
+  const roles = t.role && !ROLES.includes(t.role) ? [...ROLES, t.role] : ROLES
+  // People without assign rights may pick up a task for their role.
+  const claim = ed && !assigner && !t.owner_id && !!t.role && t.role === me.role_title
+  const canDelete = ed && (ui.viewer === 'Owner' || t.created_by === me.id)
+  const field = (f: 'service' | 'status' | 'cadence', list: string[]) => (
+    <select value={t[f]} disabled={!ed} onChange={(e) => {
+      const el = e.target
+      setTField(f, el.value)
+      if (f === 'status') {
+        toast(cheer(el.value, t.owner))
+        if (el.value === STAT[4]) burstAt(el)
+      }
+    }}>{list.map((x) => <option key={x}>{x}</option>)}</select>
+  )
+  async function del() {
+    if (!ui.delArm) { set({ delArm: true }); return }
+    setDeleting(true)
+    try { await removeTask(t.id) } catch { setDeleting(false); toast('Could not delete the task. Try again.') }
+  }
+  return (
+    <>
+      <div className="acts" style={{ marginBottom: 10 }}>
+        <button className="btn ghost" onClick={() => set({ taskEdit: null, delArm: false }, true)}>← All tasks</button>
+        <SavedFlash />
+      </div>
+      <div className="editor">
+        {!ed && <div className="ro">This task is with {t.owner || 'the ' + (t.role || 'team')}. You can view it; only they, whoever assigned it, the Founder or the Developer can edit it.</div>}
+        {claim && (
+          <div className="callout">
+            <div><b>This task is for every {t.role}.</b><div className="sub">Pick it up so the team knows you are on it.</div></div>
+            <button className="btn" onClick={() => claimTask(t.id)}>I'll take it</button>
+          </div>
+        )}
+        <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => setTField('title', e.target.value)} /></label>
+        <div className="fields">
+          <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => setTField('client', v)} /></label>
+          <label>Service{field('service', SERV)}</label>
+          <label>For role<select value={t.role} disabled={!pick} onChange={(e) => setTField('role', e.target.value)}>
+            <option value="">No role</option>
+            {roles.map((r) => <option key={r}>{r}</option>)}
+          </select></label>
+          <label>Assigned to<select value={t.owner} disabled={!pick} onChange={(e) => setTField('owner', e.target.value)}>
+            {owners.map((x) => <option key={x} value={x}>{x || (t.role ? 'Anyone with this role' : 'Unassigned')}</option>)}
+          </select></label>
+          <label>Due date<input type="date" value={iso(t.due)} disabled={!ed} onChange={(e) => setTField('due', e.target.value)} /></label>
+          <label>Status{field('status', STAT)}</label>
+          <label>Cadence{field('cadence', CAD)}</label>
+        </div>
+        <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, links to review, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
+        <Comments t={t} />
+        {canDelete && <div className="acts"><button className="btn ghost danger" disabled={deleting} onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete task'}</button></div>}
+      </div>
+    </>
+  )
+}
+
+export default function Tasks() {
+  const { tasks, ui } = useStore()
+  const t = ui.taskEdit !== null ? tasks.find((x) => x.id === ui.taskEdit) : undefined
+  return t ? <TaskEditor t={t} /> : <TaskList />
+}
+
+export { ArmedButton }

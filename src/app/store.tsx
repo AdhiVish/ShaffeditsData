@@ -1,0 +1,330 @@
+// The tracker's data and actions: who is signed in, tasks, content, members, and screen state.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import * as api from '../supa'
+import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
+import { iso, isDone, isoToOff, SERV, toast } from './lib'
+
+export type Tab = 'overview' | 'tasks' | 'content' | 'team'
+
+export interface UI {
+  tab: Tab
+  /** 'Owner' for full access (Founder, Developer), else the person's name. */
+  viewer: string
+  fService: string; fPerson: string; fStatus: string; fClient: string; fCad: string; fRole: string; q: string
+  cClient: string; cStatus: string; cFormat: string; cq: string
+  editId: number | null
+  taskEdit: number | null
+  delArm: boolean
+  cDiv: ContentKind
+  from: Tab | null
+  /** Bumped to replay the entrance animation. */
+  anim: number
+}
+
+const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fCad: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
+export type Filters = typeof FILTERS_OFF
+export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind }
+
+const CKEY = 'shaff-content-v4'
+function loadC(): ContentEntry[] {
+  try {
+    const a = JSON.parse(localStorage.getItem(CKEY) || '[]')
+    if (Array.isArray(a)) return a
+  } catch { /* nothing saved */ }
+  return []
+}
+
+function fromComment(c: CommentRow): Comment {
+  return { id: c.id, author: c.author_name || 'Someone', author_id: c.author_id, text: c.body, ts: Date.parse(c.created_at), parent: c.parent_id }
+}
+
+function useStoreValue(me: Profile) {
+  const full = api.isFull(me)
+  const assigner = api.canAssign(me)
+  const [ui, setUI] = useState<UI>({
+    tab: 'overview', viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF,
+    editId: null, taskEdit: null, delArm: false, cDiv: 'ideation', from: null, anim: 1,
+  })
+  // Tasks as loaded; `owner` (the person's name) is filled in from owner_id when read.
+  const [rawTasks, setTasks] = useState<Task[]>([])
+  const [tasksErr, setTasksErr] = useState('')
+  const [content, setContent] = useState<ContentEntry[]>(loadC)
+  const [members, setMembers] = useState<Profile[]>([])
+  const [membersErr, setMembersErr] = useState('')
+  const [invites, setInvites] = useState<Invite[]>([])
+  const [directory, setDirectory] = useState<DirectoryEntry[]>([])
+  const [saved, setSaved] = useState(0)
+  const uiRef = useRef(ui)
+  uiRef.current = ui
+
+  // Team members (name -> role). Full access: approved accounts. Others: the team directory
+  // (assigners) or just themselves.
+  const PEOPLE = useMemo(() => {
+    const p: Record<string, string> = {}
+    if (full) members.forEach((m) => { if (m.status === 'approved' && !m.is_owner) p[m.full_name] = m.role_title })
+    else {
+      if (assigner) directory.forEach((d) => { p[d.full_name] = d.role_title })
+      p[me.full_name] = p[me.full_name] || me.role_title
+    }
+    return p
+  }, [full, assigner, members, directory, me])
+
+  // Names <-> ids for assigning tasks.
+  const names = useMemo(() => {
+    const nameById: Record<string, string> = {}
+    const idByName: Record<string, string> = {}
+    const list: Array<Pick<Profile, 'id' | 'full_name' | 'status' | 'is_owner'>> = full
+      ? members
+      : directory.map((d) => ({ ...d, status: 'approved' as const, is_owner: false }))
+    if (!full && !list.some((m) => m.id === me.id)) list.push(me)
+    list.forEach((m) => {
+      if (m.is_owner) return
+      nameById[m.id] = m.full_name
+      if (m.status === 'approved') idByName[m.full_name] = m.id
+    })
+    return { nameById, idByName }
+  }, [full, members, directory, me])
+  const namesRef = useRef(names)
+  namesRef.current = names
+  const nameOf = (id: string | null) => (id ? (namesRef.current.nameById[id] || 'Former member') : '')
+  const tasks = useMemo(() => rawTasks.map((t) => {
+    const owner = t.owner_id ? (names.nameById[t.owner_id] || 'Former member') : ''
+    return owner === t.owner ? t : { ...t, owner }
+  }), [rawTasks, names])
+
+  const fromRow = useCallback((r: TaskRow): Task => ({
+    id: r.id, title: r.title || '', client: r.client || '', service: r.service,
+    owner_id: r.owner_id, owner: r.owner_id ? (namesRef.current.nameById[r.owner_id] || 'Former member') : '',
+    role: r.assignee_role || '', created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
+    due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, cadence: r.cadence,
+  }), [])
+
+  const loadTasks = useCallback(async () => {
+    try {
+      const [rows, cms] = await Promise.all([api.listTasks(), api.listComments()])
+      const list = rows.map(fromRow)
+      const byId = new Map(list.map((t) => [t.id, t]))
+      cms.forEach((c) => byId.get(c.task_id)?.comments.push(fromComment(c)))
+      setTasks(list)
+      setTasksErr('')
+    } catch {
+      setTasksErr('Could not load tasks. Check your connection and refresh the page.')
+    }
+  }, [fromRow])
+
+  const refreshMembers = useCallback(async () => {
+    try {
+      const [m, inv] = await Promise.all([api.listMembers(), api.listInvites()])
+      setMembers(m)
+      setInvites(inv)
+      setMembersErr('')
+      return m
+    } catch {
+      setMembersErr('Could not load members. Check your connection and try again.')
+      return null
+    }
+  }, [])
+
+  // Edits are batched per task and sent shortly after you stop typing.
+  const pending = useRef<Record<number, Partial<TaskRow>>>({})
+  const timer = useRef<number | undefined>(undefined)
+  const flushT = useCallback(async () => {
+    clearTimeout(timer.current)
+    const batch = pending.current
+    pending.current = {}
+    for (const id of Object.keys(batch)) {
+      try {
+        await api.updateTask(+id, batch[+id])
+        setSaved((n) => n + 1)
+      } catch {
+        toast('Could not save your change. Check your connection and try again.')
+      }
+    }
+  }, [])
+  const queueT = useCallback((id: number, patch: Partial<TaskRow>) => {
+    pending.current[id] = { ...pending.current[id], ...patch }
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(flushT, 500)
+  }, [flushT])
+  const hasPending = () => Object.keys(pending.current).length > 0
+
+  // Content is still kept in this browser only.
+  const contentRef = useRef(content)
+  contentRef.current = content
+  const cTimer = useRef<number | undefined>(undefined)
+  const saveCNow = useCallback(() => {
+    try { localStorage.setItem(CKEY, JSON.stringify(contentRef.current)) } catch { /* storage full or blocked */ }
+  }, [])
+  useEffect(() => {
+    clearTimeout(cTimer.current)
+    cTimer.current = window.setTimeout(saveCNow, 300)
+  }, [content, saveCNow])
+
+  const canEditT = useCallback((t: Task) =>
+    ui.viewer === 'Owner' || t.owner_id === me.id || t.created_by === me.id || (!!t.role && t.role === me.role_title), [ui.viewer, me])
+
+  const set = useCallback((p: Partial<UI>, animate = false) => {
+    setUI((s) => ({ ...s, ...p, anim: animate ? s.anim + 1 : s.anim }))
+  }, [])
+
+  /** Drill down from a number or label to the matching list (or open one task/entry). */
+  const go = useCallback((tab: Tab, p: GoParams = {}, keepFrom = true) => {
+    const { open, edit, ...rest } = p
+    setUI((s) => ({
+      ...s, ...FILTERS_OFF, ...rest, tab,
+      taskEdit: open ?? null, editId: edit ?? null, delArm: false,
+      from: keepFrom && (s.tab === 'overview' || s.tab === 'team') ? s.tab : null,
+      anim: s.anim + 1,
+    }))
+    window.scrollTo(0, 0)
+  }, [])
+
+  const resetFilters = useCallback(() => setUI((s) => ({ ...s, ...FILTERS_OFF })), [])
+
+  /** Change one field of the open task (and save it). */
+  const setTField = useCallback((f: string, v: string) => {
+    setTasks((list) => list.map((t) => {
+      if (t.id !== ui.taskEdit || !canEditT(t)) return t
+      const n = { ...t, owner: nameOf(t.owner_id) }
+      const { idByName } = namesRef.current
+      let patch: Partial<TaskRow>
+      if (f === 'due') {
+        if (!v) return t
+        n.due = isoToOff(v)
+        patch = { due: iso(n.due) }
+      } else if (f === 'status') {
+        n.status = v
+        n.done = isDone(n) ? 0 : null
+        patch = { status: n.status, done_on: n.done == null ? null : iso(n.done) }
+      } else if (f === 'owner' || f === 'role') {
+        if (f === 'owner') {
+          // Picking a person files the task under their role too.
+          n.owner = v
+          n.owner_id = idByName[v] || null
+          if (v && PEOPLE[v] && api.ROLES.includes(PEOPLE[v])) n.role = PEOPLE[v]
+        } else {
+          // A new role clears a person who isn't in it.
+          n.role = v
+          if (n.owner && v && PEOPLE[n.owner] !== v) { n.owner = ''; n.owner_id = null }
+        }
+        patch = { owner_id: idByName[n.owner] || null, assignee_role: n.role || null }
+      } else {
+        (n as unknown as Record<string, string>)[f] = v
+        patch = { [f]: v } as Partial<TaskRow>
+      }
+      queueT(n.id, patch)
+      return n
+    }))
+  }, [ui.taskEdit, canEditT, queueT, PEOPLE])
+
+  /** Change a task's status from the list. */
+  const setStatus = useCallback((id: number, status: string) => {
+    setTasks((list) => list.map((t) => {
+      if (t.id !== id || !canEditT(t)) return t
+      const n = { ...t, status }
+      n.done = isDone(n) ? 0 : null
+      queueT(id, { status, done_on: n.done == null ? null : iso(n.done) })
+      return n
+    }))
+  }, [canEditT, queueT])
+
+  const newTask = useCallback(async () => {
+    const { idByName } = namesRef.current
+    const row = await api.createTask({
+      title: '', client: ui.fClient || '', service: SERV[0],
+      owner_id: assigner ? (idByName[ui.fPerson] || null) : me.id,
+      assignee_role: assigner
+        ? (ui.fRole || (ui.fPerson && api.ROLES.includes(PEOPLE[ui.fPerson]) ? PEOPLE[ui.fPerson] : null))
+        : (api.ROLES.includes(me.role_title) ? me.role_title : null),
+      status: 'To do', cadence: 'Weekly', due: iso(3),
+    })
+    const nt = fromRow(row)
+    setTasks((l) => [nt, ...l])
+    set({ taskEdit: nt.id, delArm: false }, true)
+    window.scrollTo(0, 0)
+  }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
+
+  /** Put your own name on a task meant for your whole role. */
+  const claimTask = useCallback((id: number) => {
+    setTasks((l) => l.map((t) => (t.id === id ? { ...t, owner: me.full_name, owner_id: me.id } : t)))
+    queueT(id, { owner_id: me.id })
+    flushT()
+    toast("It's yours. Good luck!")
+  }, [me, queueT, flushT])
+
+  const removeTask = useCallback(async (id: number) => {
+    delete pending.current[id]
+    await api.deleteTask(id)
+    setTasks((l) => l.filter((x) => x.id !== id))
+    set({ taskEdit: null, delArm: false }, true)
+    toast('Task deleted')
+  }, [set])
+
+  const postComment = useCallback(async (taskId: number, text: string, parent: number | null) => {
+    const row = await api.addComment(taskId, text, parent)
+    setTasks((l) => l.map((t) => (t.id === taskId ? { ...t, comments: [...t.comments, fromComment(row)] } : t)))
+    toast('Comment posted')
+  }, [])
+
+  const removeComment = useCallback(async (taskId: number, id: number) => {
+    await api.deleteComment(id)
+    setTasks((l) => l.map((t) => (t.id === taskId ? { ...t, comments: t.comments.filter((c) => c.id !== id && c.parent !== id) } : t)))
+  }, [])
+
+  /** Change one field of the open content entry. */
+  const setCField = useCallback((f: keyof ContentEntry, v: unknown) => {
+    setContent((l) => l.map((c) => (c.id === ui.editId ? { ...c, [f]: v } : c)))
+    setSaved((n) => n + 1)
+  }, [ui.editId])
+
+  // Before the tab closes or hides, send unsaved edits.
+  useEffect(() => {
+    const vis = () => {
+      if (document.hidden) {
+        if (hasPending()) flushT()
+        saveCNow()
+      } else if (!hasPending() && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) {
+        // Back on the tab: pick up what teammates changed meanwhile (unless a task is open).
+        if (uiRef.current.taskEdit === null) loadTasks()
+      }
+    }
+    const hide = () => { if (hasPending()) flushT(); saveCNow() }
+    document.addEventListener('visibilitychange', vis)
+    window.addEventListener('pagehide', hide)
+    return () => { document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', hide) }
+  }, [flushT, saveCNow, loadTasks])
+
+  const ownerName = full ? me.full_name : 'Owner'
+
+  return {
+    me, full, assigner, ownerName, ui, set, go, resetFilters,
+    tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, claimTask, removeTask, postComment, removeComment, hasPending,
+    content, setContent, setCField,
+    members, membersErr, invites, refreshMembers, setDirectory,
+    PEOPLE, saved,
+  }
+}
+
+export type Store = ReturnType<typeof useStoreValue>
+const Ctx = createContext<Store | null>(null)
+
+export function StoreProvider({ me, children }: { me: Profile; children: ReactNode }) {
+  const v = useStoreValue(me)
+  return <Ctx.Provider value={v}>{children}</Ctx.Provider>
+}
+
+export function useStore(): Store {
+  const s = useContext(Ctx)
+  if (!s) throw new Error('useStore outside StoreProvider')
+  return s
+}
+
+/** Clients come from the work entered so far (no fixed list). */
+export function useClients(): string[] {
+  const { tasks, content } = useStore()
+  return useMemo(() => {
+    const seen = new Set<string>()
+    for (const x of [...tasks, ...content]) { const c = (x.client || '').trim(); if (c) seen.add(c) }
+    return [...seen].sort((a, b) => a.localeCompare(b))
+  }, [tasks, content])
+}

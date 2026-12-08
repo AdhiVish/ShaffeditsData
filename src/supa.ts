@@ -1,0 +1,150 @@
+// Supabase client and account/task helpers shared by every page.
+import { createClient } from '@supabase/supabase-js'
+import { config } from './config'
+import { absUrl } from './routes'
+import type { CommentRow, DirectoryEntry, Invite, Profile, TaskRow } from './types'
+
+export const cfg = config
+
+export const sb = createClient(config.supabaseUrl, config.supabaseKey, {
+  auth: {
+    // Closing the tab signs you out.
+    storage: window.sessionStorage,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    // Email links bring their tokens in the #hash (the forgot page reads it).
+    flowType: 'implicit',
+  },
+})
+
+// Agency roles. Keep in sync with supabase/04_roles_access.sql.
+//   FULL: see and manage everything. ASSIGNERS: can give tasks to anyone.
+//   SIGNUP_ROLES: what people can pick themselves on Create account.
+//   ROLES: what the Founder/Developer can give someone (Founder is never given).
+const FULL = ['Founder', 'Developer']
+const ASSIGNERS = ['Founder', 'Developer', 'Content Manager']
+export const ROLES = ['Developer', 'Content Manager', 'Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern']
+export const SIGNUP_ROLES = ['Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern']
+export const SERVICES = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
+
+/** Founder and Developer: see and manage everything. */
+export function isFull(p: Profile | null): boolean {
+  return !!p && (p.is_owner || FULL.includes(p.role_title))
+}
+
+/** Founder, Developer and Content Manager: can give tasks to anyone. */
+export function canAssign(p: Profile | null): boolean {
+  return !!p && (p.is_owner || ASSIGNERS.includes(p.role_title))
+}
+
+const FIELDS = 'id, email, full_name, role_title, phone, services, status, is_owner, viewer, created_at'
+const TASK_FIELDS = 'id, title, client, service, owner_id, assignee_role, created_by, status, cadence, due, done_on, notes, created_at'
+const COMMENT_FIELDS = 'id, task_id, parent_id, author_id, author_name, body, created_at'
+const INVITE_FIELDS = 'email, full_name, role_title, phone, services, created_at'
+
+function must<T>(r: { data: T | null; error: unknown }): T {
+  if (r.error) throw r.error
+  return r.data as T
+}
+
+/** The signed-in user's profile (any status), or null if not signed in. */
+export async function currentProfile(): Promise<Profile | null> {
+  const s = await sb.auth.getSession()
+  const user = s.data.session?.user
+  if (!user) return null
+  return must(await sb.from('profiles').select(FIELDS).eq('id', user.id).maybeSingle()) as Profile | null
+}
+
+/** Full access only (enforced by the database): every member, newest first. */
+export async function listMembers(): Promise<Profile[]> {
+  return (must(await sb.from('profiles').select(FIELDS).order('created_at', { ascending: false })) as Profile[]) || []
+}
+
+/** Full access only: approve or reject a member. */
+export async function setMemberStatus(id: string, status: 'approved' | 'rejected') {
+  const s = await sb.auth.getSession()
+  const me = s.data.session?.user
+  const d = must(await sb.from('profiles')
+    .update({ status, reviewed_at: new Date().toISOString(), reviewed_by: me ? me.id : null })
+    .eq('id', id).select('id'))
+  if (!d || !d.length) throw new Error('Not allowed')
+}
+
+/** Full access only: change a member's role. */
+export async function setMemberRole(id: string, role: string) {
+  const d = must(await sb.from('profiles').update({ role_title: role }).eq('id', id).select('id'))
+  if (!d || !d.length) throw new Error('Not allowed')
+}
+
+/** Names and roles of approved team members (everyone signed in may read these). */
+export async function teamDirectory(): Promise<DirectoryEntry[]> {
+  return (must(await sb.rpc('team_directory')) as DirectoryEntry[]) || []
+}
+
+// Tasks and comments. The database decides what each person can see.
+export async function listTasks(): Promise<TaskRow[]> {
+  return (must(await sb.from('tasks').select(TASK_FIELDS).order('created_at', { ascending: false })) as TaskRow[]) || []
+}
+
+export async function listComments(): Promise<CommentRow[]> {
+  return (must(await sb.from('task_comments').select(COMMENT_FIELDS).order('created_at', { ascending: true })) as CommentRow[]) || []
+}
+
+export async function createTask(row: Partial<TaskRow>): Promise<TaskRow> {
+  return must(await sb.from('tasks').insert(row).select(TASK_FIELDS).single()) as TaskRow
+}
+
+export async function updateTask(id: number, patch: Partial<TaskRow>) {
+  const d = must(await sb.from('tasks').update(patch).eq('id', id).select('id'))
+  if (!d || !d.length) throw new Error('Not allowed')
+}
+
+export async function deleteTask(id: number) {
+  must(await sb.from('tasks').delete().eq('id', id))
+}
+
+export async function addComment(taskId: number, body: string, parentId: number | null): Promise<CommentRow> {
+  return must(await sb.from('task_comments')
+    .insert({ task_id: taskId, body, parent_id: parentId || null })
+    .select(COMMENT_FIELDS).single()) as CommentRow
+}
+
+export async function deleteComment(id: number) {
+  must(await sb.from('task_comments').delete().eq('id', id))
+}
+
+// Work emails added by the Founder/Developer. Signing up with one approves the account straight away.
+export async function listInvites(): Promise<Invite[]> {
+  return (must(await sb.from('member_invites').select(INVITE_FIELDS).order('created_at', { ascending: false })) as Invite[]) || []
+}
+
+export async function addInvite(inv: Omit<Invite, 'created_at'>): Promise<Invite> {
+  return must(await sb.from('member_invites').insert(inv).select(INVITE_FIELDS).single()) as Invite
+}
+
+export async function removeInvite(email: string) {
+  must(await sb.from('member_invites').delete().eq('email', email))
+}
+
+/** Sign in with Google or Apple. The browser leaves for the provider and comes back to `back`, signed in. */
+export async function signInWith(provider: 'google' | 'apple', back: string) {
+  const queryParams: Record<string, string> = {}
+  if (provider === 'google') {
+    queryParams.prompt = 'select_account'
+    if (config.googleDomain) queryParams.hd = config.googleDomain
+  }
+  const r = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: back, queryParams } })
+  if (r.error) throw r.error
+}
+
+/** Forgot password: email a link that opens /forgot to set a new one. */
+export async function sendReset(email: string) {
+  const r = await sb.auth.resetPasswordForEmail(email, { redirectTo: absUrl('forgot') })
+  if (r.error) throw r.error
+}
+
+/** Friendly message when the server can't be reached. */
+export function offline(): string {
+  return navigator.onLine === false ? 'You are offline. Check your connection and try again.' : 'Could not reach the server. Try again.'
+}
