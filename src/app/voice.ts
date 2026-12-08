@@ -105,7 +105,18 @@ export function toggleVoice(btn: HTMLElement, taId: string) {
     if (fin && vTA) vTA.value += (vTA.value && !/\s$/.test(vTA.value) ? ' ' : '') + fin.trim()
     const lv = live(); if (lv) lv.textContent = part ? '… ' + part : ''
   }
-  r.onerror = (e) => toast(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Microphone access was blocked. You can keep typing.' : 'Voice input stopped.')
+  r.onerror = (e) => {
+    const why: Record<string, string> = {
+      'not-allowed': 'Microphone access is blocked. Click the lock icon next to the address, allow Microphone, then try again.',
+      'service-not-allowed': "Voice typing is turned off in this browser. Try Google Chrome, or use your keyboard's dictation.",
+      'no-speech': "Didn't hear anything. Tap the mic and start speaking straight away.",
+      'audio-capture': 'No microphone found. Check that a mic is connected and allowed for this browser.',
+      network: 'Voice typing could not reach the speech service. It works in Google Chrome and Edge with internet; some browsers (like Brave) block it.',
+      'language-not-supported': 'Voice typing does not support this language here.',
+    }
+    if (e.error === 'aborted') return
+    toast(why[e.error] || 'Voice input stopped (' + e.error + '). Try again, or type instead.')
+  }
   r.onend = () => { vSR = null; micState(false) }
   try { r.start() } catch { vSR = null; toast('Voice input is not available right now.') }
 }
