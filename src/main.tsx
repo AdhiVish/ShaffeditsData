@@ -1,4 +1,5 @@
 import './arrived'
+import { applyTheme } from './theme'
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { currentPage } from './routes'
@@ -10,6 +11,7 @@ const pages = {
   owner: lazy(() => import('./pages/Owner')),
   forgot: lazy(() => import('./pages/Forgot')),
 }
+applyTheme()
 const Page = pages[currentPage()]
 
 createRoot(document.getElementById('root')!).render(

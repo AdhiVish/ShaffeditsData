@@ -1,0 +1,70 @@
+/* Light mode: <html data-theme="light"> (toggle in the side rail / account menu, src/theme.ts).
+   The page and chrome turn light; cards stay white and get a hairline so they still stand out.
+   Lime is kept for fills (buttons, pills, progress) but lime TEXT turns blue, since lime on white is unreadable. */
+
+[data-theme="light"] {
+  --page: #eef0f5;
+  --mute-inv: #5b6070;
+  --line-inv: #dadde6;
+  color-scheme: light;
+}
+
+[data-theme="light"],
+[data-theme="light"] body { background: var(--page); }
+[data-theme="light"] body { color: var(--ink); }
+[data-theme="light"] :focus-visible { outline-color: var(--blue); }
+
+/* Chrome: side rail, phone dock, title bar */
+[data-theme="light"] .rail { background: #fff; }
+[data-theme="light"] .rail-me { background: var(--soft); border-color: var(--line); }
+[data-theme="light"] .icon-btn { border-color: var(--line); }
+[data-theme="light"] .icon-btn:hover,
+[data-theme="light"] .ni:hover { color: var(--ink); }
+[data-theme="light"] .ni-b,
+[data-theme="light"] .dock .ni-b { box-shadow: 0 0 0 2px #fff; }
+[data-theme="light"] .dock {
+  background: rgba(255, 255, 255, .86); border-color: var(--line);
+  box-shadow: 0 12px 34px rgba(16, 20, 40, .14);
+}
+[data-theme="light"] .top { background: linear-gradient(var(--page) 70%, rgba(238, 240, 245, 0)); }
+
+/* Cards and floating panels: hairline + soft shadow instead of contrast with a black page */
+[data-theme="light"] .panel,
+[data-theme="light"] .card,
+[data-theme="light"] .tbl,
+[data-theme="light"] .editor,
+[data-theme="light"] .t-white,
+[data-theme="light"] .meet { box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(16, 20, 40, .05); }
+[data-theme="light"] .me-menu,
+[data-theme="light"] .punch-panel,
+[data-theme="light"] .rem { box-shadow: 0 0 0 1px var(--line), 0 18px 44px rgba(16, 20, 40, .16); }
+[data-theme="light"] .toast { box-shadow: 0 8px 24px rgba(16, 20, 40, .18); }
+
+/* Text that was light-on-black */
+[data-theme="light"] .hero p { color: #3d4350; }
+[data-theme="light"] .hero p b,
+[data-theme="light"] .who b { color: var(--ink); }
+[data-theme="light"] .hero h2 span,
+[data-theme="light"] .seg .arrow,
+[data-theme="light"] .sv,
+[data-theme="light"] .bell[aria-expanded="true"] { color: var(--blue); }
+[data-theme="light"] .c-red { border-color: #e2584d; color: #c2271c; }
+
+/* Dark controls (#111318) become white controls */
+[data-theme="light"] .filters select,
+[data-theme="light"] .filters input,
+[data-theme="light"] .bell,
+[data-theme="light"] .punch.on,
+[data-theme="light"] .gcal-on,
+[data-theme="light"] .ro-note { background: #fff; border-color: var(--line); color: var(--ink); }
+[data-theme="light"] .ro-note { color: var(--muted); }
+[data-theme="light"] .bell .bdg { box-shadow: 0 0 0 2px var(--page); }
+[data-theme="light"] .seg button { background: #fff; border-color: var(--line); color: var(--muted); }
+[data-theme="light"] .seg button:hover { color: var(--ink); }
+[data-theme="light"] .seg button b { background: #e6e8ee; color: var(--ink); }
+[data-theme="light"] .seg button[aria-pressed="true"] { color: #000; }
+[data-theme="light"] .seg button[aria-pressed="true"] b { background: #000; color: var(--lime); }
+[data-theme="light"] .seg2.dark { background: #e3e6ed; }
+[data-theme="light"] .gcal-nudge { background: linear-gradient(120deg, #e6ebff, #fff 60%); border-color: #c9d1ff; color: var(--ink); }
+[data-theme="light"] .sk { background: linear-gradient(90deg, #e2e5ec 0%, #f2f3f7 40%, #e2e5ec 80%); background-size: 300% 100%; }
+[data-theme="light"] .seg button[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); }

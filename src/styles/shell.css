@@ -549,3 +549,6 @@ main { padding-top: 6px; }
 @media (max-width: 520px) { .meet { grid-template-columns: 52px 1fr; gap: 10px; padding: 12px; } .meet-acts .btn { flex: 1; justify-content: center; } }
 .gcal-btn svg, .gcal-on svg { flex-shrink: 0; }
 .gcal-btn.compact { padding: 0 10px; gap: 7px; font-size: 12.5px; }
+/* Light/dark switch beside the bell */
+.theme-btn svg { transition: transform .4s cubic-bezier(.2,.8,.2,1); }
+.theme-btn:hover svg { transform: rotate(-25deg); }

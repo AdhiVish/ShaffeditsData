@@ -7,6 +7,7 @@ import * as api from '../supa'
 import type { Profile } from '../types'
 import '../styles/app.css'
 import '../styles/shell.css'
+import '../styles/light.css'
 import Activity from './Activity'
 import { MyAttendance, TeamCalendars, TeamToday } from './Attendance'
 import { ApplyLeave, LeaveRequests } from './Leave'
@@ -14,7 +15,8 @@ import Meetings from './Meetings'
 import Punch from './Punch'
 import { CalendarConnect, useFinishCalendarConnect } from './CalendarConnect'
 import Content from './Content'
-import { IconCalendar, IconContent, IconHome, IconOut, IconTasks, IconTeam } from './icons'
+import { IconCalendar, IconContent, IconHome, IconMoon, IconOut, IconSun, IconTasks, IconTeam } from './icons'
+import { getTheme, setTheme, type Theme } from '../theme'
 import { now, RM, toast } from './lib'
 import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
 import Overview from './Overview'
@@ -139,6 +141,12 @@ function App() {
     return () => document.removeEventListener('click', close)
   }, [menu])
 
+  const [theme, setThemeState] = useState<Theme>(getTheme)
+  function flipTheme() {
+    const t: Theme = theme === 'dark' ? 'light' : 'dark'
+    setTheme(t); setThemeState(t)
+  }
+
   async function signOut(btn: HTMLButtonElement) {
     btn.disabled = true
     stopVoice()
@@ -195,6 +203,7 @@ function App() {
             </div>
             {ready && !me.is_owner && <div className="top-punch"><Punch /></div>}
             <div className="top-r">
+              <button className="bell theme-btn" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={flipTheme}>{theme === 'dark' ? <IconSun /> : <IconMoon />}</button>
               {ready && <Reminders />}
               <button className="me-btn" aria-label="Account" aria-expanded={menu} onClick={() => setMenu(!menu)}><Avatar name={me.full_name} /></button>
               <AnimatePresence>
