@@ -5,6 +5,7 @@ import { CountUp, CPill, Empty, Go } from './bits'
 import { ago, CSTAT, fmtD, ISTAT, isDone, isLate, now, SERV, STAT, stats } from './lib'
 import { WhoIsIn } from './PunchCard'
 import { CalendarNudge } from './CalendarConnect'
+import { PhoneAppNudge } from './PhoneApp'
 import { useClients, useStore, type GoParams } from './store'
 
 const LINES = ['Small steps, shipped daily.', 'Make something people remember.', 'Clear status, calm team.', 'Ship it, then celebrate it.', 'Good work deserves a good finish.']
@@ -150,6 +151,7 @@ export default function Overview() {
   return (
     <>
       <Hero L={L} mine={mine} />
+      <PhoneAppNudge />
       <CalendarNudge />
       {me.is_owner && <WhoIsIn />}
       <div className="tiles">

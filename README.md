@@ -146,3 +146,22 @@ Setup (once):
 6. Supabase › Edge Functions › Deploy a new function › Via editor › name it `gcal` › paste `supabase/functions/gcal/index.ts` › Deploy.
 
 The Google permission (refresh token) is stored only in `google_tokens`, which the browser cannot read.
+
+## Phone app and notifications
+
+The tracker installs like an app (home screen icon, full screen) and sends push notifications,
+even when it is closed: new task for you or your role, status changes, comments, leave requests
+and decisions, meeting invites and changes, new sign-ups to approve, task due soon (at the
+task's reminder time, or 9:30 am on the due day) and meeting starting soon.
+
+- **Install:** Android / computer: **Install app** (side rail or account menu). iPhone: Safari ›
+  Share › **Add to Home Screen** (the app shows these steps). iPhone push only works from the
+  installed app (Apple's rule, iOS 16.4+).
+- **Turn on:** each person taps **Turn on notifications** once per device.
+
+One-time setup:
+1. Run `supabase/10_push.sql` in the SQL Editor (creates the outbox, triggers and a 5-minute job).
+2. Edge Functions › **Deploy a new function** › name `push`, paste `supabase/functions/push/index.ts`,
+   and turn **Verify JWT** OFF in its settings (the database calls it without a key).
+3. Edge Functions › Secrets › add `VAPID_PRIVATE_KEY` (the private half of the key pair whose public
+   half is `vapidPublicKey` in `src/config.ts`). Never commit it.

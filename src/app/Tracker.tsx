@@ -15,6 +15,7 @@ import Meetings from './Meetings'
 import Punch from './Punch'
 import { CalendarConnect, useFinishCalendarConnect } from './CalendarConnect'
 import Content from './Content'
+import { PhoneAppButtons } from './PhoneApp'
 import { IconCalendar, IconContent, IconHome, IconMoon, IconOut, IconSun, IconTasks, IconTeam } from './icons'
 import { getTheme, setTheme, type Theme } from '../theme'
 import { now, RM, toast } from './lib'
@@ -184,7 +185,7 @@ function App() {
         <nav className="rail" aria-label="Sections">
           <div className="rail-brand"><span className="dot" /><b>Shaff Edits</b><em>Work Tracker</em></div>
           <div className="rail-items"><NavItems kind="rail" onPick={pick} /></div>
-          <div className="rail-cal"><CalendarConnect compact /></div>
+          <div className="rail-cal"><PhoneAppButtons /><CalendarConnect compact /></div>
           <div className="rail-me">
             <Avatar name={me.full_name} />
             <div className="rail-who"><b>{me.full_name}</b><span>{me.role_title}</span></div>
@@ -210,6 +211,7 @@ function App() {
                 {menu && (
                   <motion.div className="me-menu" initial={{ opacity: 0, scale: 0.92, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -4 }} transition={{ duration: 0.16 }}>
                     <b>{me.full_name}</b><span>{me.role_title} · {me.email}</span>
+                    <PhoneAppButtons />
                     <CalendarConnect compact />
                     <button className="btn ghost" onClick={(e) => signOut(e.currentTarget)}><IconOut /> Sign out</button>
                   </motion.div>

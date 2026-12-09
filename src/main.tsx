@@ -1,5 +1,6 @@
 import './arrived'
 import { applyTheme } from './theme'
+import { startPwa } from './pwa'
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { currentPage } from './routes'
@@ -12,6 +13,7 @@ const pages = {
   forgot: lazy(() => import('./pages/Forgot')),
 }
 applyTheme()
+startPwa()
 const Page = pages[currentPage()]
 
 createRoot(document.getElementById('root')!).render(

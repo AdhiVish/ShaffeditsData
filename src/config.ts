@@ -11,4 +11,7 @@ export const config = {
   // Google Workspace domain: the Google account picker shows only accounts from it.
   // A hint, not a lock: the Founder's approval still decides who gets in. '' = any account.
   googleDomain: '',
+  // Push notifications: the PUBLIC half of the VAPID key pair (the private half is the
+  // Supabase secret VAPID_PRIVATE_KEY, used by the 'push' Edge Function).
+  vapidPublicKey: 'BCtig_5emUPXACHgvdyrwVApjNgTyU9ZKI2CmL5oSv3XzVSbO4lqRb-UkJByZDJZUyR8SuwH3ZoRmLyEHzM01lo',
 }

@@ -552,3 +552,32 @@ main { padding-top: 6px; }
 /* Light/dark switch beside the bell */
 .theme-btn svg { transition: transform .4s cubic-bezier(.2,.8,.2,1); }
 .theme-btn:hover svg { transform: rotate(-25deg); }
+
+/* Phone app: Install app / notifications (src/app/PhoneApp.tsx) */
+.app-btns { display: grid; gap: 6px; }
+.app-btns:empty { display: none; }
+.rail-cal .app-btns { margin-bottom: 6px; }
+.me-menu .app-btns { margin: 4px 0 0; }
+.app-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 12px;
+  border: 0; background: var(--lime); color: #000; font: 700 13px var(--body); cursor: pointer; white-space: nowrap;
+  transition: transform .15s, filter .2s;
+}
+.app-btn:hover { filter: brightness(1.05); }
+.app-btn:active { transform: scale(.97); }
+.app-btn:disabled { opacity: .6; cursor: default; }
+.app-btn.on { background: transparent; color: var(--mute-inv); border: 1px solid var(--line-inv); font-weight: 600; }
+.me-menu .app-btn.on { color: var(--muted); border-color: var(--line); }
+.app-note { margin: 0; font-size: 12px; color: var(--mute-inv); }
+.app-nudge .app-btn { justify-self: start; }
+.ios-steps {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; display: grid; gap: 12px;
+  padding: 8px 20px calc(20px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0;
+  background: var(--white); color: var(--ink); color-scheme: light; box-shadow: 0 -10px 40px rgba(0, 0, 0, .35);
+}
+.ios-steps .grab { justify-self: center; width: 40px; height: 5px; border-radius: 9px; background: #d5d8e0; margin-bottom: 4px; }
+.ios-steps h3 { font-size: 19px; }
+.ios-steps ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 15px; }
+.ios-steps li svg { vertical-align: -4px; }
+.ios-steps .sub { margin: 0; font-size: 13px; color: var(--muted); }
+.ios-steps .btn { justify-self: stretch; }

@@ -339,3 +339,16 @@ export async function deleteMeeting(id: number) { must(await sb.from('meetings')
 export async function getMeeting(id: number): Promise<MeetingRow | null> {
   return must(await sb.from('meetings').select(MEETING_FIELDS).eq('id', id).maybeSingle()) as MeetingRow | null
 }
+
+/* ---------- Push notifications (10_push.sql + Edge Function 'push') ---------- */
+
+export async function savePush(sub: PushSubscriptionJSON) {
+  must(await sb.rpc('save_push', { p_endpoint: sub.endpoint, p_p256dh: sub.keys?.p256dh ?? '', p_auth: sub.keys?.auth ?? '', p_device: navigator.userAgent.slice(0, 200) }))
+}
+export async function dropPush(endpoint: string) {
+  must(await sb.rpc('drop_push', { p_endpoint: endpoint }))
+}
+/** Send yourself a test notification. */
+export async function testPush() {
+  must(await sb.rpc('test_push'))
+}
