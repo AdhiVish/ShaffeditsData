@@ -24,8 +24,8 @@ export const sb = createClient(config.supabaseUrl, config.supabaseKey, {
 //   ROLES: what the Founder/Developer can give someone (Founder is never given).
 const FULL = ['Founder', 'Developer']
 const ASSIGNERS = ['Founder', 'Developer', 'Content Manager']
-export const ROLES = ['Developer', 'Content Manager', 'Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern']
-export const SIGNUP_ROLES = ['Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern']
+export const ROLES = ['VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST', 'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER', 'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN']
+export const SIGNUP_ROLES = ['VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST', 'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER', 'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN']
 export const SERVICES = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
 
 /** Founder and Developer: see and manage everything. */

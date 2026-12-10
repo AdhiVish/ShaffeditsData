@@ -11,8 +11,9 @@ create table if not exists public.member_invites (
   email text primary key check (email = lower(trim(email)) and email like '%_@_%.__%' and length(email) <= 254),
   full_name text not null check (length(trim(full_name)) between 1 and 80),
   role_title text not null
-    check (role_title in ('Developer', 'Content Manager', 'Video Editor', 'Graphic Designer',
-                          'Meta Ads Manager', 'Social Media Intern')),
+    check (role_title in ('VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST',
+                          'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER',
+                          'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN')),
   phone text not null default '' check (length(phone) <= 30),
   services text[] not null default '{}'
     check (services <@ array['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']),
@@ -44,7 +45,9 @@ declare
   em text := lower(new.email);
   is_own boolean := exists (select 1 from public.owner_emails where email = em);
   inv public.member_invites%rowtype;
-  roles text[] := array['Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern'];
+  roles text[] := array['VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST',
+                        'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER',
+                        'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN'];
   allowed_services text[] := array['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
   nm text := left(trim(coalesce(nullif(m->>'full_name', ''), m->>'name', '')), 80);
   rl text := coalesce(m->>'role_title', '');

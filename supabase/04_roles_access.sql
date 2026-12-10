@@ -83,13 +83,15 @@ update public.profiles set role_title = 'Founder' where is_owner and role_title 
 -- NOT VALID keeps emails added before this change; give them a new role in the Team tab.
 alter table public.member_invites drop constraint if exists member_invites_role_title_check;
 alter table public.member_invites add constraint member_invites_role_title_check
-  check (role_title in ('Developer', 'Content Manager', 'Video Editor', 'Graphic Designer',
-                        'Meta Ads Manager', 'Social Media Intern')) not valid;
+  check (role_title in ('VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST',
+                        'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER',
+                        'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN')) not valid;
 
 -- 3. Tasks: assign to a role --------------------------------------------------------
 alter table public.tasks add column if not exists assignee_role text
-  check (assignee_role is null or assignee_role in ('Developer', 'Content Manager', 'Video Editor',
-         'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern'));
+  check (assignee_role is null or assignee_role in ('VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST',
+         'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER',
+         'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN'));
 create index if not exists tasks_role_idx on public.tasks (assignee_role);
 create index if not exists tasks_created_by_idx on public.tasks (created_by);
 
@@ -165,7 +167,9 @@ declare
   em text := lower(new.email);
   is_own boolean := exists (select 1 from public.owner_emails where email = em);
   inv public.member_invites%rowtype;
-  signup_roles text[] := array['Video Editor', 'Graphic Designer', 'Meta Ads Manager', 'Social Media Intern'];
+  signup_roles text[] := array['VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST',
+                               'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER',
+                               'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN'];
   allowed_services text[] := array['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO'];
   nm text := left(trim(coalesce(nullif(m->>'full_name', ''), m->>'name', '')), 80);
   rl text := coalesce(m->>'role_title', '');
