@@ -28,6 +28,59 @@ export type Billing = 'monthly' | 'one-time'
 /** Branding has no options: a price list where you tick what this client gets. */
 export interface BrandItem { name: string; text: string; price: number | null; on: boolean }
 export interface BrandBlock { label: string; heading: string; intro: string; items: BrandItem[]; notes: Item[] }
+/** Custom pages: built from scratch out of blocks, placed anywhere in the proposal. */
+export type BlockType = 'heading' | 'text' | 'list' | 'rows' | 'grid' | 'table' | 'image' | 'notes' | 'space'
+export interface TableRow { name: string; sub: string; price: number | null }
+export interface Block {
+  id: string
+  type: BlockType
+  text?: string
+  lines?: string[]
+  items?: Item[]
+  label?: string
+  rows?: TableRow[]
+  total?: boolean
+  totalLabel?: string
+  src?: string
+  caption?: string
+  height?: number
+  fit?: 'contain' | 'cover'
+}
+export type Bg = 'black' | 'white' | 'lime' | 'blue'
+export interface CustomPage {
+  id: string
+  show: boolean
+  /** Page key it comes after, or 'start' for before the cover. */
+  after: PageKey | 'start'
+  bg: Bg
+  head: boolean
+  title: string
+  titleSize: 'big' | 'medium' | 'small'
+  dot: boolean
+  intro: string
+  blocks: Block[]
+}
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
+export function newBlock(type: BlockType): Block {
+  const b: Block = { id: uid(), type }
+  if (type === 'heading') b.text = 'A heading'
+  if (type === 'text') b.text = 'Write anything here. Press Enter for a new line.'
+  if (type === 'list') b.lines = ['First point', 'Second point', 'Third point']
+  if (type === 'rows') b.items = [{ title: 'Step one', text: 'What happens first.' }, { title: 'Step two', text: 'What happens next.' }]
+  if (type === 'grid') b.items = [{ title: 'Box one', text: 'A short line about it.' }, { title: 'Box two', text: 'A short line about it.' }]
+  if (type === 'table') Object.assign(b, { label: 'Price list', rows: [{ name: 'Item', sub: '', price: null }], total: true, totalLabel: 'Total' })
+  if (type === 'image') Object.assign(b, { src: '', caption: '', height: 340, fit: 'cover' })
+  if (type === 'notes') b.items = [{ title: 'Note', text: 'Something to point out.' }]
+  if (type === 'space') b.height = 40
+  return b
+}
+export function newCustomPage(): CustomPage {
+  return {
+    id: uid(), show: true, after: 'brand', bg: 'white', head: true, title: 'New page', titleSize: 'big', dot: true,
+    intro: 'A line under the title.', blocks: [newBlock('text')],
+  }
+}
+
 export interface Split { pct: string; title: string; text: string }
 
 export type PlanKey = 'content' | 'smm' | 'ads' | 'seo' | 'gads' | 'web'
@@ -77,6 +130,7 @@ export interface ProposalData {
   gads: PlanBlock
   web: PlanBlock
   brand: BrandBlock
+  custom: CustomPage[]
   investTitle: string
   investIntro: string
   investNote: string
@@ -302,6 +356,7 @@ export function template(): ProposalData {
         ['Timeline', 'One-time project'],
       ]),
     },
+    custom: [],
     investTitle: 'Investment',
     investIntro: 'Your selected plan at a glance.',
     investNote: 'Ad budgets are not included. They are paid directly to the ad platform.',
@@ -339,6 +394,7 @@ export function withDefaults(d: Partial<ProposalData>): ProposalData {
     ...t, ...d,
     content: fixContent({ ...t.content, ...d.content }), smm: { ...t.smm, ...d.smm }, ads: { ...t.ads, ...d.ads }, seo: { ...t.seo, ...d.seo },
     gads: { ...t.gads, ...d.gads }, web: { ...t.web, ...d.web }, brand: { ...t.brand, ...d.brand },
+    custom: Array.isArray(d.custom) ? d.custom : [],
     show: { ...t.show, ...d.show },
   }
 }
@@ -356,12 +412,11 @@ export function periodDate(s: string): string {
 }
 
 /** Shrink an uploaded logo so proposals stay small enough to save. */
-export function logoFromFile(f: File): Promise<string> {
+export function logoFromFile(f: File, max = 700): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(f)
     const img = new Image()
     img.onload = () => {
-      const max = 700
       const k = Math.min(1, max / Math.max(img.width, img.height))
       const c = document.createElement('canvas')
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)

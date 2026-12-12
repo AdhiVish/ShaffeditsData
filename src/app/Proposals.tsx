@@ -6,7 +6,8 @@ import '../styles/proposals.css'
 import { toast } from './lib'
 import {
   createProposal, deleteProposal, listProposals, logoFromFile, money, PAGES, periodDate, saveProposal, SERVICES, storageMode, template,
-  type BrandBlock, type BrandItem, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type Proposal, type ProposalData,
+  newBlock, newCustomPage, uid,
+  type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type Proposal, type ProposalData,
 } from './proposalData'
 import { useStore } from './store'
 
@@ -98,7 +99,7 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
   const [saving, setSaving] = useState(false)
   const [delArm, setDelArm] = useState(false)
   const [printing, setPrinting] = useState(false)
-  const pageRefs = useRef<Partial<Record<PageKey, HTMLDivElement | null>>>({})
+  const pageRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
   const up = (patch: Partial<ProposalData>) => { setD((x) => ({ ...x, ...patch })); setDirty(true) }
 
@@ -161,7 +162,7 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
     return () => ro.disconnect()
   }, [])
 
-  const jump = (k: PageKey) => {
+  const jump = (k: string) => {
     const el = pageRefs.current[k]
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -190,7 +191,7 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
 
 type Up = (patch: Partial<ProposalData>) => void
 
-function Sec({ k, title, d, up, jump, children, open }: { k?: PageKey; title: string; d: ProposalData; up: Up; jump: (k: PageKey) => void; children: ReactNode; open?: boolean }) {
+function Sec({ k, title, d, up, jump, children, open }: { k?: PageKey; title: string; d: ProposalData; up: Up; jump: (k: string) => void; children: ReactNode; open?: boolean }) {
   const on = k ? d.show[k] : true
   return (
     <details className={'pp-sec' + (on ? '' : ' off')} open={open} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open && k) jump(k) }}>
@@ -375,7 +376,7 @@ function Logos({ d, up }: { d: ProposalData; up: Up }) {
   )
 }
 
-function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: PageKey) => void }) {
+function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => void }) {
   const sp = { d, up, jump }
   const list = (a: string[], i: number, v: string) => a.map((x, j) => (j === i ? v : x))
   return (
@@ -392,6 +393,13 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: PageKey) => 
           ))}
         </div>
       </Sec>
+      <div className="pp-custom-h">
+        <div><b>Custom pages</b><span>Build a page from scratch about anything, and place it anywhere.</span></div>
+        <button type="button" className="btn" onClick={() => { const c = newCustomPage(); up({ custom: [...d.custom, c] }); setTimeout(() => jump('x:' + c.id), 80) }}>+ Add custom page</button>
+      </div>
+      {d.custom.map((c, i) => (
+        <CustomSec key={c.id} c={c} i={i} d={d} up={up} jump={jump} />
+      ))}
       <Sec title="Client & details" {...sp}>
         <F label="Client name" value={d.client} placeholder="e.g. Mr. Uzayr" onChange={(v) => up({ client: v })} />
         <div className="pp-two">
@@ -494,9 +502,25 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: PageKey) => 
 const PAGE_W = 794 // A4 at 96 dpi
 const PAGE_H = 1123
 
-function Preview({ d, pageRefs }: { d: ProposalData; pageRefs: React.MutableRefObject<Partial<Record<PageKey, HTMLDivElement | null>>> }) {
+interface Entry { key: string; label: string; node: (n: number) => ReactNode }
+
+/** The pages in order: standard pages that are switched on, with custom pages slotted in after the page they follow. */
+function entries(d: ProposalData): Entry[] {
+  const out: Entry[] = []
+  const add = (after: PageKey | 'start') => d.custom.filter((c) => c.show && c.after === after).forEach((c) =>
+    out.push({ key: 'x:' + c.id, label: c.title || 'Custom page', node: (n) => <CustomPg c={c} d={d} n={n} /> }))
+  add('start')
+  for (const [k, label] of PAGES) {
+    if (d.show[k]) out.push({ key: k, label, node: (n) => <Page k={k} d={d} n={n} /> })
+    add(k)
+  }
+  return out
+}
+
+function Preview({ d, pageRefs }: { d: ProposalData; pageRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>> }) {
   const box = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.6)
+  const [over, setOver] = useState('')
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
@@ -506,14 +530,26 @@ function Preview({ d, pageRefs }: { d: ProposalData; pageRefs: React.MutableRefO
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const shown = PAGES.filter(([k]) => d.show[k])
+  // Custom pages whose content runs past the bottom of the page.
+  useLayoutEffect(() => {
+    const t = setTimeout(() => {
+      const el = box.current
+      if (!el) return
+      const keys = Array.from(el.querySelectorAll<HTMLElement>('.pg-cbody')).filter((b) => b.scrollHeight > b.clientHeight + 2).map((b) => b.dataset.key || '')
+      const v = keys.join(',')
+      setOver((o) => (o === v ? o : v))
+    }, 120)
+    return () => clearTimeout(t)
+  })
+  const list = entries(d)
+  const overSet = new Set(over.split(','))
   return (
     <div className="pp-prev" ref={box}>
-      {!shown.length && <p className="note">Every page is hidden. Switch one on in the side panel.</p>}
-      {shown.map(([k, label], i) => (
-        <div key={k} className="pp-slot" ref={(el) => { pageRefs.current[k] = el }} style={{ height: PAGE_H * scale + 22 }}>
-          <span className="pp-slot-l">{i + 1} · {label}</span>
-          <div className="pp-scale" style={{ transform: `scale(${scale})` }}><Page k={k} d={d} n={i + 1} /></div>
+      {!list.length && <p className="note">Every page is hidden. Switch one on in the side panel.</p>}
+      {list.map((e, i) => (
+        <div key={e.key} className="pp-slot" ref={(el) => { pageRefs.current[e.key] = el }} style={{ height: PAGE_H * scale + 22 }}>
+          <span className="pp-slot-l">{i + 1} · {e.label}{overSet.has(e.key) && <b className="pp-over"> · Too much for one page: the bottom is cut off</b>}</span>
+          <div className="pp-scale" style={{ transform: `scale(${scale})` }}>{e.node(i + 1)}</div>
         </div>
       ))}
     </div>
@@ -521,7 +557,7 @@ function Preview({ d, pageRefs }: { d: ProposalData; pageRefs: React.MutableRefO
 }
 
 function Doc({ d }: { d: ProposalData }) {
-  return <>{PAGES.filter(([k]) => d.show[k]).map(([k], i) => <Page key={k} k={k} d={d} n={i + 1} />)}</>
+  return <>{entries(d).map((e, i) => <div key={e.key} className="pg-wrap">{e.node(i + 1)}</div>)}</>
 }
 
 /** One line of display type, shrunk until it fits the page width. */
@@ -763,6 +799,209 @@ function Invest({ d, n }: { d: ProposalData; n: number }) {
       <p className="pg-small">{d.investNote}</p>
     </section>
   )
+}
+
+// ---------------------------------------------------------------- custom pages
+
+const TSIZE = { big: 150, medium: 96, small: 60 }
+
+function CustomPg({ c, d, n }: { c: CustomPage; d: ProposalData; n: number }) {
+  const dark = c.bg === 'black' || c.bg === 'blue'
+  return (
+    <section className={'pg ' + c.bg + ' custom'}>
+      {c.head ? <Head d={d} n={n} /> : <div style={{ height: 44 }} />}
+      {c.title && <Fit max={TSIZE[c.titleSize] || 150} lines={2} dep={c.title + c.titleSize} className="pg-title">{c.title}{c.dot && <Dot c={dark ? 'lime' : 'blue'} />}</Fit>}
+      {c.intro && <p className="pg-intro">{c.intro}</p>}
+      <div className="pg-cbody" data-key={'x:' + c.id}>
+        {c.blocks.map((b) => <BlockView key={b.id} b={b} dark={dark} />)}
+      </div>
+    </section>
+  )
+}
+
+function BlockView({ b, dark }: { b: Block; dark: boolean }) {
+  switch (b.type) {
+    case 'heading': return <h3 className="pg-c-h">{b.text}</h3>
+    case 'text': return <p className="pg-c-t">{b.text}</p>
+    case 'list': return <ul className="pg-c-l">{(b.lines || []).filter((x) => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ul>
+    case 'rows': return <Rows items={b.items || []} cls={dark ? 'pillars' : 'steps'} />
+    case 'grid': return <div className="pg-grid">{(b.items || []).map((x, i) => <div key={i}><h3>{x.title}</h3><p>{x.text}</p></div>)}</div>
+    case 'notes': return <div className="pg-notes">{(b.items || []).map((x, i) => <div key={i}><b>{x.title}</b><span>{x.text}</span></div>)}</div>
+    case 'space': return <div style={{ height: b.height || 40 }} />
+    case 'image': return b.src
+      ? <figure className="pg-c-img"><img src={b.src} alt="" style={{ height: b.height || 340, objectFit: b.fit || 'cover' }} />{b.caption && <figcaption>{b.caption}</figcaption>}</figure>
+      : <div className="pg-c-noimg" style={{ height: b.height || 340 }}>Image</div>
+    case 'table': {
+      const rows = (b.rows || []).filter((r) => r.name.trim())
+      const tot = rows.length && rows.every((r) => r.price !== null) ? rows.reduce((t, r) => t + (r.price || 0), 0) : null
+      return (
+        <div className="pg-inv">
+          {b.label && <div className="pg-inv-h">{b.label}</div>}
+          {rows.map((r, i) => <div key={i} className="pg-inv-r"><b>{r.name}</b><span>{r.sub}</span><strong><span className="rs">₹</span>{money(r.price)}</strong></div>)}
+          {b.total && <div className="pg-inv-t"><b>{b.totalLabel || 'Total'}</b><strong><span className="rs">₹</span>{money(tot)}</strong></div>}
+        </div>
+      )
+    }
+  }
+  return null
+}
+
+const BLOCKS: Array<[BlockType, string]> = [
+  ['heading', 'Heading'], ['text', 'Paragraph'], ['list', 'Bullet list'], ['rows', 'Numbered steps'],
+  ['grid', 'Boxes'], ['table', 'Price table'], ['image', 'Image'], ['notes', 'Notes box'], ['space', 'Space'],
+]
+const BG: Array<[Bg, string]> = [['white', 'White'], ['black', 'Black'], ['lime', 'Lime'], ['blue', 'Blue']]
+
+function CustomSec({ c, i, d, up, jump }: { c: CustomPage; i: number; d: ProposalData; up: Up; jump: (k: string) => void }) {
+  const [delArm, setDelArm] = useState(false)
+  const set = (patch: Partial<CustomPage>) => up({ custom: d.custom.map((x) => (x.id === c.id ? { ...x, ...patch } : x)) })
+  const setBlock = (id: string, patch: Partial<Block>) => set({ blocks: c.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) })
+  const key = 'x:' + c.id
+  function remove() {
+    if (!delArm) { setDelArm(true); setTimeout(() => setDelArm(false), 4000); return }
+    up({ custom: d.custom.filter((x) => x.id !== c.id) })
+  }
+  function duplicate() {
+    const copy: CustomPage = { ...structuredClone(c), id: uid(), title: c.title + ' (copy)' }
+    copy.blocks = copy.blocks.map((b) => ({ ...b, id: uid() }))
+    const list = d.custom.slice(); list.splice(i + 1, 0, copy); up({ custom: list })
+  }
+  return (
+    <details className={'pp-sec pp-csec' + (c.show ? '' : ' off')} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) jump(key) }}>
+      <summary>
+        <span>{c.title || 'Custom page'}</span>
+        <label className="pp-show" onClick={(e) => e.stopPropagation()} title="Include this page in the proposal">
+          <input type="checkbox" checked={c.show} onChange={(e) => set({ show: e.target.checked })} />
+          <span>{c.show ? 'Shown' : 'Hidden'}</span>
+        </label>
+      </summary>
+      <div className="pp-sec-b">
+        <div className="pp-two">
+          <label className="pp-f"><span>Where it goes</span>
+            <select value={c.after} onChange={(e) => { set({ after: e.target.value as CustomPage['after'] }); setTimeout(() => jump(key), 80) }}>
+              <option value="start">At the very start</option>
+              {PAGES.map(([k, label]) => <option key={k} value={k}>After {label}{d.show[k] ? '' : ' (hidden)'}</option>)}
+            </select>
+          </label>
+          <label className="pp-f"><span>Background</span>
+            <select value={c.bg} onChange={(e) => set({ bg: e.target.value as Bg })}>{BG.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          </label>
+        </div>
+        <F label="Title (leave empty for none)" value={c.title} onChange={(v) => set({ title: v })} />
+        <div className="pp-two">
+          <label className="pp-f"><span>Title size</span>
+            <select value={c.titleSize} onChange={(e) => set({ titleSize: e.target.value as CustomPage['titleSize'] })}>
+              <option value="big">Big</option><option value="medium">Medium</option><option value="small">Small</option>
+            </select>
+          </label>
+          <div className="pp-checks">
+            <label className="pp-tick"><input type="checkbox" checked={c.dot} onChange={(e) => set({ dot: e.target.checked })} /><span>Dot after title</span></label>
+            <label className="pp-tick"><input type="checkbox" checked={c.head} onChange={(e) => set({ head: e.target.checked })} /><span>Header & section no.</span></label>
+          </div>
+        </div>
+        <F label="Line under the title (optional)" value={c.intro} area onChange={(v) => set({ intro: v })} />
+        <p className="pp-h">Content blocks</p>
+        {c.blocks.map((b, j) => (
+          <div key={b.id} className="pp-item">
+            <div className="pp-item-h">
+              <b>{BLOCKS.find(([t]) => t === b.type)?.[1]}</b>
+              <span>
+                <button type="button" aria-label="Move up" disabled={j === 0} onClick={() => set({ blocks: move(c.blocks, j, j - 1) })}>↑</button>
+                <button type="button" aria-label="Move down" disabled={j === c.blocks.length - 1} onClick={() => set({ blocks: move(c.blocks, j, j + 1) })}>↓</button>
+                <button type="button" aria-label="Remove block" onClick={() => set({ blocks: c.blocks.filter((x) => x.id !== b.id) })}>✕</button>
+              </span>
+            </div>
+            <BlockEdit b={b} set={(patch) => setBlock(b.id, patch)} />
+          </div>
+        ))}
+        <div className="pp-addblocks">
+          <span>Add a block</span>
+          <div>{BLOCKS.map(([t, l]) => <button key={t} type="button" onClick={() => set({ blocks: [...c.blocks, newBlock(t)] })}>+ {l}</button>)}</div>
+        </div>
+        <div className="pp-cacts">
+          <button type="button" className="btn ghost" onClick={duplicate}>Duplicate page</button>
+          <button type="button" className={'btn ghost pp-del' + (delArm ? ' armed' : '')} onClick={remove}>{delArm ? 'Tap again to delete' : 'Delete page'}</button>
+        </div>
+      </div>
+    </details>
+  )
+}
+
+function BlockEdit({ b, set }: { b: Block; set: (patch: Partial<Block>) => void }) {
+  const file = useRef<HTMLInputElement>(null)
+  switch (b.type) {
+    case 'heading': return <F label="Heading" value={b.text || ''} onChange={(v) => set({ text: v })} />
+    case 'text': return <F label="Text" area value={b.text || ''} onChange={(v) => set({ text: v })} />
+    case 'list': return (
+      <label className="pp-f"><span>Points (one per line)</span>
+        <textarea rows={Math.min(10, Math.max(3, (b.lines || []).length + 1))} value={(b.lines || []).join('\n')} onChange={(e) => set({ lines: e.target.value.split('\n') })} />
+      </label>
+    )
+    case 'rows': return <Items value={b.items || []} onChange={(v) => set({ items: v })} what="Step" max={8} />
+    case 'grid': return <Items value={b.items || []} onChange={(v) => set({ items: v })} what="Box" max={8} />
+    case 'notes': return <Items value={b.items || []} onChange={(v) => set({ items: v })} what="Note" max={6} titleLabel="Label" />
+    case 'space': return (
+      <label className="pp-f"><span>Height</span>
+        <select value={b.height || 40} onChange={(e) => set({ height: +e.target.value })}>
+          {[20, 40, 80, 140, 220].map((h) => <option key={h} value={h}>{h}px</option>)}
+        </select>
+      </label>
+    )
+    case 'image': return (
+      <>
+        <div className="pp-logos">
+          <div className="pp-logo" style={{ gridColumn: '1 / -1', height: 110 }}>
+            {b.src ? <img src={b.src} alt="" style={{ maxHeight: 90 }} /> : <span style={{ position: 'static', color: 'var(--muted)', fontSize: 13 }}>No image yet</span>}
+          </div>
+        </div>
+        <div className="pp-two">
+          <button type="button" className="pp-add" onClick={() => file.current?.click()}>{b.src ? 'Change image' : '+ Upload image'}</button>
+          {b.src && <button type="button" className="pp-add" onClick={() => set({ src: '' })}>Remove image</button>}
+        </div>
+        <input ref={file} type="file" accept="image/*" hidden onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = ''
+          if (!f) return
+          try { set({ src: await logoFromFile(f, 1400) }) } catch { toast(f.name + ' is not an image.') }
+        }} />
+        <div className="pp-two">
+          <label className="pp-f"><span>Height</span>
+            <select value={b.height || 340} onChange={(e) => set({ height: +e.target.value })}>
+              <option value={200}>Small</option><option value={340}>Medium</option><option value={520}>Large</option><option value={760}>Most of the page</option>
+            </select>
+          </label>
+          <label className="pp-f"><span>Fit</span>
+            <select value={b.fit || 'cover'} onChange={(e) => set({ fit: e.target.value as Block['fit'] })}>
+              <option value="cover">Fill the box (crop)</option><option value="contain">Show whole image</option>
+            </select>
+          </label>
+        </div>
+        <F label="Caption (optional)" value={b.caption || ''} onChange={(v) => set({ caption: v })} />
+      </>
+    )
+    case 'table': {
+      const rows = b.rows || []
+      const setRow = (i: number, patch: Partial<NonNullable<Block['rows']>[number]>) => set({ rows: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) })
+      return (
+        <>
+          <F label="Table label" value={b.label || ''} onChange={(v) => set({ label: v })} />
+          {rows.map((r, i) => (
+            <div key={i} className="pp-trow">
+              <input aria-label="Name" placeholder="Name" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} />
+              <input aria-label="Detail" placeholder="Detail" value={r.sub} onChange={(e) => setRow(i, { sub: e.target.value })} />
+              <input aria-label="Price" type="number" min={0} placeholder="₹" value={r.price ?? ''} onChange={(e) => setRow(i, { price: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+              <button type="button" aria-label="Remove row" onClick={() => set({ rows: rows.filter((_, j) => j !== i) })}>✕</button>
+            </div>
+          ))}
+          <button type="button" className="pp-add" onClick={() => set({ rows: [...rows, { name: '', sub: '', price: null }] })}>+ Add row</button>
+          <div className="pp-two">
+            <label className="pp-tick"><input type="checkbox" checked={!!b.total} onChange={(e) => set({ total: e.target.checked })} /><span>Show total</span></label>
+            {b.total && <F label="Total label" value={b.totalLabel || ''} onChange={(v) => set({ totalLabel: v })} />}
+          </div>
+        </>
+      )
+    }
+  }
+  return null
 }
 
 const Shake = () => (
