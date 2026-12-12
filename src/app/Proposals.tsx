@@ -5,8 +5,8 @@ import { createPortal } from 'react-dom'
 import '../styles/proposals.css'
 import { toast } from './lib'
 import {
-  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGES, periodDate, saveProposal, storageMode, template,
-  type Item, type PageKey, type Plan, type PlanBlock, type Proposal, type ProposalData,
+  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGES, periodDate, saveProposal, SERVICES, storageMode, template,
+  type BrandBlock, type BrandItem, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type Proposal, type ProposalData,
 } from './proposalData'
 import { useStore } from './store'
 
@@ -285,7 +285,7 @@ function Plans({ b, onChange }: { b: PlanBlock; onChange: (b: PlanBlock) => void
           </div>
           <div className="pp-two">
             <F label="Name" value={x.name} onChange={(v) => setPlan(i, { name: v })} />
-            <label className="pp-f"><span>Price per month (₹)</span>
+            <label className="pp-f"><span>{b.billing === 'one-time' ? 'Price, one-time (₹)' : 'Price per month (₹)'}</span>
               <input type="number" min={0} step={500} inputMode="numeric" placeholder="Empty shows —" value={x.price ?? ''}
                 onChange={(e) => setPlan(i, { price: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
             </label>
@@ -298,6 +298,48 @@ function Plans({ b, onChange }: { b: PlanBlock; onChange: (b: PlanBlock) => void
       ))}
       {b.plans.length < 4 && <button type="button" className="pp-add" onClick={() => set({ plans: [...b.plans, { name: 'Option ' + (b.plans.length + 1), price: null, items: [], foot: '' }] })}>+ Add option</button>}
       <p className="pp-h">Notes under the table</p>
+      <Items value={b.notes} onChange={(v) => set({ notes: v })} what="Note" max={5} titleLabel="Label" />
+    </>
+  )
+}
+
+function Brand({ b, onChange }: { b: BrandBlock; onChange: (b: BrandBlock) => void }) {
+  const set = (patch: Partial<BrandBlock>) => onChange({ ...b, ...patch })
+  const setItem = (i: number, patch: Partial<BrandItem>) => set({ items: b.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
+  const n = b.items.filter((x) => x.on).length
+  return (
+    <>
+      <F label="Page title" value={b.heading} onChange={(v) => set({ heading: v })} />
+      <F label="Line under the title" value={b.intro} onChange={(v) => set({ intro: v })} />
+      <F label="Table label" value={b.label} onChange={(v) => set({ label: v })} />
+      <p className="pp-h">Designs ({n} ticked)</p>
+      <p className="pp-note">Only ticked designs appear in the proposal.</p>
+      {b.items.map((x, i) => (
+        <div key={i} className={'pp-item pp-bi' + (x.on ? ' on' : '')}>
+          <div className="pp-item-h">
+            <label className="pp-tick"><input type="checkbox" checked={x.on} onChange={(e) => setItem(i, { on: e.target.checked })} /><b>{x.name || 'Design ' + (i + 1)}</b></label>
+            <span>
+              <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => set({ items: move(b.items, i, i - 1) })}>↑</button>
+              <button type="button" aria-label="Move down" disabled={i === b.items.length - 1} onClick={() => set({ items: move(b.items, i, i + 1) })}>↓</button>
+              <button type="button" aria-label="Remove design" onClick={() => set({ items: b.items.filter((_, j) => j !== i) })}>✕</button>
+            </span>
+          </div>
+          {x.on && (
+            <>
+              <div className="pp-two">
+                <F label="Name" value={x.name} onChange={(v) => setItem(i, { name: v })} />
+                <label className="pp-f"><span>Price, one-time (₹)</span>
+                  <input type="number" min={0} step={500} inputMode="numeric" placeholder="Empty shows —" value={x.price ?? ''}
+                    onChange={(e) => setItem(i, { price: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                </label>
+              </div>
+              <F label="Short description" value={x.text} onChange={(v) => setItem(i, { text: v })} />
+            </>
+          )}
+        </div>
+      ))}
+      {b.items.length < 20 && <button type="button" className="pp-add" onClick={() => set({ items: [...b.items, { name: '', text: '', price: null, on: true }] })}>+ Add design</button>}
+      <p className="pp-h">Notes under the list</p>
       <Items value={b.notes} onChange={(v) => set({ notes: v })} what="Note" max={5} titleLabel="Label" />
     </>
   )
@@ -338,7 +380,19 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: PageKey) => 
   const list = (a: string[], i: number, v: string) => a.map((x, j) => (j === i ? v : x))
   return (
     <aside className="pp-side" aria-label="Customise the proposal">
-      <Sec title="Client & details" {...sp} open>
+      <Sec title="Services in this proposal" {...sp} open>
+        <p className="pp-note">Tick what this client gets. Each service is its own page, and the Investment page adds up the ticked ones.</p>
+        <div className="pp-svc">
+          {SERVICES.map(([k, label]) => (
+            <label key={k} className={d.show[k] ? 'on' : ''}>
+              <input type="checkbox" checked={d.show[k]} onChange={(e) => { up({ show: { ...d.show, [k]: e.target.checked } }); if (e.target.checked) setTimeout(() => jump(k), 60) }} />
+              <span>{label}</span>
+              <em>{k === 'web' || k === 'brand' ? 'One-time' : 'Monthly'}</em>
+            </label>
+          ))}
+        </div>
+      </Sec>
+      <Sec title="Client & details" {...sp}>
         <F label="Client name" value={d.client} placeholder="e.g. Mr. Uzayr" onChange={(v) => up({ client: v })} />
         <div className="pp-two">
           <F label="Period from" type="date" value={d.periodFrom} onChange={(v) => up({ periodFrom: v })} />
@@ -384,17 +438,29 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: PageKey) => 
         <p className="pp-h">Steps</p>
         <Items value={d.process} onChange={(v) => up({ process: v })} what="Step" max={6} />
       </Sec>
-      <Sec k="content" title="Content Creation" {...sp}>
+      <Sec k="content" title="Content & Social Media" {...sp}>
         <Plans b={d.content} onChange={(b) => up({ content: b })} />
       </Sec>
       <Sec k="ads" title="Meta Ads" {...sp}>
         <Plans b={d.ads} onChange={(b) => up({ ads: b })} />
       </Sec>
+      <Sec k="seo" title="SEO" {...sp}>
+        <Plans b={d.seo} onChange={(b) => up({ seo: b })} />
+      </Sec>
+      <Sec k="gads" title="Google Ads" {...sp}>
+        <Plans b={d.gads} onChange={(b) => up({ gads: b })} />
+      </Sec>
+      <Sec k="web" title="Website Design & Development" {...sp}>
+        <Plans b={d.web} onChange={(b) => up({ web: b })} />
+      </Sec>
+      <Sec k="brand" title="Branding" {...sp}>
+        <Brand b={d.brand} onChange={(b) => up({ brand: b })} />
+      </Sec>
       <Sec k="investment" title="Investment" {...sp}>
         <F label="Title" value={d.investTitle} onChange={(v) => up({ investTitle: v })} />
         <F label="Line under the title" value={d.investIntro} onChange={(v) => up({ investIntro: v })} />
         <F label="Note under the table" value={d.investNote} area onChange={(v) => up({ investNote: v })} />
-        <p className="pp-note">The rows come from the client's pick and price in Content Creation and Meta Ads. The total adds them up.</p>
+        <p className="pp-note">The rows come from the client's pick and price on each ticked service, split into Monthly and One-time, with a total for each.</p>
       </Sec>
       <Sec k="close" title="Let's make it" {...sp}>
         <div className="pp-two">
@@ -456,7 +522,7 @@ function Doc({ d }: { d: ProposalData }) {
 }
 
 /** One line of display type, shrunk until it fits the page width. */
-function Fit({ max, children, className, dep }: { max: number; children: ReactNode; className?: string; dep: string }) {
+function Fit({ max, children, className, dep, lines = 1 }: { max: number; children: ReactNode; className?: string; dep: string; lines?: number }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -464,12 +530,26 @@ function Fit({ max, children, className, dep }: { max: number; children: ReactNo
     const run = () => {
       el.style.fontSize = max + 'px'
       const w = el.clientWidth, sw = el.scrollWidth
-      if (w && sw > w) el.style.fontSize = Math.floor((max * w) / sw) + 'px'
+      if (lines === 1) {
+        if (w && sw > w) el.style.fontSize = Math.floor((max * w) / sw) + 'px'
+        return
+      }
+      // Wrapping title: keep it on one line if that stays big; otherwise shrink until it fits in `lines` lines.
+      if (!w) return
+      el.style.whiteSpace = 'nowrap'
+      const one = Math.floor((max * w) / el.scrollWidth)
+      el.style.whiteSpace = ''
+      if (one >= max * 0.62) { el.style.whiteSpace = 'nowrap'; el.style.fontSize = Math.min(max, one) + 'px'; return }
+      for (let f = max; f >= 36; f -= 3) {
+        el.style.fontSize = f + 'px'
+        const lh = parseFloat(getComputedStyle(el).lineHeight) || f
+        if (el.scrollWidth <= w && el.scrollHeight <= lh * lines + f * 0.25) break
+      }
     }
     run()
     document.fonts?.ready.then(run)
-  }, [max, dep])
-  return <div ref={ref} className={'pp-fit ' + (className || '')} style={{ fontSize: max }}>{children}</div>
+  }, [max, dep, lines])
+  return <div ref={ref} className={'pp-fit ' + (lines > 1 ? 'wrap ' : '') + (className || '')} style={{ fontSize: max }}>{children}</div>
 }
 
 const Dot = ({ c }: { c: 'lime' | 'blue' }) => <span className={'pp-dot ' + c} />
@@ -533,6 +613,10 @@ function Page({ k, d, n }: { k: PageKey; d: ProposalData; n: number }) {
   )
   if (k === 'content') return <PlansPage b={d.content} d={d} n={n} bg="lime" />
   if (k === 'ads') return <PlansPage b={d.ads} d={d} n={n} bg="white" />
+  if (k === 'seo') return <PlansPage b={d.seo} d={d} n={n} bg="lime" />
+  if (k === 'gads') return <PlansPage b={d.gads} d={d} n={n} bg="white" />
+  if (k === 'web') return <PlansPage b={d.web} d={d} n={n} bg="lime" />
+  if (k === 'brand') return <BrandPage b={d.brand} d={d} n={n} />
   if (k === 'investment') return <Invest d={d} n={n} />
   return <Close d={d} n={n} />
 }
@@ -575,17 +659,17 @@ function PlansPage({ b, d, n, bg }: { b: PlanBlock; d: ProposalData; n: number; 
   return (
     <section className={'pg ' + bg}>
       <Head d={d} n={n} />
-      <Fit max={132} dep={b.heading} className="pg-title">{b.heading}<Dot c="blue" /></Fit>
+      <Fit max={132} lines={2} dep={b.heading} className="pg-title">{b.heading}<Dot c="blue" /></Fit>
       <p className="pg-intro">{b.intro}</p>
       <div className="pg-plans">
-        <div className="pg-plans-h"><span>{b.label}</span><span>Monthly</span></div>
+        <div className="pg-plans-h"><span>{b.label}</span><span>{b.billing === 'one-time' ? 'One-time' : 'Monthly'}</span></div>
         <div className="pg-plans-b" style={{ gridTemplateColumns: `repeat(${b.plans.length}, 1fr)` }}>
           {b.plans.map((x, i) => (
             <div key={i} className={'pg-plan ' + COLS[i]}>
               <h4>{x.name}</h4>
               <div className="pg-badge-slot">{b.recommended === i && <span className="pg-badge">Recommended</span>}</div>
               <div className="pg-price"><span className="rs">₹</span>{money(x.price)}</div>
-              <small>per month</small>
+              <small>{b.billing === 'one-time' ? 'one-time' : 'per month'}</small>
               <ul>{x.items.filter((s) => s.trim()).map((s, j) => <li key={j}>{s}</li>)}</ul>
               {x.foot && <p className="pg-plan-f">{x.foot}</p>}
             </div>
@@ -601,24 +685,77 @@ function PlansPage({ b, d, n, bg }: { b: PlanBlock; d: ProposalData; n: number; 
   )
 }
 
+function brandTotal(b: BrandBlock): { n: number; price: number | null } {
+  const on = b.items.filter((x) => x.on && x.name.trim())
+  return { n: on.length, price: on.length && on.every((x) => x.price !== null) ? on.reduce((t, x) => t + (x.price || 0), 0) : null }
+}
+
+function BrandPage({ b, d, n }: { b: BrandBlock; d: ProposalData; n: number }) {
+  const on = b.items.filter((x) => x.on && x.name.trim())
+  const t = brandTotal(b)
+  return (
+    <section className="pg white">
+      <Head d={d} n={n} />
+      <Fit max={150} lines={2} dep={b.heading} className="pg-title">{b.heading}<Dot c="blue" /></Fit>
+      <p className="pg-intro">{b.intro}</p>
+      <div className={'pg-brand' + (on.length > 9 ? ' tight' : '')}>
+        <div className="pg-plans-h"><span>{b.label}</span><span>One-time</span></div>
+        {on.map((x, i) => (
+          <div key={i} className="pg-brand-r">
+            <b className="pg-brand-n">{nn(i + 1)}</b>
+            <div><h4>{x.name}</h4>{x.text && <p>{x.text}</p>}</div>
+            <strong><span className="rs">₹</span>{money(x.price)}</strong>
+          </div>
+        ))}
+        {!on.length && <div className="pg-brand-r"><span /><p>Tick the designs this client needs in the side panel.</p></div>}
+        <div className="pg-inv-t"><b>Branding total</b><strong><span className="rs">₹</span>{money(t.price)}</strong></div>
+      </div>
+      {!!b.notes.length && (
+        <div className="pg-notes">
+          {b.notes.map((x, i) => <div key={i}><b>{x.title}</b><span>{x.text}</span></div>)}
+        </div>
+      )}
+    </section>
+  )
+}
+
+interface InvRow { name: string; sub: string; price: number | null }
+const sum = (rows: InvRow[]) => (rows.length && rows.every((r) => r.price !== null) ? rows.reduce((t, r) => t + (r.price || 0), 0) : null)
+
 function Invest({ d, n }: { d: ProposalData; n: number }) {
-  const rows = ([['content', d.content], ['ads', d.ads]] as Array<[PageKey, PlanBlock]>)
-    .filter(([k, b]) => d.show[k] && b.selected >= 0 && b.plans[b.selected])
-    .map(([, b]) => ({ name: b.heading, plan: b.plans[b.selected] }))
-  const total = rows.length && rows.every((r) => r.plan.price !== null) ? rows.reduce((s, r) => s + (r.plan.price || 0), 0) : null
+  const picked = (k: PlanKey): InvRow[] => {
+    const b = d[k]
+    const p = d.show[k] && b.selected >= 0 ? b.plans[b.selected] : undefined
+    return p ? [{ name: b.heading, sub: p.name, price: p.price }] : []
+  }
+  const monthly = (['content', 'ads', 'seo', 'gads'] as PlanKey[]).flatMap((k) => picked(k).map((r) => ({ ...r, billing: d[k].billing })))
+  const web = picked('web').map((r) => ({ ...r, billing: d.web.billing }))
+  const all = [...monthly, ...web]
+  const mRows = all.filter((r) => r.billing !== 'one-time')
+  const oRows: InvRow[] = all.filter((r) => r.billing === 'one-time')
+  if (d.show.brand) {
+    const t = brandTotal(d.brand)
+    if (t.n) oRows.push({ name: d.brand.heading, sub: t.n + (t.n === 1 ? ' design' : ' designs'), price: t.price })
+  }
+  const table = (label: string, rows: InvRow[], total: string) => (
+    <div className="pg-inv">
+      <div className="pg-inv-h">{label}</div>
+      {rows.map((r, i) => (
+        <div key={i} className="pg-inv-r"><b>{r.name}</b><span>{r.sub}</span><strong><span className="rs">₹</span>{money(r.price)}</strong></div>
+      ))}
+      <div className="pg-inv-t"><b>{total}</b><strong><span className="rs">₹</span>{money(sum(rows))}</strong></div>
+    </div>
+  )
   return (
     <section className="pg lime">
       <Head d={d} n={n} />
       <Fit max={160} dep={d.investTitle} className="pg-title">{d.investTitle}<Dot c="blue" /></Fit>
       <p className="pg-intro">{d.investIntro}</p>
-      <div className="pg-inv">
-        <div className="pg-inv-h">Monthly</div>
-        {rows.map((r, i) => (
-          <div key={i} className="pg-inv-r"><b>{r.name}</b><span>{r.plan.name}</span><strong><span className="rs">₹</span>{money(r.plan.price)}</strong></div>
-        ))}
-        {!rows.length && <div className="pg-inv-r"><span>Pick the client's option under Content Creation or Meta Ads.</span></div>}
-        <div className="pg-inv-t"><b>Monthly total</b><strong><span className="rs">₹</span>{money(total)}</strong></div>
-      </div>
+      {!!mRows.length && table('Monthly', mRows, 'Monthly total')}
+      {!!oRows.length && table('One-time', oRows, 'One-time total')}
+      {!mRows.length && !oRows.length && (
+        <div className="pg-inv"><div className="pg-inv-h">Monthly</div><div className="pg-inv-r"><span>Pick the client's option on each service in the side panel.</span></div></div>
+      )}
       <p className="pg-small">{d.investNote}</p>
     </section>
   )

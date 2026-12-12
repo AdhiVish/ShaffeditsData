@@ -1,4 +1,4 @@
-// Client proposals (Founder only): the template, money formatting and saving.
+// Client proposals (Founder and Developer): the template, money formatting and saving.
 // Saved in the database once supabase/12_proposals.sql has been run; until then in this browser.
 import { isFull, sb } from '../supa'
 import type { Profile } from '../types'
@@ -21,13 +21,27 @@ export interface PlanBlock {
   /** Index of the plan the client picked (shown on the Investment page), or -1 for none. */
   selected: number
   notes: Item[]
+  /** Monthly fee, or a one-time project fee (website). */
+  billing: Billing
 }
+export type Billing = 'monthly' | 'one-time'
+/** Branding has no options: a price list where you tick what this client gets. */
+export interface BrandItem { name: string; text: string; price: number | null; on: boolean }
+export interface BrandBlock { label: string; heading: string; intro: string; items: BrandItem[]; notes: Item[] }
 export interface Split { pct: string; title: string; text: string }
 
-export type PageKey = 'cover' | 'hello' | 'strategy' | 'scope' | 'process' | 'content' | 'ads' | 'investment' | 'close'
+export type PlanKey = 'content' | 'ads' | 'seo' | 'gads' | 'web'
+export type ServiceKey = PlanKey | 'brand'
+export type PageKey = 'cover' | 'hello' | 'strategy' | 'scope' | 'process' | ServiceKey | 'investment' | 'close'
 export const PAGES: Array<[PageKey, string]> = [
   ['cover', 'Cover'], ['hello', 'Hello'], ['strategy', 'Strategy'], ['scope', 'Scope'], ['process', 'Process'],
-  ['content', 'Content Creation'], ['ads', 'Meta Ads'], ['investment', 'Investment'], ['close', "Let's make it"],
+  ['content', 'Content & Social Media'], ['ads', 'Meta Ads'], ['seo', 'SEO'], ['gads', 'Google Ads'],
+  ['web', 'Website Design & Development'], ['brand', 'Branding'], ['investment', 'Investment'], ['close', "Let's make it"],
+]
+/** The services a proposal can offer (each is its own page; tick the ones this client gets). */
+export const SERVICES: Array<[ServiceKey, string]> = [
+  ['content', 'Content Creation & Social Media Management'], ['ads', 'Meta Ads'], ['seo', 'SEO'],
+  ['gads', 'Google Ads'], ['web', 'Website Design & Development'], ['brand', 'Branding'],
 ]
 
 export interface ProposalData {
@@ -58,6 +72,10 @@ export interface ProposalData {
   process: Item[]
   content: PlanBlock
   ads: PlanBlock
+  seo: PlanBlock
+  gads: PlanBlock
+  web: PlanBlock
+  brand: BrandBlock
   investTitle: string
   investIntro: string
   investNote: string
@@ -121,8 +139,8 @@ export function template(): ProposalData {
       ['Optimise', "We track results, refresh weak ads and report what's next."],
     ]),
     content: {
-      label: 'Content creation · for Instagram',
-      heading: 'Content Creation',
+      label: 'Content creation & social media · for Instagram',
+      heading: 'Content Creation & Social Media Management',
       intro: 'Strategy, production and proof in one plan.',
       plans: [
         { name: 'Option 1', price: null, items: ['8 reels', '3 static posts', '2 carousels', '3 stories', '1 shoot day', 'Monthly report'], foot: '' },
@@ -132,6 +150,7 @@ export function template(): ProposalData {
       recommended: 1,
       selected: 1,
       notes: items([['Timeline', 'Monthly plan']]),
+      billing: 'monthly',
     },
     ads: {
       label: 'Meta ads · for Instagram',
@@ -158,6 +177,104 @@ export function template(): ProposalData {
         ['Not included', 'Ad budget, paid directly to Meta'],
         ['Timeline', 'Monthly plan'],
       ]),
+      billing: 'monthly',
+    },
+    seo: {
+      label: 'SEO · for Google search',
+      heading: 'SEO',
+      intro: 'Get found by the people already searching for you.',
+      plans: [
+        { name: 'Option 1', price: null, foot: '', items: [
+          'Up to 10 target keywords', 'Technical SEO audit + fixes', 'On-page SEO for 5 pages',
+          'Google Business Profile setup & optimisation', '2 SEO blog articles a month', 'Monthly ranking report'] },
+        { name: 'Option 2', price: null, foot: '', items: [
+          'Up to 25 target keywords', 'Full technical audit + monthly health checks', 'On-page SEO for 15 pages',
+          'Weekly Google Business Profile posts', '4 SEO blog articles a month', '5 quality backlinks a month',
+          'Local listings & citations', 'Monthly report + call'] },
+        { name: 'Option 3', price: null, foot: '', items: [
+          'Up to 50 target keywords', 'Technical SEO + Core Web Vitals fixes', 'On-page SEO for every key page',
+          'Competitor & content gap analysis', '8 SEO blog articles a month', '10 quality backlinks a month',
+          'Schema markup + AI search visibility', 'Fortnightly report + strategy call'] },
+      ],
+      recommended: 1,
+      selected: 1,
+      notes: items([
+        ['How it works', 'SEO builds over time: rankings grow over 3–6 months and keep bringing visitors without paying per click.'],
+        ['Timeline', 'Monthly plan'],
+      ]),
+      billing: 'monthly',
+    },
+    gads: {
+      label: 'Google ads · search & Performance Max',
+      heading: 'Google Ads',
+      intro: 'Management fee and direct ad budget.',
+      plans: [
+        { name: 'Option 1', price: null, foot: 'Setup ₹2,500 (waived on 3 months)', items: [
+          'Direct ad budget: ₹10k – ₹20k / month', '1 Search campaign · up to 3 ad groups', 'Keyword research + negative keywords',
+          'Ad copy & extensions', 'Conversion tracking setup', 'Weekly optimisation', 'Monthly report'] },
+        { name: 'Option 2', price: null, foot: 'Setup ₹3,500 (waived on 3 months)', items: [
+          'Direct ad budget: ₹20k – ₹50k / month', '2 campaigns: Search + Performance Max', 'Up to 6 ad groups',
+          'Ad copy, extensions & image assets', 'Conversion tracking + GA4 setup', 'Remarketing audiences',
+          '1 A/B test a month', 'Twice-weekly optimisation', 'Monthly report + call'] },
+        { name: 'Option 3', price: null, foot: 'Setup ₹5,000 (waived on 3 months)', items: [
+          'Direct ad budget: ₹50k – ₹1L / month', '3+ campaigns: Search, Performance Max, YouTube or Shopping',
+          'Full keyword & competitor research', 'Landing page recommendations', 'Enhanced conversions + GA4',
+          '2 A/B tests a month', '3× weekly checks', 'Fortnightly report + strategy call'] },
+      ],
+      recommended: 1,
+      selected: 1,
+      notes: items([
+        ['How it works', 'Campaign = the goal. Ad group = a set of related keywords. Ads = the text, images or videos people see on Google.'],
+        ['Not included', 'Ad budget, paid directly to Google'],
+        ['Timeline', 'Monthly plan'],
+      ]),
+      billing: 'monthly',
+    },
+    web: {
+      label: 'Website · design & development',
+      heading: 'Website Design & Development',
+      intro: 'Designed to convert, built to load fast.',
+      plans: [
+        { name: 'Built from scratch', price: null, foot: 'Timeline: 4–6 weeks', items: [
+          'Custom design, no templates', 'Up to 8 pages', 'Hand-coded, fast-loading build', 'Mobile-first and responsive',
+          'Contact forms + WhatsApp button', 'On-page SEO setup + Google Analytics', 'Domain, hosting & SSL setup',
+          '2 rounds of revisions', '30 days of support after launch'] },
+        { name: 'Shopify based', price: null, foot: 'Timeline: 3–5 weeks', items: [
+          'Custom Shopify theme design', 'Up to 50 products uploaded', 'Payment gateway + shipping setup',
+          'Mobile-first and responsive', 'Collections, filters & search', 'WhatsApp, reviews & essential apps',
+          'On-page SEO setup + Google Analytics', 'Store training session', '30 days of support after launch'] },
+      ],
+      recommended: -1,
+      selected: 0,
+      notes: items([
+        ['Not included', 'Domain, hosting and Shopify plan fees, paid directly to the provider'],
+        ['Timeline', 'One-time project'],
+      ]),
+      billing: 'one-time',
+    },
+    brand: {
+      label: 'Branding · one-time',
+      heading: 'Branding',
+      intro: 'Everything your brand needs to look the part.',
+      items: ([
+        ['Brand logo design', 'Primary logo, alternate versions and icon, with source files.', true],
+        ['Brand identity', 'Colours, typography and a brand guide, so everything looks like you.', true],
+        ['Packaging design', 'Boxes, pouches and wraps that stand out on the shelf.', false],
+        ['Label design', 'Product labels that are clear and on brand.', false],
+        ['Business card design', 'Print-ready business cards, front and back.', false],
+        ['Letterhead design', 'Letterhead and document templates for everyday use.', false],
+        ['Sticker design', 'Stickers for packaging, giveaways and events.', false],
+        ['Nameboard design', 'Shop and office nameboards, ready for the printer.', false],
+        ['Wallpaper design', 'Wall graphics and wallpapers for your space.', false],
+        ['Thank you card design', 'Cards that go in the box and get remembered.', false],
+        ['Invitation design', 'Invitations for launches, events and occasions.', false],
+        ['Other designs', 'Anything else your brand needs, quoted on request.', false],
+        ['Other printable designs', 'Flyers, brochures, menus and more, print-ready.', false],
+      ] as Array<[string, string, boolean]>).map(([name, text, on]) => ({ name, text, price: null, on })),
+      notes: items([
+        ['How it works', 'Pick what you need. Every design comes with 2 rounds of revisions and print-ready files.'],
+        ['Timeline', 'One-time project'],
+      ]),
     },
     investTitle: 'Investment',
     investIntro: 'Your selected plan at a glance.',
@@ -174,14 +291,23 @@ export function template(): ProposalData {
     closeNote: 'Percentages apply to the respective package fee. Ad budgets are paid separately, directly to the platform.',
     email: 'hi@shaffedits.com',
     website: 'www.shaffedits.com',
-    show: { cover: true, hello: true, strategy: true, scope: true, process: true, content: true, ads: true, investment: true, close: true },
+    show: {
+      cover: true, hello: true, strategy: true, scope: true, process: true,
+      content: true, ads: true, seo: false, gads: false, web: false, brand: false,
+      investment: true, close: true,
+    },
   }
 }
 
 /** Fill in anything an older saved proposal is missing. */
 export function withDefaults(d: Partial<ProposalData>): ProposalData {
   const t = template()
-  return { ...t, ...d, content: { ...t.content, ...d.content }, ads: { ...t.ads, ...d.ads }, show: { ...t.show, ...d.show } }
+  return {
+    ...t, ...d,
+    content: { ...t.content, ...d.content }, ads: { ...t.ads, ...d.ads }, seo: { ...t.seo, ...d.seo },
+    gads: { ...t.gads, ...d.gads }, web: { ...t.web, ...d.web }, brand: { ...t.brand, ...d.brand },
+    show: { ...t.show, ...d.show },
+  }
 }
 
 /** ₹1,25,000 (Indian grouping); a missing price shows as a dash, like the template. */
@@ -235,7 +361,7 @@ export async function listProposals(): Promise<Proposal[]> {
   if (r.error) {
     if (!missingTable(r.error)) throw r.error
     mode = 'local'
-    return readLocal().sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+    return readLocal().map((p) => ({ ...p, data: withDefaults(p.data) })).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
   }
   mode = 'db'
   return ((r.data as Proposal[]) || []).map((p) => ({ ...p, data: withDefaults(p.data) }))
