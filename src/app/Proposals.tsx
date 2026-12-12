@@ -438,8 +438,11 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: PageKey) => 
         <p className="pp-h">Steps</p>
         <Items value={d.process} onChange={(v) => up({ process: v })} what="Step" max={6} />
       </Sec>
-      <Sec k="content" title="Content & Social Media" {...sp}>
+      <Sec k="content" title="Content Creation" {...sp}>
         <Plans b={d.content} onChange={(b) => up({ content: b })} />
+      </Sec>
+      <Sec k="smm" title="Social Media Management" {...sp}>
+        <Plans b={d.smm} onChange={(b) => up({ smm: b })} />
       </Sec>
       <Sec k="ads" title="Meta Ads" {...sp}>
         <Plans b={d.ads} onChange={(b) => up({ ads: b })} />
@@ -612,10 +615,11 @@ function Page({ k, d, n }: { k: PageKey; d: ProposalData; n: number }) {
     </section>
   )
   if (k === 'content') return <PlansPage b={d.content} d={d} n={n} bg="lime" />
-  if (k === 'ads') return <PlansPage b={d.ads} d={d} n={n} bg="white" />
-  if (k === 'seo') return <PlansPage b={d.seo} d={d} n={n} bg="lime" />
-  if (k === 'gads') return <PlansPage b={d.gads} d={d} n={n} bg="white" />
-  if (k === 'web') return <PlansPage b={d.web} d={d} n={n} bg="lime" />
+  if (k === 'smm') return <PlansPage b={d.smm} d={d} n={n} bg="white" />
+  if (k === 'ads') return <PlansPage b={d.ads} d={d} n={n} bg="lime" />
+  if (k === 'seo') return <PlansPage b={d.seo} d={d} n={n} bg="white" />
+  if (k === 'gads') return <PlansPage b={d.gads} d={d} n={n} bg="lime" />
+  if (k === 'web') return <PlansPage b={d.web} d={d} n={n} bg="white" />
   if (k === 'brand') return <BrandPage b={d.brand} d={d} n={n} />
   if (k === 'investment') return <Invest d={d} n={n} />
   return <Close d={d} n={n} />
@@ -728,7 +732,7 @@ function Invest({ d, n }: { d: ProposalData; n: number }) {
     const p = d.show[k] && b.selected >= 0 ? b.plans[b.selected] : undefined
     return p ? [{ name: b.heading, sub: p.name, price: p.price }] : []
   }
-  const monthly = (['content', 'ads', 'seo', 'gads'] as PlanKey[]).flatMap((k) => picked(k).map((r) => ({ ...r, billing: d[k].billing })))
+  const monthly = (['content', 'smm', 'ads', 'seo', 'gads'] as PlanKey[]).flatMap((k) => picked(k).map((r) => ({ ...r, billing: d[k].billing })))
   const web = picked('web').map((r) => ({ ...r, billing: d.web.billing }))
   const all = [...monthly, ...web]
   const mRows = all.filter((r) => r.billing !== 'one-time')

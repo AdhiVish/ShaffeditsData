@@ -30,17 +30,17 @@ export interface BrandItem { name: string; text: string; price: number | null; o
 export interface BrandBlock { label: string; heading: string; intro: string; items: BrandItem[]; notes: Item[] }
 export interface Split { pct: string; title: string; text: string }
 
-export type PlanKey = 'content' | 'ads' | 'seo' | 'gads' | 'web'
+export type PlanKey = 'content' | 'smm' | 'ads' | 'seo' | 'gads' | 'web'
 export type ServiceKey = PlanKey | 'brand'
 export type PageKey = 'cover' | 'hello' | 'strategy' | 'scope' | 'process' | ServiceKey | 'investment' | 'close'
 export const PAGES: Array<[PageKey, string]> = [
   ['cover', 'Cover'], ['hello', 'Hello'], ['strategy', 'Strategy'], ['scope', 'Scope'], ['process', 'Process'],
-  ['content', 'Content & Social Media'], ['ads', 'Meta Ads'], ['seo', 'SEO'], ['gads', 'Google Ads'],
+  ['content', 'Content Creation'], ['smm', 'Social Media Management'], ['ads', 'Meta Ads'], ['seo', 'SEO'], ['gads', 'Google Ads'],
   ['web', 'Website Design & Development'], ['brand', 'Branding'], ['investment', 'Investment'], ['close', "Let's make it"],
 ]
 /** The services a proposal can offer (each is its own page; tick the ones this client gets). */
 export const SERVICES: Array<[ServiceKey, string]> = [
-  ['content', 'Content Creation & Social Media Management'], ['ads', 'Meta Ads'], ['seo', 'SEO'],
+  ['content', 'Content Creation'], ['smm', 'Social Media Management'], ['ads', 'Meta Ads'], ['seo', 'SEO'],
   ['gads', 'Google Ads'], ['web', 'Website Design & Development'], ['brand', 'Branding'],
 ]
 
@@ -71,6 +71,7 @@ export interface ProposalData {
   processSub: string
   process: Item[]
   content: PlanBlock
+  smm: PlanBlock
   ads: PlanBlock
   seo: PlanBlock
   gads: PlanBlock
@@ -139,8 +140,8 @@ export function template(): ProposalData {
       ['Optimise', "We track results, refresh weak ads and report what's next."],
     ]),
     content: {
-      label: 'Content creation & social media · for Instagram',
-      heading: 'Content Creation & Social Media Management',
+      label: 'Content creation · for Instagram',
+      heading: 'Content Creation',
       intro: 'Strategy, production and proof in one plan.',
       plans: [
         { name: 'Option 1', price: null, items: ['8 reels', '3 static posts', '2 carousels', '3 stories', '1 shoot day', 'Monthly report'], foot: '' },
@@ -150,6 +151,31 @@ export function template(): ProposalData {
       recommended: 1,
       selected: 1,
       notes: items([['Timeline', 'Monthly plan']]),
+      billing: 'monthly',
+    },
+    smm: {
+      label: 'Social media management · monthly',
+      heading: 'Social Media Management',
+      intro: 'We run your pages, so you never have to think about posting.',
+      plans: [
+        { name: 'Option 1', price: null, foot: '', items: [
+          '1 platform: Instagram', '12 posts a month, scheduled', 'Captions & hashtags', 'Profile & highlights setup',
+          'Replies to comments & DMs (Mon–Fri)', 'Monthly report'] },
+        { name: 'Option 2', price: null, foot: '', items: [
+          '2 platforms: Instagram + Facebook', '20 posts a month, scheduled', 'Captions, hashtags & trending audio',
+          'Monthly content calendar', 'Stories 5 days a week', 'Replies to comments & DMs (Mon–Sat)',
+          'Competitor & trend tracking', 'Monthly report + call'] },
+        { name: 'Option 3', price: null, foot: '', items: [
+          '3 platforms: Instagram, Facebook + LinkedIn or YouTube', '30 posts a month, scheduled', 'Full content calendar + strategy',
+          'Daily stories', 'Replies to comments & DMs, 7 days a week', 'Influencer & collab outreach',
+          'Competitor & trend tracking', 'Fortnightly report + strategy call'] },
+      ],
+      recommended: 1,
+      selected: 1,
+      notes: items([
+        ['How it works', 'We post, caption, schedule and reply. The content itself is made under Content Creation.'],
+        ['Timeline', 'Monthly plan'],
+      ]),
       billing: 'monthly',
     },
     ads: {
@@ -293,10 +319,17 @@ export function template(): ProposalData {
     website: 'www.shaffedits.com',
     show: {
       cover: true, hello: true, strategy: true, scope: true, process: true,
-      content: true, ads: true, seo: false, gads: false, web: false, brand: false,
+      content: true, smm: false, ads: true, seo: false, gads: false, web: false, brand: false,
       investment: true, close: true,
     },
   }
+}
+
+/** Proposals saved while Content and Social Media were one service get the separate Content title back. */
+function fixContent(b: PlanBlock): PlanBlock {
+  return b.heading === 'Content Creation & Social Media Management'
+    ? { ...b, heading: 'Content Creation', label: b.label.replace('Content creation & social media', 'Content creation') }
+    : b
 }
 
 /** Fill in anything an older saved proposal is missing. */
@@ -304,7 +337,7 @@ export function withDefaults(d: Partial<ProposalData>): ProposalData {
   const t = template()
   return {
     ...t, ...d,
-    content: { ...t.content, ...d.content }, ads: { ...t.ads, ...d.ads }, seo: { ...t.seo, ...d.seo },
+    content: fixContent({ ...t.content, ...d.content }), smm: { ...t.smm, ...d.smm }, ads: { ...t.ads, ...d.ads }, seo: { ...t.seo, ...d.seo },
     gads: { ...t.gads, ...d.gads }, web: { ...t.web, ...d.web }, brand: { ...t.brand, ...d.brand },
     show: { ...t.show, ...d.show },
   }
