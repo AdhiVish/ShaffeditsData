@@ -17,7 +17,9 @@ import { CalendarConnect, useFinishCalendarConnect } from './CalendarConnect'
 import Content from './Content'
 import ContentCalendar from './ContentCalendar'
 import { PhoneAppButtons } from './PhoneApp'
-import { IconCalendar, IconClientCal, IconContent, IconHome, IconMoon, IconOut, IconSun, IconTasks, IconTeam } from './icons'
+import { IconCalendar, IconClientCal, IconContent, IconHome, IconMoon, IconOut, IconProposal, IconSun, IconTasks, IconTeam } from './icons'
+import { canSeeProposals } from './proposalData'
+import Proposals from './Proposals'
 import { getTheme, setTheme, type Theme } from '../theme'
 import { now, RM, toast } from './lib'
 import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
@@ -36,6 +38,7 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'clients', label: 'Client calendar', icon: <IconClientCal /> },
   { tab: 'attendance', label: 'Attendance', icon: <IconCalendar /> },
   { tab: 'team', label: 'Team', icon: <IconTeam /> },
+  { tab: 'proposals', label: 'Proposals', icon: <IconProposal /> },
 ]
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
 const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
@@ -44,14 +47,14 @@ const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const
 
 /** Side rail (computers) or floating dock (phones): same items, different shape. */
 function NavItems({ kind, onPick }: { kind: 'rail' | 'dock'; onPick: (t: Tab) => void }) {
-  const { ui, tasks, members, leavePending, calOwner } = useStore()
+  const { me, ui, tasks, members, leavePending, calOwner } = useStore()
   const g = remGroups(tasks)
   const badge: Partial<Record<Tab, number>> = {
     tasks: g.late.length + g.today.length,
     team: members.filter((m) => m.status === 'pending').length,
     attendance: leavePending,
   }
-  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner))
+  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner) && (s.tab !== 'proposals' || canSeeProposals(me)))
   return (
     <>
       {list.map((s) => {
@@ -160,19 +163,19 @@ function App() {
 
   function pick(tab: Tab) {
     setMenu(false)
-    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
-    set({ tab, editId: null, taskEdit: null, delArm: false, from: null }, true)
+    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
+    set({ tab, editId: null, taskEdit: null, propId: null, delArm: false, from: null }, true)
     window.scrollTo(0, 0)
   }
 
   // Pages slide in from the side you're heading to; opening a task or entry slides in from the right.
   const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
   useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
-  const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null)
-  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
+  const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null) || (ui.tab === 'proposals' && ui.propId !== null)
+  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
@@ -180,6 +183,7 @@ function App() {
   else if (ui.tab === 'content') page = <Content />
   else if (ui.tab === 'clients') page = calOwner ? <ContentCalendar /> : <Overview />
   else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
+  else if (ui.tab === 'proposals') page = <Proposals />
   else page = ui.teamSub === 'approvals' ? <Approvals /> : ui.teamSub === 'activity' ? <Activity /> : <People />
 
   return (
@@ -256,7 +260,7 @@ function App() {
             </div>
           )}
 
-          <main id="app" ref={main}>
+          <main id="app" ref={main} className={ui.tab === 'proposals' ? 'wide' : undefined}>
             {tasksErr && <p className="note" role="alert" style={{ marginBottom: 14, color: 'var(--bad)' }}>{tasksErr}</p>}
             {!ready ? <Skeleton /> : (
               <AnimatePresence mode="wait" initial={false}>
@@ -265,7 +269,7 @@ function App() {
                 </motion.div>
               </AnimatePresence>
             )}
-            <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>
+            {ui.tab !== 'proposals' && <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>}
           </main>
         </div>
 

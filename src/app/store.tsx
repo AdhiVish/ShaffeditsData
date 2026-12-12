@@ -4,6 +4,7 @@ import * as api from '../supa'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { iso, isDone, isoToOff, SERV, toast } from './lib'
+import { canSeeProposals } from './proposalData'
 import { parsePath, pathFor, type AttSub, type Tab, type TaskSub, type TeamSub } from './nav'
 
 export type { AttSub, Tab, TaskSub, TeamSub }
@@ -21,6 +22,7 @@ export interface UI {
   teamSub: TeamSub
   attSub: AttSub
   taskSub: TaskSub
+  propId: number | null
   from: Tab | null
   /** 't12' or 'c34' while a just-created task/entry is still a draft (shows Cancel + Assign/Save). */
   fresh: string | null
@@ -59,6 +61,7 @@ function useStoreValue(me: Profile) {
   // Where you are comes from the address bar (/tasks/12, /team/activity, ...).
   const start = parsePath()
   if (start.tab === 'team' && !full) start.tab = 'overview'
+  if (start.tab === 'proposals' && !canSeeProposals(me)) start.tab = 'overview'
   start.attSub = fixAtt(start.attSub, me.is_owner)
   if (start.tab === 'clients' && !calOwner) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
@@ -69,11 +72,12 @@ function useStoreValue(me: Profile) {
   useEffect(() => {
     const path = pathFor(ui)
     if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
-  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub, ui.attSub, ui.taskSub]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub, ui.attSub, ui.taskSub, ui.propId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setUI((s) => {
       const p = parsePath()
       if (p.tab === 'team' && !full) p.tab = 'overview'
+      if (p.tab === 'proposals' && !canSeeProposals(me)) p.tab = 'overview'
       p.attSub = fixAtt(p.attSub, me.is_owner)
       if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
       return { ...s, ...p, delArm: false, anim: s.anim + 1 }

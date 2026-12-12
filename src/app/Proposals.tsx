@@ -1,0 +1,659 @@
+// Proposals (Founder and Developer): client proposals built from the Shaff Edits template.
+// The side panel holds every editable part; the preview beside it is the PDF, page by page.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import '../styles/proposals.css'
+import { toast } from './lib'
+import {
+  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGES, periodDate, saveProposal, storageMode, template,
+  type Item, type PageKey, type Plan, type PlanBlock, type Proposal, type ProposalData,
+} from './proposalData'
+import { useStore } from './store'
+
+const BASE = import.meta.env.BASE_URL
+const LOGO_W = BASE + 'proposal/shaffedits-white.png'
+
+function nextPeriod(): [string, string] {
+  const d = new Date()
+  const from = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+  const to = new Date(d.getFullYear(), d.getMonth() + 4, 0)
+  const f = (x: Date) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0')
+  return [f(from), f(to)]
+}
+const ago = (s: string) => new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+export default function Proposals() {
+  const { ui, set } = useStore()
+  const [list, setList] = useState<Proposal[] | null>(null)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    listProposals().then(setList).catch((e) => { setErr(e?.message || 'Could not load proposals.'); setList([]) })
+  }, [])
+
+  const open = (id: number | null) => { set({ propId: id }, true); window.scrollTo(0, 0) }
+
+  if (!list) return <p className="note">Loading proposals…</p>
+  if (ui.propId !== null) {
+    const p = list.find((x) => x.id === ui.propId)
+    if (!p) return (
+      <div className="acts"><p className="note">This proposal was not found. It may have been deleted.</p>
+        <button className="btn ghost" onClick={() => open(null)}>← All proposals</button></div>
+    )
+    return (
+      <Editor
+        key={p.id}
+        p={p}
+        onBack={() => open(null)}
+        onSaved={(np) => setList((l) => (l || []).map((x) => (x.id === np.id ? np : x)))}
+        onDeleted={() => { setList((l) => (l || []).filter((x) => x.id !== p.id)); open(null) }}
+      />
+    )
+  }
+
+  async function add(from?: Proposal) {
+    try {
+      let d: ProposalData
+      if (from) d = { ...structuredClone(from.data), client: from.data.client ? from.data.client + ' (copy)' : '' }
+      else { d = template(); [d.periodFrom, d.periodTo] = nextPeriod() }
+      const p = await createProposal(d)
+      setList((l) => [p, ...(l || [])])
+      open(p.id)
+    } catch (e) { toast('Could not create it: ' + ((e as Error)?.message || 'try again.')) }
+  }
+
+  return (
+    <div className="pp-list">
+      <div className="pp-list-head">
+        <div>
+          <h2>Client proposals</h2>
+          <p>Start from the Shaff Edits monthly proposal, change anything in the side panel and download it as a PDF.</p>
+        </div>
+        <button className="btn" onClick={() => add()}>+ New proposal</button>
+      </div>
+      {err && <p className="note" role="alert" style={{ color: 'var(--bad)' }}>{err}</p>}
+      {storageMode() === 'local' && <p className="note">Saved in this browser only until supabase/12_proposals.sql is run.</p>}
+      <div className="cards pp-cards">
+        {list.length ? list.map((p) => (
+          <div key={p.id} className="card pp-card" role="button" tabIndex={0} onClick={() => open(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') open(p.id) }}>
+            <div className="pp-mini" aria-hidden="true"><span className="d" /><b>Monthly<br />Proposal<i>.</i></b></div>
+            <div className="pp-card-b">
+              <h3>{p.client || 'Untitled proposal'}</h3>
+              <div className="sub">{p.data.periodFrom ? periodDate(p.data.periodFrom) + ' – ' + periodDate(p.data.periodTo) : 'No period set'}</div>
+              <div className="sub">Edited {ago(p.updated_at)}</div>
+              <button className="btn ghost pp-dup" onClick={(e) => { e.stopPropagation(); add(p) }}>Duplicate</button>
+            </div>
+          </div>
+        )) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>No proposals yet. Tap + New proposal to start one from the template.</p>}
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- editor
+
+function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => void; onSaved: (p: Proposal) => void; onDeleted: () => void }) {
+  const [d, setD] = useState<ProposalData>(p.data)
+  const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [delArm, setDelArm] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  const pageRefs = useRef<Partial<Record<PageKey, HTMLDivElement | null>>>({})
+
+  const up = (patch: Partial<ProposalData>) => { setD((x) => ({ ...x, ...patch })); setDirty(true) }
+
+  async function save() {
+    if (saving) return
+    setSaving(true)
+    try {
+      const at = await saveProposal(p.id, d)
+      onSaved({ ...p, client: d.client, data: d, updated_at: at })
+      setDirty(false)
+      toast('Proposal saved.')
+    } catch (e) { toast('Could not save: ' + ((e as Error)?.message || 'check your connection.')) } finally { setSaving(false) }
+  }
+
+  // Ctrl/Cmd+S saves; leaving with unsaved changes asks first.
+  const saveRef = useRef(save)
+  saveRef.current = save
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveRef.current() } }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  function back() {
+    if (dirty && !confirm('You have unsaved changes. Leave without saving?')) return
+    onBack()
+  }
+
+  async function remove() {
+    if (!delArm) { setDelArm(true); setTimeout(() => setDelArm(false), 4000); return }
+    try { await deleteProposal(p.id); toast('Proposal deleted.'); onDeleted() } catch { toast('Could not delete it. Try again.') }
+  }
+
+  function pdf() {
+    setPrinting(true)
+    const title = document.title
+    document.title = 'Shaff Edits Proposal' + (d.client ? ' - ' + d.client : '')
+    // Let the print copy lay out (and fit its titles) before the print dialog opens.
+    setTimeout(() => {
+      const done = () => { document.title = title; setPrinting(false); window.removeEventListener('afterprint', done) }
+      window.addEventListener('afterprint', done)
+      window.print()
+    }, 250)
+  }
+
+  // Keep the action bar and side panel just under the page's title bar while scrolling.
+  useLayoutEffect(() => {
+    const top = document.querySelector<HTMLElement>('header.top')
+    if (!top) return
+    const put = () => document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px')
+    put()
+    const ro = new ResizeObserver(put)
+    ro.observe(top)
+    return () => ro.disconnect()
+  }, [])
+
+  const jump = (k: PageKey) => {
+    const el = pageRefs.current[k]
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  return (
+    <div className="pp-ed">
+      <div className="pp-bar">
+        <button className="btn ghost" onClick={back}>← All proposals</button>
+        <span className={'pp-state' + (dirty ? ' on' : '')}>{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
+        <div className="pp-bar-r">
+          <button className={'btn ghost pp-del' + (delArm ? ' armed' : '')} onClick={remove}>{delArm ? 'Tap again to delete' : 'Delete'}</button>
+          <button className="btn ghost" onClick={pdf} disabled={printing}>Download PDF</button>
+          <button className="btn" onClick={save} disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save'}</button>
+        </div>
+      </div>
+      <div className="pp-wrap">
+        <Side d={d} up={up} jump={jump} />
+        <Preview d={d} pageRefs={pageRefs} />
+      </div>
+      {printing && createPortal(<div className="pp-print"><Doc d={d} /></div>, document.body)}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- side panel
+
+type Up = (patch: Partial<ProposalData>) => void
+
+function Sec({ k, title, d, up, jump, children, open }: { k?: PageKey; title: string; d: ProposalData; up: Up; jump: (k: PageKey) => void; children: ReactNode; open?: boolean }) {
+  const on = k ? d.show[k] : true
+  return (
+    <details className={'pp-sec' + (on ? '' : ' off')} open={open} onToggle={(e) => { if ((e.target as HTMLDetailsElement).open && k) jump(k) }}>
+      <summary>
+        <span>{title}</span>
+        {k && (
+          <label className="pp-show" onClick={(e) => e.stopPropagation()} title="Include this page in the proposal">
+            <input type="checkbox" checked={on} onChange={(e) => up({ show: { ...d.show, [k]: e.target.checked } })} />
+            <span>{on ? 'Shown' : 'Hidden'}</span>
+          </label>
+        )}
+      </summary>
+      <div className="pp-sec-b">{children}</div>
+    </details>
+  )
+}
+
+function F({ label, value, onChange, area, placeholder, type }: { label: string; value: string; onChange: (v: string) => void; area?: boolean; placeholder?: string; type?: string }) {
+  return (
+    <label className="pp-f">
+      <span>{label}</span>
+      {area
+        ? <textarea value={value} placeholder={placeholder} rows={3} onChange={(e) => onChange(e.target.value)} />
+        : <input type={type || 'text'} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />}
+    </label>
+  )
+}
+
+function move<T>(a: T[], i: number, j: number): T[] {
+  if (j < 0 || j >= a.length) return a
+  const b = a.slice(); const [x] = b.splice(i, 1); b.splice(j, 0, x); return b
+}
+
+function Items({ value, onChange, what, max = 12, titleLabel = 'Title', textLabel = 'Text' }: { value: Item[]; onChange: (v: Item[]) => void; what: string; max?: number; titleLabel?: string; textLabel?: string }) {
+  const set = (i: number, patch: Partial<Item>) => onChange(value.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  return (
+    <div className="pp-items">
+      {value.map((x, i) => (
+        <div key={i} className="pp-item">
+          <div className="pp-item-h">
+            <b>{what} {i + 1}</b>
+            <span>
+              <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => onChange(move(value, i, i - 1))}>↑</button>
+              <button type="button" aria-label="Move down" disabled={i === value.length - 1} onClick={() => onChange(move(value, i, i + 1))}>↓</button>
+              <button type="button" aria-label={'Remove ' + what.toLowerCase()} onClick={() => onChange(value.filter((_, j) => j !== i))}>✕</button>
+            </span>
+          </div>
+          <F label={titleLabel} value={x.title} onChange={(v) => set(i, { title: v })} />
+          <F label={textLabel} value={x.text} area onChange={(v) => set(i, { text: v })} />
+        </div>
+      ))}
+      {value.length < max && <button type="button" className="pp-add" onClick={() => onChange([...value, { title: '', text: '' }])}>+ Add {what.toLowerCase()}</button>}
+    </div>
+  )
+}
+
+function Plans({ b, onChange }: { b: PlanBlock; onChange: (b: PlanBlock) => void }) {
+  const set = (patch: Partial<PlanBlock>) => onChange({ ...b, ...patch })
+  const setPlan = (i: number, patch: Partial<Plan>) => set({ plans: b.plans.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
+  return (
+    <>
+      <F label="Page title" value={b.heading} onChange={(v) => set({ heading: v })} />
+      <F label="Line under the title" value={b.intro} onChange={(v) => set({ intro: v })} />
+      <F label="Table label" value={b.label} onChange={(v) => set({ label: v })} />
+      <div className="pp-two">
+        <label className="pp-f"><span>Recommended</span>
+          <select value={b.recommended} onChange={(e) => set({ recommended: +e.target.value })}>
+            <option value={-1}>None</option>
+            {b.plans.map((x, i) => <option key={i} value={i}>{x.name || 'Option ' + (i + 1)}</option>)}
+          </select>
+        </label>
+        <label className="pp-f"><span>Client's pick (Investment)</span>
+          <select value={b.selected} onChange={(e) => set({ selected: +e.target.value })}>
+            <option value={-1}>Not included</option>
+            {b.plans.map((x, i) => <option key={i} value={i}>{x.name || 'Option ' + (i + 1)}</option>)}
+          </select>
+        </label>
+      </div>
+      {b.plans.map((x, i) => (
+        <div key={i} className="pp-item">
+          <div className="pp-item-h">
+            <b>{x.name || 'Option ' + (i + 1)}</b>
+            <span>
+              <button type="button" aria-label="Move left" disabled={i === 0} onClick={() => set({ plans: move(b.plans, i, i - 1) })}>←</button>
+              <button type="button" aria-label="Move right" disabled={i === b.plans.length - 1} onClick={() => set({ plans: move(b.plans, i, i + 1) })}>→</button>
+              {b.plans.length > 1 && <button type="button" aria-label="Remove option" onClick={() => set({
+                plans: b.plans.filter((_, j) => j !== i),
+                recommended: b.recommended === i ? -1 : b.recommended > i ? b.recommended - 1 : b.recommended,
+                selected: b.selected === i ? -1 : b.selected > i ? b.selected - 1 : b.selected,
+              })}>✕</button>}
+            </span>
+          </div>
+          <div className="pp-two">
+            <F label="Name" value={x.name} onChange={(v) => setPlan(i, { name: v })} />
+            <label className="pp-f"><span>Price per month (₹)</span>
+              <input type="number" min={0} step={500} inputMode="numeric" placeholder="Empty shows —" value={x.price ?? ''}
+                onChange={(e) => setPlan(i, { price: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+            </label>
+          </div>
+          <label className="pp-f"><span>What's included (one per line)</span>
+            <textarea rows={Math.min(10, Math.max(4, x.items.length + 1))} value={x.items.join('\n')} onChange={(e) => setPlan(i, { items: e.target.value.split('\n') })} />
+          </label>
+          <F label="Small print at the bottom (optional)" value={x.foot} onChange={(v) => setPlan(i, { foot: v })} />
+        </div>
+      ))}
+      {b.plans.length < 4 && <button type="button" className="pp-add" onClick={() => set({ plans: [...b.plans, { name: 'Option ' + (b.plans.length + 1), price: null, items: [], foot: '' }] })}>+ Add option</button>}
+      <p className="pp-h">Notes under the table</p>
+      <Items value={b.notes} onChange={(v) => set({ notes: v })} what="Note" max={5} titleLabel="Label" />
+    </>
+  )
+}
+
+function Logos({ d, up }: { d: ProposalData; up: Up }) {
+  const input = useRef<HTMLInputElement>(null)
+  async function add(files: FileList | null) {
+    if (!files) return
+    const out: string[] = []
+    for (const f of Array.from(files).slice(0, 4 - d.logos.length)) {
+      try { out.push(await logoFromFile(f)) } catch { toast(f.name + ' is not an image.') }
+    }
+    if (out.length) up({ logos: [...d.logos, ...out] })
+  }
+  return (
+    <div className="pp-f">
+      <span>Client logos (up to 4, PNG with a clear background works best)</span>
+      <div className="pp-logos">
+        {d.logos.map((src, i) => (
+          <div key={i} className="pp-logo">
+            <img src={src} alt={'Logo ' + (i + 1)} />
+            <span>
+              <button type="button" aria-label="Move left" disabled={i === 0} onClick={() => up({ logos: move(d.logos, i, i - 1) })}>←</button>
+              <button type="button" aria-label="Remove logo" onClick={() => up({ logos: d.logos.filter((_, j) => j !== i) })}>✕</button>
+            </span>
+          </div>
+        ))}
+        {d.logos.length < 4 && <button type="button" className="pp-logo add" onClick={() => input.current?.click()}>+ Add logo</button>}
+      </div>
+      <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = '' }} />
+    </div>
+  )
+}
+
+function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: PageKey) => void }) {
+  const sp = { d, up, jump }
+  const list = (a: string[], i: number, v: string) => a.map((x, j) => (j === i ? v : x))
+  return (
+    <aside className="pp-side" aria-label="Customise the proposal">
+      <Sec title="Client & details" {...sp} open>
+        <F label="Client name" value={d.client} placeholder="e.g. Mr. Uzayr" onChange={(v) => up({ client: v })} />
+        <div className="pp-two">
+          <F label="Period from" type="date" value={d.periodFrom} onChange={(v) => up({ periodFrom: v })} />
+          <F label="Period to" type="date" value={d.periodTo} onChange={(v) => up({ periodTo: v })} />
+        </div>
+        <Logos d={d} up={up} />
+        <F label="Header on every page" value={d.header} onChange={(v) => up({ header: v })} />
+        <div className="pp-two">
+          <F label="Email" value={d.email} onChange={(v) => up({ email: v })} />
+          <F label="Website" value={d.website} onChange={(v) => up({ website: v })} />
+        </div>
+      </Sec>
+      <Sec k="cover" title="Cover" {...sp}>
+        <F label="Title (each word on its own line)" value={d.coverTitle} onChange={(v) => up({ coverTitle: v })} />
+        <F label="Subtitle" value={d.coverSub} onChange={(v) => up({ coverSub: v })} />
+      </Sec>
+      <Sec k="hello" title="Hello" {...sp}>
+        <F label="Title" value={d.helloTitle} onChange={(v) => up({ helloTitle: v })} />
+        <F label="Tagline" value={d.tagline} onChange={(v) => up({ tagline: v })} />
+        <F label="Before the logos" value={d.planFor} onChange={(v) => up({ planFor: v })} />
+      </Sec>
+      <Sec k="strategy" title="Strategy" {...sp}>
+        <F label="Title" value={d.strategyTitle} onChange={(v) => up({ strategyTitle: v })} />
+        <F label="Line under the title" value={d.strategyIntro} area onChange={(v) => up({ strategyIntro: v })} />
+        <p className="pp-h">Lime box</p>
+        <F label="Small label" value={d.coreLabel} onChange={(v) => up({ coreLabel: v })} />
+        <F label="Big word" value={d.coreWord} onChange={(v) => up({ coreWord: v })} />
+        <F label="Text" value={d.coreText} area onChange={(v) => up({ coreText: v })} />
+        <p className="pp-h">Pillars</p>
+        <Items value={d.pillars} onChange={(v) => up({ pillars: v })} what="Pillar" max={4} />
+      </Sec>
+      <Sec k="scope" title="Scope" {...sp}>
+        <F label="Title" value={d.scopeTitle} onChange={(v) => up({ scopeTitle: v })} />
+        <F label="Bold line" value={d.scopeLead} onChange={(v) => up({ scopeLead: v })} />
+        <F label="Text" value={d.scopeText} area onChange={(v) => up({ scopeText: v })} />
+        <p className="pp-h">Services</p>
+        <Items value={d.scope} onChange={(v) => up({ scope: v })} what="Service" max={8} />
+      </Sec>
+      <Sec k="process" title="Process" {...sp}>
+        <F label="Title" value={d.processTitle} onChange={(v) => up({ processTitle: v })} />
+        <F label="Line under the title" value={d.processIntro} onChange={(v) => up({ processIntro: v })} />
+        <F label="Small caps line" value={d.processSub} onChange={(v) => up({ processSub: v })} />
+        <p className="pp-h">Steps</p>
+        <Items value={d.process} onChange={(v) => up({ process: v })} what="Step" max={6} />
+      </Sec>
+      <Sec k="content" title="Content Creation" {...sp}>
+        <Plans b={d.content} onChange={(b) => up({ content: b })} />
+      </Sec>
+      <Sec k="ads" title="Meta Ads" {...sp}>
+        <Plans b={d.ads} onChange={(b) => up({ ads: b })} />
+      </Sec>
+      <Sec k="investment" title="Investment" {...sp}>
+        <F label="Title" value={d.investTitle} onChange={(v) => up({ investTitle: v })} />
+        <F label="Line under the title" value={d.investIntro} onChange={(v) => up({ investIntro: v })} />
+        <F label="Note under the table" value={d.investNote} area onChange={(v) => up({ investNote: v })} />
+        <p className="pp-note">The rows come from the client's pick and price in Content Creation and Meta Ads. The total adds them up.</p>
+      </Sec>
+      <Sec k="close" title="Let's make it" {...sp}>
+        <div className="pp-two">
+          <F label="Title, line 1" value={d.closeTitle1} onChange={(v) => up({ closeTitle1: v })} />
+          <F label="Title, line 2" value={d.closeTitle2} onChange={(v) => up({ closeTitle2: v })} />
+        </div>
+        <p className="pp-h">Next steps</p>
+        {d.steps.map((s, i) => <F key={i} label={'Step ' + (i + 1)} value={s} onChange={(v) => up({ steps: list(d.steps, i, v) })} />)}
+        <p className="pp-h">Payment</p>
+        <F label="Label" value={d.splitsLabel} onChange={(v) => up({ splitsLabel: v })} />
+        {d.splits.map((s, i) => (
+          <div key={i} className="pp-item">
+            <div className="pp-two">
+              <F label="Share" value={s.pct} onChange={(v) => up({ splits: d.splits.map((x, j) => (j === i ? { ...x, pct: v } : x)) })} />
+              <F label="Name" value={s.title} onChange={(v) => up({ splits: d.splits.map((x, j) => (j === i ? { ...x, title: v } : x)) })} />
+            </div>
+            <F label="When it's due" value={s.text} area onChange={(v) => up({ splits: d.splits.map((x, j) => (j === i ? { ...x, text: v } : x)) })} />
+          </div>
+        ))}
+        <F label="Note at the bottom" value={d.closeNote} area onChange={(v) => up({ closeNote: v })} />
+      </Sec>
+    </aside>
+  )
+}
+
+// ---------------------------------------------------------------- preview + pages
+
+const PAGE_W = 794 // A4 at 96 dpi
+const PAGE_H = 1123
+
+function Preview({ d, pageRefs }: { d: ProposalData; pageRefs: React.MutableRefObject<Partial<Record<PageKey, HTMLDivElement | null>>> }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(0.6)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const fit = () => setScale(Math.min(1, el.clientWidth / PAGE_W))
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const shown = PAGES.filter(([k]) => d.show[k])
+  return (
+    <div className="pp-prev" ref={box}>
+      {!shown.length && <p className="note">Every page is hidden. Switch one on in the side panel.</p>}
+      {shown.map(([k, label], i) => (
+        <div key={k} className="pp-slot" ref={(el) => { pageRefs.current[k] = el }} style={{ height: PAGE_H * scale + 22 }}>
+          <span className="pp-slot-l">{i + 1} · {label}</span>
+          <div className="pp-scale" style={{ transform: `scale(${scale})` }}><Page k={k} d={d} n={i + 1} /></div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Doc({ d }: { d: ProposalData }) {
+  return <>{PAGES.filter(([k]) => d.show[k]).map(([k], i) => <Page key={k} k={k} d={d} n={i + 1} />)}</>
+}
+
+/** One line of display type, shrunk until it fits the page width. */
+function Fit({ max, children, className, dep }: { max: number; children: ReactNode; className?: string; dep: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const run = () => {
+      el.style.fontSize = max + 'px'
+      const w = el.clientWidth, sw = el.scrollWidth
+      if (w && sw > w) el.style.fontSize = Math.floor((max * w) / sw) + 'px'
+    }
+    run()
+    document.fonts?.ready.then(run)
+  }, [max, dep])
+  return <div ref={ref} className={'pp-fit ' + (className || '')} style={{ fontSize: max }}>{children}</div>
+}
+
+const Dot = ({ c }: { c: 'lime' | 'blue' }) => <span className={'pp-dot ' + c} />
+const nn = (i: number) => String(i).padStart(2, '0')
+
+function Head({ d, n }: { d: ProposalData; n: number }) {
+  return (
+    <>
+      <div className="pg-head"><span>Shaff Edits</span><span>{d.header}</span></div>
+      <div className="pg-sec">Section {nn(n)}</div>
+    </>
+  )
+}
+
+function Page({ k, d, n }: { k: PageKey; d: ProposalData; n: number }) {
+  if (k === 'cover') return <Cover d={d} />
+  if (k === 'hello') return (
+    <section className="pg white">
+      <Head d={d} n={n} />
+      <Fit max={190} dep={d.helloTitle} className="pg-hello">{d.helloTitle}<Dot c="blue" /></Fit>
+      <p className="pg-tag">{d.tagline}</p>
+      <div className="pg-for">
+        <span>{d.planFor}</span>
+        {d.logos.length ? d.logos.map((s, i) => <img key={i} src={s} alt="" />) : <em>{d.client || 'Client logo'}</em>}
+      </div>
+      <div className="pg-rule" />
+    </section>
+  )
+  if (k === 'strategy') return (
+    <section className="pg black">
+      <Head d={d} n={n} />
+      <Fit max={168} dep={d.strategyTitle} className="pg-title">{d.strategyTitle}<Dot c="lime" /></Fit>
+      <p className="pg-intro">{d.strategyIntro}</p>
+      <div className="pg-core">
+        <div><small>{d.coreLabel}</small><Fit max={84} dep={d.coreWord} className="pg-core-w">{d.coreWord}</Fit></div>
+        <p>{d.coreText}</p>
+      </div>
+      <Rows items={d.pillars} cls="pillars" />
+    </section>
+  )
+  if (k === 'scope') return (
+    <section className="pg white">
+      <Head d={d} n={n} />
+      <div className="pg-scope-top">
+        <Fit max={160} dep={d.scopeTitle} className="pg-title">{d.scopeTitle}<Dot c="blue" /></Fit>
+        <p><b>{d.scopeLead}</b> {d.scopeText}</p>
+      </div>
+      <div className="pg-grid">
+        {d.scope.map((x, i) => <div key={i}><h3>{x.title}</h3><p>{x.text}</p></div>)}
+      </div>
+    </section>
+  )
+  if (k === 'process') return (
+    <section className="pg white">
+      <Head d={d} n={n} />
+      <Fit max={168} dep={d.processTitle} className="pg-title">{d.processTitle}<Dot c="blue" /></Fit>
+      <p className="pg-intro blue">{d.processIntro}</p>
+      <p className="pg-caps">{d.processSub}</p>
+      <Rows items={d.process} cls="steps" />
+    </section>
+  )
+  if (k === 'content') return <PlansPage b={d.content} d={d} n={n} bg="lime" />
+  if (k === 'ads') return <PlansPage b={d.ads} d={d} n={n} bg="white" />
+  if (k === 'investment') return <Invest d={d} n={n} />
+  return <Close d={d} n={n} />
+}
+
+function Rows({ items, cls }: { items: Item[]; cls: string }) {
+  return (
+    <div className={'pg-rows ' + cls}>
+      {items.map((x, i) => (
+        <div key={i} className="pg-row">
+          <b className="pg-num">{nn(i + 1)}</b>
+          <Fit max={50} dep={x.title} className="pg-row-t">{x.title}</Fit>
+          <p>{x.text}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Cover({ d }: { d: ProposalData }) {
+  const words = d.coverTitle.trim().split(/\s+/).filter(Boolean)
+  return (
+    <section className="pg black cover">
+      <span className="pg-ball" />
+      <Fit max={150} dep={d.coverTitle} className="pg-cover-t">
+        {words.map((w, i) => <span key={i}>{w}{i === words.length - 1 && <Dot c="lime" />}{i < words.length - 1 && <br />}</span>)}
+      </Fit>
+      <p className="pg-cover-s">{d.coverSub}</p>
+      <div className="pg-foot">
+        <div><small>Prepared for</small><b>{d.client || '—'}</b></div>
+        <div className="mid"><small>Prepared by</small><img src={LOGO_W} alt="Shaff Edits" /></div>
+        <div className="r"><small>Period</small><b>{d.periodFrom ? periodDate(d.periodFrom) + ' – ' + periodDate(d.periodTo) : '—'}</b></div>
+      </div>
+    </section>
+  )
+}
+
+const COLS = ['c-white', 'c-black', 'c-blue', 'c-white']
+
+function PlansPage({ b, d, n, bg }: { b: PlanBlock; d: ProposalData; n: number; bg: 'lime' | 'white' }) {
+  return (
+    <section className={'pg ' + bg}>
+      <Head d={d} n={n} />
+      <Fit max={132} dep={b.heading} className="pg-title">{b.heading}<Dot c="blue" /></Fit>
+      <p className="pg-intro">{b.intro}</p>
+      <div className="pg-plans">
+        <div className="pg-plans-h"><span>{b.label}</span><span>Monthly</span></div>
+        <div className="pg-plans-b" style={{ gridTemplateColumns: `repeat(${b.plans.length}, 1fr)` }}>
+          {b.plans.map((x, i) => (
+            <div key={i} className={'pg-plan ' + COLS[i]}>
+              <h4>{x.name}</h4>
+              <div className="pg-badge-slot">{b.recommended === i && <span className="pg-badge">Recommended</span>}</div>
+              <div className="pg-price"><span className="rs">₹</span>{money(x.price)}</div>
+              <small>per month</small>
+              <ul>{x.items.filter((s) => s.trim()).map((s, j) => <li key={j}>{s}</li>)}</ul>
+              {x.foot && <p className="pg-plan-f">{x.foot}</p>}
+            </div>
+          ))}
+        </div>
+      </div>
+      {!!b.notes.length && (
+        <div className="pg-notes">
+          {b.notes.map((x, i) => <div key={i}><b>{x.title}</b><span>{x.text}</span></div>)}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Invest({ d, n }: { d: ProposalData; n: number }) {
+  const rows = ([['content', d.content], ['ads', d.ads]] as Array<[PageKey, PlanBlock]>)
+    .filter(([k, b]) => d.show[k] && b.selected >= 0 && b.plans[b.selected])
+    .map(([, b]) => ({ name: b.heading, plan: b.plans[b.selected] }))
+  const total = rows.length && rows.every((r) => r.plan.price !== null) ? rows.reduce((s, r) => s + (r.plan.price || 0), 0) : null
+  return (
+    <section className="pg lime">
+      <Head d={d} n={n} />
+      <Fit max={160} dep={d.investTitle} className="pg-title">{d.investTitle}<Dot c="blue" /></Fit>
+      <p className="pg-intro">{d.investIntro}</p>
+      <div className="pg-inv">
+        <div className="pg-inv-h">Monthly</div>
+        {rows.map((r, i) => (
+          <div key={i} className="pg-inv-r"><b>{r.name}</b><span>{r.plan.name}</span><strong><span className="rs">₹</span>{money(r.plan.price)}</strong></div>
+        ))}
+        {!rows.length && <div className="pg-inv-r"><span>Pick the client's option under Content Creation or Meta Ads.</span></div>}
+        <div className="pg-inv-t"><b>Monthly total</b><strong><span className="rs">₹</span>{money(total)}</strong></div>
+      </div>
+      <p className="pg-small">{d.investNote}</p>
+    </section>
+  )
+}
+
+const Shake = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m11 17 2 2a1 1 0 1 0 3-3" /><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" />
+    <path d="m21 3 1 11h-2" /><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" /><path d="M3 4h8" />
+  </svg>
+)
+
+function Close({ d, n }: { d: ProposalData; n: number }) {
+  return (
+    <section className="pg blue close">
+      <Head d={d} n={n} />
+      <Fit max={150} dep={d.closeTitle1 + d.closeTitle2} className="pg-close-t"><span>{d.closeTitle1}</span><br /><span className="l">{d.closeTitle2}</span></Fit>
+      <div className="pg-hands">
+        <span className="box"><img src={LOGO_W} alt="Shaff Edits" /></span>
+        <span className="shake"><Shake /></span>
+        {d.logos.map((s, i) => <span key={i} className="box"><img className="wht" src={s} alt="" /></span>)}
+        {!d.logos.length && <span className="box"><em>{d.client || 'Client'}</em></span>}
+      </div>
+      <div className="pg-steps">
+        {d.steps.map((s, i) => <div key={i}><b>{nn(i + 1)}</b><span>{s}</span></div>)}
+      </div>
+      <div className="pg-split-l">{d.splitsLabel}</div>
+      <div className="pg-splits">
+        {d.splits.map((s, i) => <div key={i}><b>{s.pct}</b><span>{s.title}</span><p>{s.text}</p></div>)}
+      </div>
+      <div className="pg-close-f">
+        <p>{d.closeNote}</p>
+        <div><span>{d.email}</span><span>{d.website}</span></div>
+      </div>
+    </section>
+  )
+}
+

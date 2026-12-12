@@ -1,0 +1,271 @@
+// Client proposals (Founder only): the template, money formatting and saving.
+// Saved in the database once supabase/12_proposals.sql has been run; until then in this browser.
+import { isFull, sb } from '../supa'
+import type { Profile } from '../types'
+
+/** Who sees Proposals. For now the Founder and the Developer (Adhi); later Founder only:
+ *  then use `!!p && p.is_owner` here and public.is_true_owner() in 12_proposals.sql. */
+export function canSeeProposals(p: Profile | null): boolean {
+  return isFull(p)
+}
+
+export interface Item { title: string; text: string }
+export interface Plan { name: string; price: number | null; items: string[]; foot: string }
+export interface PlanBlock {
+  label: string
+  heading: string
+  intro: string
+  plans: Plan[]
+  /** Index of the plan marked RECOMMENDED, or -1. */
+  recommended: number
+  /** Index of the plan the client picked (shown on the Investment page), or -1 for none. */
+  selected: number
+  notes: Item[]
+}
+export interface Split { pct: string; title: string; text: string }
+
+export type PageKey = 'cover' | 'hello' | 'strategy' | 'scope' | 'process' | 'content' | 'ads' | 'investment' | 'close'
+export const PAGES: Array<[PageKey, string]> = [
+  ['cover', 'Cover'], ['hello', 'Hello'], ['strategy', 'Strategy'], ['scope', 'Scope'], ['process', 'Process'],
+  ['content', 'Content Creation'], ['ads', 'Meta Ads'], ['investment', 'Investment'], ['close', "Let's make it"],
+]
+
+export interface ProposalData {
+  client: string
+  periodFrom: string
+  periodTo: string
+  coverTitle: string
+  coverSub: string
+  header: string
+  helloTitle: string
+  tagline: string
+  planFor: string
+  /** Client logos as small data URLs. */
+  logos: string[]
+  strategyTitle: string
+  strategyIntro: string
+  coreLabel: string
+  coreWord: string
+  coreText: string
+  pillars: Item[]
+  scopeTitle: string
+  scopeLead: string
+  scopeText: string
+  scope: Item[]
+  processTitle: string
+  processIntro: string
+  processSub: string
+  process: Item[]
+  content: PlanBlock
+  ads: PlanBlock
+  investTitle: string
+  investIntro: string
+  investNote: string
+  closeTitle1: string
+  closeTitle2: string
+  steps: string[]
+  splitsLabel: string
+  splits: Split[]
+  closeNote: string
+  email: string
+  website: string
+  show: Record<PageKey, boolean>
+}
+
+export interface Proposal { id: number; client: string; data: ProposalData; updated_at: string }
+
+const items = (a: Array<[string, string]>): Item[] => a.map(([title, text]) => ({ title, text }))
+
+/** The Shaff Edits monthly proposal, as in "Proposal Mr Uzayr.pdf". */
+export function template(): ProposalData {
+  return {
+    client: '',
+    periodFrom: '',
+    periodTo: '',
+    coverTitle: 'Monthly Proposal',
+    coverSub: 'For content creation & Meta ads',
+    header: 'Monthly content creation & ads proposal',
+    helloTitle: 'Hello',
+    tagline: 'We make content people stop for.',
+    planFor: 'This is our plan for :',
+    logos: [],
+    strategyTitle: 'Strategy',
+    strategyIntro: 'Three pillars. One mission: make your brand impossible to ignore.',
+    coreLabel: 'The core of every pillar',
+    coreWord: 'Creativity',
+    coreText: 'Creativity is how each pillar works: it earns attention, invites a response and turns interest into action.',
+    pillars: items([
+      ['Awareness', "Be the brand they can't scroll past, and the one they remember tomorrow."],
+      ['Engagement', 'Content so good they comment, save and send it to the group chat.'],
+      ['Conversion', 'Turn "obsessed with this" into enquiries, bookings and sales.'],
+    ]),
+    scopeTitle: 'Scope',
+    scopeLead: 'Creatives for better results.',
+    scopeText: 'Everything below, delivered every month. Strategy, production and proof in one plan.',
+    scope: items([
+      ['Reels', 'Scroll-stopping videos, scripted, shot and edited so you never have to think about it.'],
+      ['Carousels', 'Deep-dive stories people actually swipe through, save and send.'],
+      ['Static Posts', 'Clean, on-brand posts that make your grid look like it has its life together.'],
+      ['Shoots', 'Batch production that turns one big day into a whole lot of content. On location or in studio, your call.'],
+      ['Stories', 'The unfiltered side of your brand, one tap at a time.'],
+      ['Performance Report', "What worked, what flopped and what we're doing next, in plain English."],
+    ]),
+    processTitle: 'Process',
+    processIntro: 'Creativity needs structure. This is ours.',
+    processSub: 'For content creation & Meta ads',
+    process: items([
+      ['Brief', 'We learn your brand, your audience and your goal, so every idea starts with a clear target.'],
+      ['Concept', 'Sharp hooks and scripts for posts and ads. You see the plan before we shoot.'],
+      ['Production', 'Shoots, edits and designs, all made in batches and all on brand.'],
+      ['Publish & promote', 'Posts go out on schedule and the right ones get ad budget behind them.'],
+      ['Optimise', "We track results, refresh weak ads and report what's next."],
+    ]),
+    content: {
+      label: 'Content creation · for Instagram',
+      heading: 'Content Creation',
+      intro: 'Strategy, production and proof in one plan.',
+      plans: [
+        { name: 'Option 1', price: null, items: ['8 reels', '3 static posts', '2 carousels', '3 stories', '1 shoot day', 'Monthly report'], foot: '' },
+        { name: 'Option 2', price: null, items: ['11 reels', '5 static posts', '4 carousels', '5 stories', '1 shoot day', 'Monthly report'], foot: '' },
+        { name: 'Option 3', price: null, items: ['14 reels', '7 static posts', '6 carousels', '7 stories', '2 shoot days', 'Monthly report'], foot: '' },
+      ],
+      recommended: 1,
+      selected: 1,
+      notes: items([['Timeline', 'Monthly plan']]),
+    },
+    ads: {
+      label: 'Meta ads · for Instagram',
+      heading: 'Meta Ads',
+      intro: 'Management fee and direct ad budget.',
+      plans: [
+        { name: 'Option 1', price: null, foot: 'Setup ₹2,500 (waived on 3 months)', items: [
+          'Direct ad budget: ₹7k – ₹15k / month', '2 campaigns · 1 ad set each · 6 ads live', '3 ads per ad set',
+          'Refresh 4 of your 6 ads every month, best 2 keep running', 'Ad copy & captions', 'Prospecting + retargeting',
+          'Weekly optimisation', 'Monthly report'] },
+        { name: 'Option 2', price: null, foot: 'Setup ₹3,500 (waived on 3 months)', items: [
+          'Direct ad budget: ₹15k – ₹25k / month', '2 campaigns · 2 ad sets each · 12 ads live', '3 ads per ad set',
+          'Refresh 8 of your 12 ads every month, best 4 keep running', 'Meta Pixel setup', 'Lookalike audiences',
+          '1 A/B test a month', 'Twice-weekly optimisation', 'Monthly report + call'] },
+        { name: 'Option 3', price: null, foot: 'Setup ₹5,000 (waived on 3 months)', items: [
+          'Direct ad budget: ₹25k – ₹50k / month', '3 campaigns · 2 ad sets each · 18 ads live', '3 ads per ad set',
+          'Refresh 10 of your 18 ads every month, best 8 keep running', 'Pixel + Conversions API', 'Full funnel + catalogue ads',
+          '2 A/B tests a month', '3× weekly checks', 'Fortnightly report + strategy call'] },
+      ],
+      recommended: 1,
+      selected: 1,
+      notes: items([
+        ['How it works', 'Campaign = the goal. Ad set = who sees it and the budget. Ads = the Reels, photos or carousels people see.'],
+        ['Not included', 'Ad budget, paid directly to Meta'],
+        ['Timeline', 'Monthly plan'],
+      ]),
+    },
+    investTitle: 'Investment',
+    investIntro: 'Your selected plan at a glance.',
+    investNote: 'Ad budgets are not included. They are paid directly to the ad platform.',
+    closeTitle1: 'Let’s',
+    closeTitle2: 'make it.',
+    steps: ['Package approval', 'Kick-off call', 'Production begins'],
+    splitsLabel: 'Monthly services',
+    splits: [
+      { pct: '50%', title: 'Advance', text: "Due on sign-off, to confirm the booking and start the month's work." },
+      { pct: '25%', title: 'Partial', text: 'Due in the middle of the month, once the work is live.' },
+      { pct: '25%', title: 'Balance', text: 'Due on the last day of the month, once the content is delivered.' },
+    ],
+    closeNote: 'Percentages apply to the respective package fee. Ad budgets are paid separately, directly to the platform.',
+    email: 'hi@shaffedits.com',
+    website: 'www.shaffedits.com',
+    show: { cover: true, hello: true, strategy: true, scope: true, process: true, content: true, ads: true, investment: true, close: true },
+  }
+}
+
+/** Fill in anything an older saved proposal is missing. */
+export function withDefaults(d: Partial<ProposalData>): ProposalData {
+  const t = template()
+  return { ...t, ...d, content: { ...t.content, ...d.content }, ads: { ...t.ads, ...d.ads }, show: { ...t.show, ...d.show } }
+}
+
+/** ₹1,25,000 (Indian grouping); a missing price shows as a dash, like the template. */
+export function money(n: number | null): string {
+  return n === null || !Number.isFinite(n) ? '—' : n.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+}
+
+/** "Dec 01/2026", as on the cover. */
+export function periodDate(s: string): string {
+  if (!s) return ''
+  const d = new Date(s + 'T00:00:00')
+  return d.toLocaleDateString('en-US', { month: 'short' }) + ' ' + String(d.getDate()).padStart(2, '0') + '/' + d.getFullYear()
+}
+
+/** Shrink an uploaded logo so proposals stay small enough to save. */
+export function logoFromFile(f: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(f)
+    const img = new Image()
+    img.onload = () => {
+      const max = 700
+      const k = Math.min(1, max / Math.max(img.width, img.height))
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(url)
+      resolve(c.toDataURL(f.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.9))
+    }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Not an image')) }
+    img.src = url
+  })
+}
+
+// ---- saving ----
+const KEY = 'shaff-proposals-v1'
+let mode: 'db' | 'local' = 'db'
+export const storageMode = () => mode
+
+function readLocal(): Proposal[] {
+  try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : [] } catch { return [] }
+}
+function writeLocal(list: Proposal[]) { localStorage.setItem(KEY, JSON.stringify(list)) }
+const missingTable = (e: unknown) => {
+  const x = e as { code?: string; message?: string } | null
+  return !!x && (x.code === '42P01' || x.code === 'PGRST205' || /relation .* does not exist|could not find the table/i.test(x.message || ''))
+}
+const FIELDS = 'id, client, data, updated_at'
+
+export async function listProposals(): Promise<Proposal[]> {
+  const r = await sb.from('proposals').select(FIELDS).order('updated_at', { ascending: false })
+  if (r.error) {
+    if (!missingTable(r.error)) throw r.error
+    mode = 'local'
+    return readLocal().sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))
+  }
+  mode = 'db'
+  return ((r.data as Proposal[]) || []).map((p) => ({ ...p, data: withDefaults(p.data) }))
+}
+
+export async function createProposal(data: ProposalData): Promise<Proposal> {
+  if (mode === 'local') {
+    const p: Proposal = { id: Date.now(), client: data.client, data, updated_at: new Date().toISOString() }
+    writeLocal([p, ...readLocal()])
+    return p
+  }
+  const r = await sb.from('proposals').insert({ client: data.client, data }).select(FIELDS).single()
+  if (r.error) throw r.error
+  return r.data as Proposal
+}
+
+export async function saveProposal(id: number, data: ProposalData): Promise<string> {
+  const at = new Date().toISOString()
+  if (mode === 'local') {
+    writeLocal(readLocal().map((p) => (p.id === id ? { ...p, client: data.client, data, updated_at: at } : p)))
+    return at
+  }
+  const r = await sb.from('proposals').update({ client: data.client, data }).eq('id', id).select('updated_at')
+  if (r.error) throw r.error
+  if (!r.data || !r.data.length) throw new Error('Not allowed')
+  return (r.data[0] as { updated_at: string }).updated_at || at
+}
+
+export async function deleteProposal(id: number) {
+  if (mode === 'local') { writeLocal(readLocal().filter((p) => p.id !== id)); return }
+  const r = await sb.from('proposals').delete().eq('id', id)
+  if (r.error) throw r.error
+}

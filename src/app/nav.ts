@@ -3,7 +3,7 @@
 import type { ContentKind } from '../types'
 
 /** 'clients' is Client calendar: hi@shaffedits.com only (store.tsx sends anyone else to Overview). */
-export type Tab = 'overview' | 'tasks' | 'content' | 'clients' | 'attendance' | 'team'
+export type Tab = 'overview' | 'tasks' | 'content' | 'clients' | 'attendance' | 'team' | 'proposals'
 /** Attendance subpages; 'today' and 'calendars' are for owner accounts only. */
 export type AttSub = 'today' | 'calendars' | 'requests' | 'me' | 'leave'
 const ATT_PAGES: AttSub[] = ['calendars', 'requests', 'me', 'leave']
@@ -19,12 +19,14 @@ export interface Place {
   teamSub: TeamSub
   attSub: AttSub
   taskSub: TaskSub
+  /** Open proposal (Proposals page), or null for the list. */
+  propId: number | null
 }
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 /** Order of the main sections, used to slide pages left or right. */
-export const ORDER: Tab[] = ['overview', 'tasks', 'content', 'clients', 'attendance', 'team']
+export const ORDER: Tab[] = ['overview', 'tasks', 'content', 'clients', 'attendance', 'team', 'proposals']
 
 export function pathFor(p: Place): string {
   let s = ''
@@ -33,13 +35,14 @@ export function pathFor(p: Place): string {
   else if (p.tab === 'clients') s = 'client-calendar'
   else if (p.tab === 'attendance') s = 'attendance' + (p.attSub === 'today' ? '' : '/' + p.attSub)
   else if (p.tab === 'team') s = 'team' + (p.teamSub === 'people' ? '' : '/' + p.teamSub)
+  else if (p.tab === 'proposals') s = 'proposals' + (p.propId !== null ? '/' + p.propId : '')
   return BASE + '/' + s
 }
 
 export function parsePath(path = window.location.pathname): Place {
   const parts = path.slice(BASE.length).replace(/^\/+|\/+$/g, '').split('/')
   const num = (x?: string) => (x && /^\d+$/.test(x) ? +x : null)
-  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list' }
+  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list', propId: null }
   if (parts[0] === 'tasks') { place.tab = 'tasks'; if (parts[1] === 'meetings') place.taskSub = 'meetings'; else place.taskEdit = num(parts[1]) }
   else if (parts[0] === 'meetings') { place.tab = 'tasks'; place.taskSub = 'meetings' }
   else if (parts[0] === 'client-calendar' || (parts[0] === 'content' && parts[1] === 'calendar')) place.tab = 'clients' // old address too
@@ -53,6 +56,9 @@ export function parsePath(path = window.location.pathname): Place {
   } else if (parts[0] === 'team') {
     place.tab = 'team'
     place.teamSub = parts[1] === 'approvals' || parts[1] === 'activity' ? parts[1] : 'people'
+  } else if (parts[0] === 'proposals') {
+    place.tab = 'proposals'
+    place.propId = num(parts[1])
   }
   return place
 }
