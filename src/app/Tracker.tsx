@@ -15,8 +15,9 @@ import Meetings from './Meetings'
 import Punch from './Punch'
 import { CalendarConnect, useFinishCalendarConnect } from './CalendarConnect'
 import Content from './Content'
+import ContentCalendar from './ContentCalendar'
 import { PhoneAppButtons } from './PhoneApp'
-import { IconCalendar, IconContent, IconHome, IconMoon, IconOut, IconSun, IconTasks, IconTeam } from './icons'
+import { IconCalendar, IconClientCal, IconContent, IconHome, IconMoon, IconOut, IconSun, IconTasks, IconTeam } from './icons'
 import { getTheme, setTheme, type Theme } from '../theme'
 import { now, RM, toast } from './lib'
 import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
@@ -32,6 +33,7 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'overview', label: 'Overview', icon: <IconHome /> },
   { tab: 'tasks', label: 'Tasks', icon: <IconTasks /> },
   { tab: 'content', label: 'Content', icon: <IconContent /> },
+  { tab: 'clients', label: 'Client calendar', icon: <IconClientCal /> },
   { tab: 'attendance', label: 'Attendance', icon: <IconCalendar /> },
   { tab: 'team', label: 'Team', icon: <IconTeam /> },
 ]
@@ -42,14 +44,14 @@ const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const
 
 /** Side rail (computers) or floating dock (phones): same items, different shape. */
 function NavItems({ kind, onPick }: { kind: 'rail' | 'dock'; onPick: (t: Tab) => void }) {
-  const { ui, tasks, members, leavePending } = useStore()
+  const { ui, tasks, members, leavePending, calOwner } = useStore()
   const g = remGroups(tasks)
   const badge: Partial<Record<Tab, number>> = {
     tasks: g.late.length + g.today.length,
     team: members.filter((m) => m.status === 'pending').length,
     attendance: leavePending,
   }
-  const list = SECTIONS.filter((s) => s.tab !== 'team' || ui.viewer === 'Owner')
+  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner))
   return (
     <>
       {list.map((s) => {
@@ -81,7 +83,7 @@ function Skeleton() {
 }
 
 function App() {
-  const { me, full, loadContent, cMode, leavePending, loadLeavePending, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
+  const { me, full, calOwner, loadContent, cMode, leavePending, loadLeavePending, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState(false)
   const main = useRef<HTMLElement>(null)
@@ -170,12 +172,13 @@ function App() {
   const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
   else if (ui.tab === 'tasks') page = ui.taskSub === 'meetings' ? <Meetings /> : <Tasks />
   else if (ui.tab === 'content') page = <Content />
+  else if (ui.tab === 'clients') page = calOwner ? <ContentCalendar /> : <Overview />
   else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
   else page = ui.teamSub === 'approvals' ? <Approvals /> : ui.teamSub === 'activity' ? <Activity /> : <People />
 

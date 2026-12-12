@@ -11,6 +11,7 @@ const pages = {
   login: lazy(() => import('./pages/Login')),
   owner: lazy(() => import('./pages/Owner')),
   forgot: lazy(() => import('./pages/Forgot')),
+  share: lazy(() => import('./pages/Share')),
 }
 applyTheme()
 startPwa()

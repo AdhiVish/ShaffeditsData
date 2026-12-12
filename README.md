@@ -86,6 +86,18 @@ Team > Activity shows, for each member, when they signed in and out today, how l
 
 Content is shared with the whole team in the database. Everyone approved can read it and copy text; only the **Content Manager** (and the Founder and Developer) can add, edit, move to copywriting or delete. Run `supabase/07_content.sql` once. Anything saved in a browser before that is moved into the database automatically the first time the Content Manager (or Founder/Developer) opens the app there.
 
+## Client calendars (owner only)
+
+**Client calendar** in the side rail (`/client-calendar`) belongs to **hi@shaffedits.com** alone. No other account sees it in the menu, and opening the address as anyone else lands on Overview. The database enforces this too (`supabase/11_client_calendar.sql`): every other Founder, the Developer, the Content Manager, members and visitors who aren't signed in get no calendars back, and any change they try is refused. The check reads the email from the account itself and from the sign-in token, and needs a confirmed email and an approved owner profile.
+
+- **Calendars:** one per client, **3, 6, 9 or 12 months** from the first month you pick (choose under Length; change it later with the Length picker on the calendar: longer adds months, shorter deletes the months that drop off after asking), W1 to W4. Each week starts with 5 posts (Reel, Static, Reel, Carousel, Stories). **+ Add post** adds up to 10 a week; **Delete post** removes one. **Delete calendar** removes the whole calendar.
+- **Each post:** content type, reel name / title, reel date (shoot / edit day, internal), posting date, caption, description or notes, status (Planned, In progress, Ready for review, Approved, Posted).
+- **Views:** **Month** (the W1 to W4 grid), **Week** (one week's posts as cards) and **Day** (what's posting or being shot that day, with previous / next day).
+- **Saving:** edits stay a draft (blue dot) until **Save changes**. Adding or deleting a post saves straight away.
+- **Sharing (optional, off by default):** **Share with client** turns on a private read-only link (`/share#...`) for that one calendar. It shows title, posting date, caption, notes and status. It never shows the reel date or anything about the team. **New link** or **Stop sharing** cuts the old link off at once. **Download Client Calendar PDF** (preview first) builds an A4 PDF from the saved calendar.
+
+Setup: run `supabase/11_client_calendar.sql` once in the SQL Editor (after `07_content.sql`). It is safe to run again, and it replaces the rules from the earlier version of the file. The last result row, `owner_account`, should say `ready`. If it says `missing`, create or sign in to hi@shaffedits.com now: with Confirm email switched off, whoever registers that address first becomes its owner.
+
 ## Attendance (Punch in / Punch out)
 
 Every teammate has a small **Punch in** button in the top bar on every page, with the live time next to it. While punched in it shows a live timer and a status they can change: Working, In a meeting, Break, Lunch or Personal time (Break, Lunch and Personal time count as time away). **Attendance** shows each teammate their own calendar (Month or Year view, January 2026 to three years ahead, with the punch-in time on each day): days present, hours worked, leave days, and a timeline of each day.

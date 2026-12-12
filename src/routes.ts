@@ -1,12 +1,12 @@
-// The app's pages are paths: /, /login, /owner, /forgot (under Vite's base).
+// The app's pages are paths: /, /login, /owner, /forgot, /share (clients) (under Vite's base).
 // Old addresses like /login.html still work.
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
-export type Page = 'home' | 'login' | 'owner' | 'forgot'
+export type Page = 'home' | 'login' | 'owner' | 'forgot' | 'share'
 
 export function currentPage(): Page {
   const p = window.location.pathname.slice(BASE.length).replace(/\.html$/, '').replace(/^\/+|\/+$/g, '')
-  if (p === 'login' || p === 'owner' || p === 'forgot') return p
+  if (p === 'login' || p === 'owner' || p === 'forgot' || p === 'share') return p
   return 'home'
 }
 

@@ -33,6 +33,15 @@ export function isFull(p: Profile | null): boolean {
   return !!p && (p.is_owner || FULL.includes(p.role_title))
 }
 
+/** Client calendars belong to this one account. The database enforces it (11_client_calendar.sql). */
+export const CALENDAR_OWNER = 'hi@shaffedits.com'
+
+/** Only hi@shaffedits.com, approved as owner, sees Client calendars. The app check only hides the
+ *  screen; the database refuses everyone else whatever the app shows. */
+export function isCalendarOwner(p: Profile | null): boolean {
+  return !!p && p.is_owner && p.status === 'approved' && p.email.trim().toLowerCase() === CALENDAR_OWNER
+}
+
 /** Founder, Developer and Content Manager: can give tasks to anyone. */
 export function canAssign(p: Profile | null): boolean {
   return !!p && (p.is_owner || ASSIGNERS.includes(p.role_title))

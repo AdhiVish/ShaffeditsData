@@ -54,10 +54,13 @@ function fromComment(c: CommentRow): Comment {
 function useStoreValue(me: Profile) {
   const full = api.isFull(me)
   const assigner = api.canAssign(me)
+  // Client calendar: hi@shaffedits.com only. Anyone else opening /client-calendar lands on Overview.
+  const calOwner = api.isCalendarOwner(me)
   // Where you are comes from the address bar (/tasks/12, /team/activity, ...).
   const start = parsePath()
   if (start.tab === 'team' && !full) start.tab = 'overview'
   start.attSub = fixAtt(start.attSub, me.is_owner)
+  if (start.tab === 'clients' && !calOwner) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
     viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, fresh: null, anim: 1,
   })
@@ -72,11 +75,12 @@ function useStoreValue(me: Profile) {
       const p = parsePath()
       if (p.tab === 'team' && !full) p.tab = 'overview'
       p.attSub = fixAtt(p.attSub, me.is_owner)
+      if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
       return { ...s, ...p, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
-  }, [full, me.is_owner])
+  }, [full, me.is_owner, calOwner])
   // Tasks as loaded; `owner` (the person's name) is filled in from owner_id when read.
   const [rawTasks, setTasks] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')
@@ -297,21 +301,21 @@ function useStoreValue(me: Profile) {
     ui.viewer === 'Owner' || t.owner_id === me.id || t.created_by === me.id || (!!t.role && t.role === me.role_title), [ui.viewer, me])
 
   const set = useCallback((p: Partial<UI>, animate = false) => {
-    setUI((s) => ({ ...s, ...p, anim: animate ? s.anim + 1 : s.anim }))
-  }, [])
+    setUI((s) => ({ ...s, ...p, ...(p.tab === 'clients' && !calOwner ? { tab: s.tab } : {}), anim: animate ? s.anim + 1 : s.anim }))
+  }, [calOwner])
 
   /** Drill down from a number or label to the matching list (or open one task/entry). */
   const go = useCallback((tab: Tab, p: GoParams = {}, keepFrom = true) => {
     const { open, edit, ...rest } = p
     setUI((s) => ({
-      ...s, ...FILTERS_OFF, ...rest, tab,
+      ...s, ...FILTERS_OFF, ...rest, tab: tab === 'clients' && !calOwner ? 'overview' : tab,
       taskSub: rest.taskSub ?? (tab === 'tasks' ? 'list' : s.taskSub),
       taskEdit: open ?? null, editId: edit ?? null, delArm: false,
       from: keepFrom && (s.tab === 'overview' || s.tab === 'team') ? s.tab : null,
       anim: s.anim + 1,
     }))
     window.scrollTo(0, 0)
-  }, [])
+  }, [calOwner])
 
   const resetFilters = useCallback(() => setUI((s) => ({ ...s, ...FILTERS_OFF })), [])
 
@@ -486,7 +490,7 @@ function useStoreValue(me: Profile) {
   }, [loadPunch])
 
   return {
-    me, full, assigner, ownerName, ui, set, go, resetFilters,
+    me, full, assigner, calOwner, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
     tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,

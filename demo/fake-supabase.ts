@@ -10,7 +10,8 @@ const P = (role: string, extra: any = {}) => {
 }
 // One sample account per role, named after the role. Real people sign up once the app is live.
 const people: any[] = [
-  P('Founder', { is_owner: true, viewer: 'Owner' }),
+  // The Founder signs in as founder@demo and is hi@shaffedits.com, the only account with Client calendars.
+  P('Founder', { is_owner: true, viewer: 'Owner', email: 'hi@shaffedits.com' }),
   P('Developer'),
   P('Content Manager'),
   P('Video Editor'),
@@ -39,6 +40,9 @@ const contentRows: any[] = [
   C('copy', 'Trainer spotlight reel script', 'Sample client A', 'Reel', 'Writing', 3, 'HOOK:\nMeet the coach who...'),
 ]
 const invites: any[] = []
+// Client calendars (11_client_calendar.sql).
+const calendars: any[] = []
+const calItems: any[] = []
 // Sample sign-ins: today and the last few days.
 const at = (dayOff: number, h: number, m: number) => { const d = new Date(); d.setDate(d.getDate() + dayOff); d.setHours(h, m, 0, 0); return d.toISOString() }
 const S = (uid: string, d: number, h1: number, m1: number, h2: number | null, m2: number, ended: boolean, device: string) =>
@@ -105,6 +109,9 @@ const KEY = 'shaff-demo-user'
 const meId = () => sessionStorage.getItem(KEY)
 const me = () => people.find((p) => p.id === meId()) || null
 const full = (p: any) => p && (p.is_owner || p.role_title === 'Founder' || p.role_title === 'Developer')
+// Client calendars: hi@shaffedits.com only, like the database rule (11_client_calendar.sql).
+const calOwner = () => { const p = me(); return !!p && p.is_owner && p.status === 'approved' && p.email === 'hi@shaffedits.com' }
+const CAL_TABLES = ['client_calendars', 'calendar_items']
 const sees = (t: any) => { const p = me(); if (!p) return false; return full(p) || t.owner_id === p.id || t.created_by === p.id || (t.assignee_role && t.assignee_role === p.role_title) }
 const listeners: Array<(ev: string, s: any) => void> = []
 const session = () => (me() ? { user: { id: me().id, email: me().email } } : null)
@@ -115,6 +122,8 @@ function table(name: string): any[] {
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
   if (name === 'content_entries') return contentRows
+  if (name === 'client_calendars') return calOwner() ? calendars : []
+  if (name === 'calendar_items') return calOwner() ? calItems : []
   if (name === 'meetings') return full(me()) ? meetings : meetings.filter((m) => m.attendees.includes(meId()) || m.created_by === meId())
   if (name === 'leave_requests') return me()?.is_owner ? leaves : leaves.filter((x) => x.user_id === meId())
   if (name === 'attendance') return me()?.is_owner ? attendance : attendance.filter((x) => x.user_id === meId())
@@ -122,7 +131,7 @@ function table(name: string): any[] {
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
-const store = (name: string) => (name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
+const store = (name: string) => (name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
 
 function from(name: string) {
   let op = 'select'
@@ -138,11 +147,22 @@ function from(name: string) {
     lte: (k: string, v: any) => { cmp.push((x) => x[k] <= v); return q },
     in: (k: string, v: any[]) => { cmp.push((x) => v.includes(x[k])); return q },
     maybeSingle: () => { one = true; return q }, single: () => { one = true; return q },
+    upsert: (rows: any[]) => {
+      if (!calOwner()) { op = 'denied'; return q }
+      for (const r of rows) {
+        const hit = calItems.find((x) => x.calendar_id === r.calendar_id && x.month_no === r.month_no && x.week_no === r.week_no && x.slot === r.slot)
+        if (hit) Object.assign(hit, r); else calItems.push({ ...r })
+      }
+      return q
+    },
     insert: (r: any) => { op = 'insert'; patch = r; return q },
     update: (p: any) => { op = 'update'; patch = p; return q },
     delete: () => { op = 'delete'; return q },
     then: (res: any, rej: any) => {
       let data: any
+      if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {
+        return Promise.resolve({ data: null, error: { message: 'new row violates row-level security policy' } }).then(res, rej)
+      }
       if (op === 'insert') {
         const p = me()
         data = name === 'task_comments'
@@ -182,6 +202,30 @@ export function createClient() {
     },
     rpc: async (fn: string, args: any = {}) => {
       const p = me()
+      const token = () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
+      if ((fn === 'create_client_calendar' || fn === 'new_calendar_link' || fn === 'set_calendar_months') && !calOwner()) return { data: null, error: { message: 'Not allowed' } }
+      if (fn === 'create_client_calendar') {
+        const id = nextId++
+        const months = args.p_months || 3
+        calendars.push({ id, client_name: args.p_client.trim(), start_month: args.p_start, months, share_token: token(), share_enabled: false })
+        for (let m = 1; m <= months; m++) for (let w = 1; w <= 4; w++) ['Reel', 'Static', 'Reel', 'Carousel', 'Stories'].forEach((type, i) =>
+          calItems.push({ calendar_id: id, month_no: m, week_no: w, slot: i + 1, content_type: type, title: '', reel_date: null, post_date: null, caption: '', notes: '', status: 'Planned' }))
+        return { data: id, error: null }
+      }
+      if (fn === 'set_calendar_months') {
+        const c = calendars.find((x) => x.id === args.p_id)
+        for (let i = calItems.length - 1; i >= 0; i--) if (calItems[i].calendar_id === c.id && calItems[i].month_no > args.p_months) calItems.splice(i, 1)
+        for (let m = c.months + 1; m <= args.p_months; m++) for (let w = 1; w <= 4; w++) ['Reel', 'Static', 'Reel', 'Carousel', 'Stories'].forEach((type, i) =>
+          calItems.push({ calendar_id: c.id, month_no: m, week_no: w, slot: i + 1, content_type: type, title: '', reel_date: null, post_date: null, caption: '', notes: '', status: 'Planned' }))
+        c.months = args.p_months
+        return { data: null, error: null }
+      }
+      if (fn === 'new_calendar_link') { const c = calendars.find((x) => x.id === args.p_id); c.share_token = token(); return { data: c.share_token, error: null } }
+      if (fn === 'shared_calendar') {
+        const c = calendars.find((x) => x.share_token === args.p_token && x.share_enabled)
+        // Like the database: no ids, no reel dates on the client link.
+        return { data: c ? { client_name: c.client_name, start_month: c.start_month, months: c.months, items: calItems.filter((i) => i.calendar_id === c.id).map(({ calendar_id: _c, reel_date: _r, id: _i, ...x }) => x) } : null, error: null }
+      }
       if (fn === 'my_calendar') return { data: [{ connected: !!p && gcalOn.has(p.id), google_email: p && gcalOn.has(p.id) ? p.email : '' }], error: null }
       if (fn === 'calendar_connected_ids') return { data: gcalOn.list(), error: null }
       if (fn === 'session_start' && p) { const r = { id: nextId++, user_id: p.id, started_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), ended_at: null, device: args.p_device || '' }; sessions.unshift(r); return { data: r.id, error: null } }
