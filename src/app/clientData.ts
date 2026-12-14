@@ -21,8 +21,10 @@ export interface Client {
   status: string
   notes: string
   updated_at: string
+  /** Deleted from Clients while tasks or content still use the name (14_clients_hidden.sql). */
+  hidden: boolean
 }
-export type ClientFields = Omit<Client, 'id' | 'updated_at'>
+export type ClientFields = Omit<Client, 'id' | 'updated_at' | 'hidden'>
 
 /** How names are matched: "Sample Client A " and "sample client a" are the same client. */
 export const clientKey = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -45,18 +47,41 @@ const missingTable = (e: unknown) => {
   return !!x && (x.code === '42P01' || x.code === 'PGRST205' || /relation .* does not exist|could not find the table/i.test(x.message || ''))
 }
 const dupName = (e: unknown) => (e as { code?: string } | null)?.code === '23505'
-const FIELDS = 'id, name, contact_person, phone, email, instagram, website, location, services, monthly_fee, start_date, status, notes, updated_at'
-const fix = (c: Client): Client => ({ ...blankClient(), ...c, services: c.services || [], monthly_fee: c.monthly_fee === null || c.monthly_fee === undefined ? null : Number(c.monthly_fee) })
+const FIELDS: string = 'id, name, contact_person, phone, email, instagram, website, location, services, monthly_fee, start_date, status, notes, updated_at'
+const fix = (c: Client): Client => ({ ...blankClient(), ...c, hidden: !!c.hidden, services: c.services || [], monthly_fee: c.monthly_fee === null || c.monthly_fee === undefined ? null : Number(c.monthly_fee) })
+
+// Deleted names, kept in this browser until 14_clients_hidden.sql adds the hidden column.
+const HKEY = 'shaff-clients-hidden-v1'
+let hasHidden = true
+function readHidden(): string[] {
+  try { const a = JSON.parse(localStorage.getItem(HKEY) || '[]'); return Array.isArray(a) ? a : [] } catch { return [] }
+}
+/** Names deleted in this browser only (before 14_clients_hidden.sql is run). */
+export const hiddenHere = () => new Set(readHidden())
+function setHiddenHere(key: string, on: boolean) {
+  const s = hiddenHere()
+  if (on) s.add(key); else s.delete(key)
+  localStorage.setItem(HKEY, JSON.stringify([...s]))
+}
+export const hiddenColumnMissing = () => mode === 'db' && !hasHidden
+const missingHidden = (e: unknown) => {
+  const x = e as { code?: string; message?: string } | null
+  return !!x && (x.code === '42703' || x.code === 'PGRST204' || /hidden/i.test(x.message || ''))
+}
+/** Saving a client brings a deleted name back. */
+const shown = (): { hidden?: boolean } => (mode === 'local' || hasHidden ? { hidden: false } : {})
 
 export async function listClients(): Promise<Client[]> {
-  const r = await sb.from('clients').select(FIELDS).order('name')
+  let r = await sb.from('clients').select(FIELDS + ', hidden').order('name')
+  hasHidden = true
+  if (r.error && missingHidden(r.error)) { hasHidden = false; r = await sb.from('clients').select(FIELDS).order('name') }
   if (r.error) {
     if (!missingTable(r.error)) throw r.error
     mode = 'local'
     return readLocal().map(fix).sort((a, b) => a.name.localeCompare(b.name))
   }
   mode = 'db'
-  return ((r.data as Client[]) || []).map(fix)
+  return ((r.data as unknown as Client[]) || []).map(fix)
 }
 
 function taken(name: string, id: number | null) {
@@ -64,34 +89,58 @@ function taken(name: string, id: number | null) {
 }
 
 export async function addClient(f: ClientFields): Promise<Client> {
-  const data = { ...f, name: f.name.trim() }
+  const data = { ...f, name: f.name.trim(), ...shown() }
+  setHiddenHere(clientKey(data.name), false)
   if (mode === 'local') {
     taken(data.name, null)
-    const c: Client = { id: Date.now(), ...data, updated_at: new Date().toISOString() }
+    const c: Client = { id: Date.now(), ...data, hidden: false, updated_at: new Date().toISOString() }
     writeLocal([...readLocal(), c])
     return c
   }
-  const r = await sb.from('clients').insert(data).select(FIELDS).single()
+  const r = await sb.from('clients').insert(data).select(FIELDS + (hasHidden ? ', hidden' : '')).single()
   if (r.error) throw dupName(r.error) ? new Error('A client with this name already exists.') : r.error
-  return fix(r.data as Client)
+  return fix(r.data as unknown as Client)
 }
 
 export async function saveClient(id: number, f: ClientFields): Promise<Client> {
-  const data = { ...f, name: f.name.trim() }
+  const data = { ...f, name: f.name.trim(), ...shown() }
+  setHiddenHere(clientKey(data.name), false)
   if (mode === 'local') {
     taken(data.name, id)
-    const c: Client = { id, ...data, updated_at: new Date().toISOString() }
+    const c: Client = { id, ...data, hidden: false, updated_at: new Date().toISOString() }
     writeLocal(readLocal().map((x) => (x.id === id ? c : x)))
     return c
   }
-  const r = await sb.from('clients').update(data).eq('id', id).select(FIELDS)
+  const r = await sb.from('clients').update(data).eq('id', id).select(FIELDS + (hasHidden ? ', hidden' : ''))
   if (r.error) throw dupName(r.error) ? new Error('A client with this name already exists.') : r.error
   if (!r.data || !r.data.length) throw new Error('Not allowed')
-  return fix(r.data[0] as Client)
+  return fix(r.data[0] as unknown as Client)
 }
 
 export async function deleteClient(id: number) {
   if (mode === 'local') { writeLocal(readLocal().filter((c) => c.id !== id)); return }
   const r = await sb.from('clients').delete().eq('id', id)
   if (r.error) throw r.error
+}
+
+/** Delete a name from Clients while tasks, content or proposals still use it: its details are
+ *  cleared and the name is hidden (so it does not come back as "Not saved"). Returns the row to keep. */
+export async function hideClient(name: string, existing: Client | null): Promise<Client | null> {
+  const key = clientKey(name)
+  const row = { ...blankClient(existing?.name || name.trim()), hidden: true }
+  if (mode === 'local') {
+    const c: Client = { id: existing?.id ?? Date.now(), ...row, updated_at: new Date().toISOString() }
+    writeLocal(existing ? readLocal().map((x) => (x.id === existing.id ? c : x)) : [...readLocal(), c])
+    return c
+  }
+  if (!hasHidden) {
+    if (existing) await deleteClient(existing.id)
+    setHiddenHere(key, true)
+    return null
+  }
+  const r = existing
+    ? await sb.from('clients').update(row).eq('id', existing.id).select(FIELDS + ', hidden').single()
+    : await sb.from('clients').insert(row).select(FIELDS + ', hidden').single()
+  if (r.error) throw r.error
+  return fix(r.data as unknown as Client)
 }

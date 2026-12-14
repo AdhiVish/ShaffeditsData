@@ -7,7 +7,7 @@ import { listCalendars, type ClientCalendar } from '../calendar'
 import '../styles/clients.css'
 import type { ContentEntry, Task } from '../types'
 import { CPill, DueText, Pill } from './bits'
-import { addClient, blankClient, CLIENT_STATUS, clientKey, clientsMode, deleteClient, listClients, saveClient, type Client, type ClientFields } from './clientData'
+import { addClient, blankClient, CLIENT_STATUS, clientKey, clientsMode, deleteClient, hiddenColumnMissing, hiddenHere, hideClient, listClients, saveClient, type Client, type ClientFields } from './clientData'
 import { isDone, SERV, toast } from './lib'
 import { listProposals, periodDate, type Proposal } from './proposalData'
 import { useStore } from './store'
@@ -32,6 +32,8 @@ export default function Clients() {
   const [draft, setDraft] = useState<ClientFields | null>(null)
   const [q, setQ] = useState('')
   const [fStatus, setFStatus] = useState('')
+  /** Names deleted in this browser only (until 14_clients_hidden.sql is run). */
+  const [hid, setHid] = useState(hiddenHere)
 
   useEffect(() => {
     listClients().then(setList).catch((e) => { setErr(e?.message || 'Could not load clients.'); setList([]) })
@@ -48,35 +50,61 @@ export default function Clients() {
       if (!m.has(k)) m.set(k, { key: k, name: name.trim(), client: null, work: noWork() })
       return m.get(k)!
     }
-    for (const c of list || []) { const r = row(c.name); if (r) { r.client = c; r.name = c.name } }
+    const gone = new Set(hid)
+    for (const c of list || []) {
+      if (c.hidden) { gone.add(clientKey(c.name)); continue }
+      const r = row(c.name); if (r) { r.client = c; r.name = c.name }
+    }
     for (const t of tasks) row(t.client)?.work.tasks.push(t)
     for (const c of content) row(c.client)?.work.content.push(c)
     for (const p of proposals) row(p.client)?.work.proposals.push(p)
     for (const c of calendars) row(c.client_name)?.work.calendars.push(c)
-    return [...m.values()].sort((a, b) => (a.client ? 0 : 1) - (b.client ? 0 : 1) || a.name.localeCompare(b.name))
-  }, [list, tasks, content, proposals, calendars])
+    return [...m.values()].filter((r) => !gone.has(r.key)).sort((a, b) => (a.client ? 0 : 1) - (b.client ? 0 : 1) || a.name.localeCompare(b.name))
+  }, [list, hid, tasks, content, proposals, calendars])
 
   const open = (id: number | null) => { setDraft(null); set({ cliId: id, delArm: false }, true); window.scrollTo(0, 0) }
 
-  /** Delete a client's saved details (their tasks, content and proposals stay). */
-  async function remove(c: Client) {
-    const linked = rows.find((r) => r.client?.id === c.id)?.work
-    const n = linked ? linked.tasks.length + linked.content.length + linked.proposals.length : 0
-    if (!confirm('Delete ' + c.name + '?\n\nThis deletes the client\'s saved details.' + (n ? ' Their ' + n + ' task/content/proposal item' + (n === 1 ? '' : 's') + ' stay in the tracker, so the name will still show here as "Not saved".' : ''))) return
+  /** Delete a client from Clients. Tasks, content and proposals that use the name are not touched:
+   *  if there are any, the name is hidden so it does not come back as "Not saved". */
+  async function remove(r: Row) {
+    const c = r.client
+    const n = r.work.tasks.length + r.work.content.length + r.work.proposals.length
+    const items = n + ' task, content or proposal item' + (n === 1 ? '' : 's')
+    if (!confirm('Delete ' + r.name + '?\n\n' + (c ? 'Its saved details (contact, fee, services, notes) will be deleted. ' : '') +
+      (n ? 'Its ' + items + ' stay in Tasks, Content and Proposals; only the client is removed from this list.' : ''))) return
     try {
-      await deleteClient(c.id)
-      setList((l) => (l || []).filter((x) => x.id !== c.id))
-      if (ui.cliId === c.id) open(null)
-      toast(c.name + ' deleted.')
+      if (c && !n) {
+        await deleteClient(c.id)
+        setList((l) => (l || []).filter((x) => x.id !== c.id))
+      } else {
+        const kept = await hideClient(r.name, c)
+        setList((l) => {
+          const rest = (l || []).filter((x) => x.id !== c?.id && x.id !== kept?.id)
+          return kept ? [...rest, kept] : rest
+        })
+        setHid(hiddenHere())
+      }
+      setDraft(null)
+      if (c && ui.cliId === c.id) open(null)
+      toast(r.name + ' deleted.')
     } catch { toast('Could not delete it. Check your connection and try again.') }
   }
 
   if (!list) return <p className="note">Loading clients…</p>
 
-  if (draft) return (
-    <Editor key="new" start={draft} row={rows.find((r) => r.key === clientKey(draft.name)) || null} onBack={() => setDraft(null)}
-      onSave={async (f) => { const c = await addClient(f); setList((l) => [...(l || []), c]); open(c.id); toast(c.name + ' added.') }} />
-  )
+  if (draft) {
+    const found = rows.find((r) => r.key === clientKey(draft.name) && !r.client) || null
+    return (
+      <Editor key="new" isNew start={draft} row={found} onBack={() => setDraft(null)}
+        onSave={async (f) => {
+          // A deleted client added again: bring its row back instead of making a second one.
+          const old = (list || []).find((x) => x.hidden && clientKey(x.name) === clientKey(f.name))
+          const c = old ? await saveClient(old.id, f) : await addClient(f)
+          setList((l) => [...(l || []).filter((x) => x.id !== c.id), c]); setHid(hiddenHere()); open(c.id); toast(c.name + ' added.')
+        }}
+        onDelete={found && draft.name ? () => remove(found) : undefined} />
+    )
+  }
 
   if (ui.cliId !== null) {
     const r = rows.find((x) => x.client?.id === ui.cliId)
@@ -88,7 +116,7 @@ export default function Clients() {
     return (
       <Editor key={c.id} start={c} row={r} onBack={() => open(null)}
         onSave={async (f) => { const n = await saveClient(c.id, f); setList((l) => (l || []).map((x) => (x.id === n.id ? n : x))); toast('Saved.') }}
-        onDelete={() => remove(c)} />
+        onDelete={() => remove(r)} />
     )
   }
 
@@ -111,6 +139,7 @@ export default function Clients() {
       </div>
       {err && <p className="note" role="alert" style={{ color: 'var(--bad)' }}>{err}</p>}
       {clientsMode() === 'local' && <p className="note">Saved in this browser only until supabase/13_clients.sql is run.</p>}
+      {hiddenColumnMissing() && hid.size > 0 && <p className="note">Deleted names are hidden in this browser only until supabase/14_clients_hidden.sql is run.</p>}
 
       <div className="tiles cl-tiles">
         <div className="tile t-lime"><div className="k">Active clients</div><div className="v num">{active.length}</div><div className="s">{rows.length} in all</div></div>
@@ -138,9 +167,9 @@ export default function Clients() {
                 <span className="cl-av" aria-hidden="true">{r.name.charAt(0).toUpperCase()}</span>
                 <span className="cl-top-r">
                   {c ? <span className={'tag ' + (STATUS_TAG[c.status] || 'st0')}>{c.status}</span> : <span className="tag cl-new">Not saved</span>}
-                  {c && <button className="cl-del" aria-label={'Delete ' + c.name} title="Delete client" onClick={(e) => { e.stopPropagation(); remove(c) }}>
+                  <button className="cl-del" aria-label={'Delete ' + r.name} title="Delete client" onClick={(e) => { e.stopPropagation(); remove(r) }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" /></svg>
-                  </button>}
+                  </button>
                 </span>
               </div>
               <h3>{r.name}</h3>
@@ -163,13 +192,12 @@ export default function Clients() {
 
 // ---------------------------------------------------------------- one client
 
-function Editor({ start, row, onBack, onSave, onDelete }: {
-  start: ClientFields; row: Row | null; onBack: () => void; onSave: (f: ClientFields) => Promise<void>; onDelete?: () => Promise<void>
+function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
+  isNew?: boolean; start: ClientFields; row: Row | null; onBack: () => void; onSave: (f: ClientFields) => Promise<void>; onDelete?: () => Promise<void>
 }) {
   const { go, set } = useStore()
   const [f, setF] = useState<ClientFields>(() => ({ ...blankClient(), ...start }))
   const [busy, setBusy] = useState(false)
-  const isNew = !onDelete
   const up = <K extends keyof ClientFields>(k: K, v: ClientFields[K]) => setF((x) => ({ ...x, [k]: v }))
   const dirty = JSON.stringify(f) !== JSON.stringify({ ...blankClient(), ...start })
   const work = row?.work || noWork()
@@ -286,10 +314,10 @@ function Editor({ start, row, onBack, onSave, onDelete }: {
         {isNew ? <button className="btn ghost" disabled={busy} onClick={onBack}>Cancel</button> : <span className="sub cb-hint">{dirty ? 'You have unsaved changes.' : 'All changes saved.'}</span>}
         <button className="btn cb-go" disabled={busy || (!isNew && !dirty)} onClick={save}>{isNew ? 'Add client' : 'Save changes'}</button>
       </div>
-      {!isNew && (
+      {onDelete && (
         <div className="acts" style={{ marginTop: 12 }}>
           <button className="btn ghost danger" disabled={busy} onClick={del}>Delete client</button>
-          <span className="sub" style={{ color: 'var(--mute-inv)' }}>Deletes only these details. Tasks, content and proposals stay.</span>
+          <span className="sub" style={{ color: 'var(--mute-inv)' }}>Removes the client from this list. Tasks, content and proposals stay.</span>
         </div>
       )}
     </>
