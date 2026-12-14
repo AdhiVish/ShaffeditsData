@@ -19,6 +19,9 @@ main.wide { max-width: 1640px; }
 .pp-card-b h3 { margin: 2px 0 4px; }
 .pp-dup { margin-top: auto; align-self: flex-start; padding: 6px 12px; font-size: 13px; color: var(--ink); border-color: #c9ccd6; }
 .pp-dup:hover { color: var(--blue); border-color: var(--blue); box-shadow: none; }
+.pp-card-acts { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.pp-card-acts .pp-dup { margin-top: 0; }
+.pp-card-del:hover, .pp-card-del:focus-visible { color: var(--bad); border-color: var(--bad); }
 
 /* ---------- editor ---------- */
 .pp-bar {

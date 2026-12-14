@@ -63,6 +63,15 @@ export default function Proposals() {
     } catch (e) { toast('Could not create it: ' + ((e as Error)?.message || 'try again.')) }
   }
 
+  async function remove(p: Proposal) {
+    if (!confirm('Delete the proposal for ' + (p.client || 'Untitled proposal') + '?\n\nThis cannot be undone.')) return
+    try {
+      await deleteProposal(p.id)
+      setList((l) => (l || []).filter((x) => x.id !== p.id))
+      toast('Proposal deleted.')
+    } catch { toast('Could not delete it. Check your connection and try again.') }
+  }
+
   return (
     <div className="pp-list">
       <div className="pp-list-head">
@@ -76,13 +85,16 @@ export default function Proposals() {
       {storageMode() === 'local' && <p className="note">Saved in this browser only until supabase/12_proposals.sql is run.</p>}
       <div className="cards pp-cards">
         {list.length ? list.map((p) => (
-          <div key={p.id} className="card pp-card" role="button" tabIndex={0} onClick={() => open(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') open(p.id) }}>
+          <div key={p.id} className="card pp-card" role="button" tabIndex={0} onClick={() => open(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(p.id) }}>
             <div className="pp-mini" aria-hidden="true"><span className="d" /><b>Monthly<br />Proposal<i>.</i></b></div>
             <div className="pp-card-b">
               <h3>{p.client || 'Untitled proposal'}</h3>
               <div className="sub">{p.data.periodFrom ? periodDate(p.data.periodFrom) + ' – ' + periodDate(p.data.periodTo) : 'No period set'}</div>
               <div className="sub">Edited {ago(p.updated_at)}</div>
-              <button className="btn ghost pp-dup" onClick={(e) => { e.stopPropagation(); add(p) }}>Duplicate</button>
+              <div className="pp-card-acts">
+                <button className="btn ghost pp-dup" onClick={(e) => { e.stopPropagation(); add(p) }}>Duplicate</button>
+                <button className="btn ghost pp-dup pp-card-del" aria-label={'Delete the proposal for ' + (p.client || 'Untitled proposal')} onClick={(e) => { e.stopPropagation(); remove(p) }}>Delete</button>
+              </div>
             </div>
           </div>
         )) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>No proposals yet. Tap + New proposal to start one from the template.</p>}
