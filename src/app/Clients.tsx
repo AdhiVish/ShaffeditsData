@@ -58,6 +58,19 @@ export default function Clients() {
 
   const open = (id: number | null) => { setDraft(null); set({ cliId: id, delArm: false }, true); window.scrollTo(0, 0) }
 
+  /** Delete a client's saved details (their tasks, content and proposals stay). */
+  async function remove(c: Client) {
+    const linked = rows.find((r) => r.client?.id === c.id)?.work
+    const n = linked ? linked.tasks.length + linked.content.length + linked.proposals.length : 0
+    if (!confirm('Delete ' + c.name + '?\n\nThis deletes the client\'s saved details.' + (n ? ' Their ' + n + ' task/content/proposal item' + (n === 1 ? '' : 's') + ' stay in the tracker, so the name will still show here as "Not saved".' : ''))) return
+    try {
+      await deleteClient(c.id)
+      setList((l) => (l || []).filter((x) => x.id !== c.id))
+      if (ui.cliId === c.id) open(null)
+      toast(c.name + ' deleted.')
+    } catch { toast('Could not delete it. Check your connection and try again.') }
+  }
+
   if (!list) return <p className="note">Loading clients…</p>
 
   if (draft) return (
@@ -75,7 +88,7 @@ export default function Clients() {
     return (
       <Editor key={c.id} start={c} row={r} onBack={() => open(null)}
         onSave={async (f) => { const n = await saveClient(c.id, f); setList((l) => (l || []).map((x) => (x.id === n.id ? n : x))); toast('Saved.') }}
-        onDelete={async () => { await deleteClient(c.id); setList((l) => (l || []).filter((x) => x.id !== c.id)); open(null); toast(c.name + ' removed from Clients.') }} />
+        onDelete={() => remove(c)} />
     )
   }
 
@@ -118,10 +131,17 @@ export default function Clients() {
           const nOpen = r.work.tasks.filter((t) => !isDone(t)).length
           const late = r.work.tasks.filter((t) => !isDone(t) && t.due < 0).length
           return (
-            <button key={r.key} className="card cl-card" onClick={() => (c ? open(c.id) : setDraft(blankClient(r.name)))}>
+            <div key={r.key} className="card cl-card" role="button" tabIndex={0} aria-label={'Open ' + r.name}
+              onClick={() => (c ? open(c.id) : setDraft(blankClient(r.name)))}
+              onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) (c ? open(c.id) : setDraft(blankClient(r.name))) }}>
               <div className="top">
                 <span className="cl-av" aria-hidden="true">{r.name.charAt(0).toUpperCase()}</span>
-                {c ? <span className={'tag ' + (STATUS_TAG[c.status] || 'st0')}>{c.status}</span> : <span className="tag cl-new">Not saved</span>}
+                <span className="cl-top-r">
+                  {c ? <span className={'tag ' + (STATUS_TAG[c.status] || 'st0')}>{c.status}</span> : <span className="tag cl-new">Not saved</span>}
+                  {c && <button className="cl-del" aria-label={'Delete ' + c.name} title="Delete client" onClick={(e) => { e.stopPropagation(); remove(c) }}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6" /></svg>
+                  </button>}
+                </span>
               </div>
               <h3>{r.name}</h3>
               {c ? <div className="sub">{[c.contact_person, c.phone, c.location].filter(Boolean).join(' · ') || 'No contact details yet'}</div>
@@ -133,7 +153,7 @@ export default function Clients() {
                 <span><b className="num">{r.work.proposals.length}</b> proposal{r.work.proposals.length === 1 ? '' : 's'}</span>
                 {c?.monthly_fee ? <span><b className="num">{inr(c.monthly_fee)}</b>/mo</span> : null}
               </div>
-            </button>
+            </div>
           )
         }) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{rows.length ? 'No clients match these filters.' : 'No clients yet. Tap + New client to add one.'}</p>}
       </div>
@@ -149,7 +169,6 @@ function Editor({ start, row, onBack, onSave, onDelete }: {
   const { go, set } = useStore()
   const [f, setF] = useState<ClientFields>(() => ({ ...blankClient(), ...start }))
   const [busy, setBusy] = useState(false)
-  const [arm, setArm] = useState(false)
   const isNew = !onDelete
   const up = <K extends keyof ClientFields>(k: K, v: ClientFields[K]) => setF((x) => ({ ...x, [k]: v }))
   const dirty = JSON.stringify(f) !== JSON.stringify({ ...blankClient(), ...start })
@@ -162,9 +181,8 @@ function Editor({ start, row, onBack, onSave, onDelete }: {
     try { await onSave(f) } catch (e) { toast('Could not save: ' + ((e as Error)?.message || 'try again.')) } finally { setBusy(false) }
   }
   async function del() {
-    if (!arm) { setArm(true); return }
     setBusy(true)
-    try { await onDelete!() } catch { toast('Could not delete it. Try again.'); setBusy(false) }
+    try { await onDelete!() } finally { setBusy(false) }
   }
   function back() {
     if (dirty && !confirm('Leave without saving your changes?')) return
@@ -270,8 +288,8 @@ function Editor({ start, row, onBack, onSave, onDelete }: {
       </div>
       {!isNew && (
         <div className="acts" style={{ marginTop: 12 }}>
-          <button className="btn ghost danger" disabled={busy} onClick={del}>{arm ? 'Tap again to remove' : 'Remove client'}</button>
-          <span className="sub" style={{ color: 'var(--mute-inv)' }}>Removes only these details. Tasks, content and proposals stay.</span>
+          <button className="btn ghost danger" disabled={busy} onClick={del}>Delete client</button>
+          <span className="sub" style={{ color: 'var(--mute-inv)' }}>Deletes only these details. Tasks, content and proposals stay.</span>
         </div>
       )}
     </>

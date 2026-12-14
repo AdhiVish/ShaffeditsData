@@ -51,3 +51,10 @@
 .cl-row:hover { background: var(--soft); }
 .cl-row-t { display: grid; gap: 2px; min-width: 0; }
 .cl-row-t b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cl-top-r { display: flex; align-items: center; gap: 6px; }
+.cl-del {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px;
+  border: 1.5px solid transparent; background: none; color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+}
+.cl-del:hover, .cl-del:focus-visible { color: var(--bad); border-color: currentColor; background: #fff3f2; }
