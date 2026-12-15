@@ -151,11 +151,13 @@ function ContentList() {
 }
 
 function ContentEditor({ c }: { c: ContentEntry }) {
-  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor } = useStore()
+  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor, assignTask } = useStore()
   const isNew = ui.fresh === 'c' + c.id
   const [finishing, setFinishing] = useState(false)
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState('')
+  const [writer, setWriter] = useState('')
+  const [copyDue, setCopyDue] = useState(iso(3))
   const isI = c.kind === 'ideation'
   const byId = (id: number | null) => content.find((x) => x.id === id)
   const copyOf = content.find((x) => x.ideaId === c.id)
@@ -169,16 +171,25 @@ function ContentEditor({ c }: { c: ContentEntry }) {
 
   async function toCopy(btn: HTMLElement) {
     if (copyOf) { set({ cDiv: 'copy', editId: copyOf.id }, true); return }
+    if (!writer) { toast('Choose who will write the copy first.'); return }
     const draft: Omit<ContentEntry, 'id'> = {
-      kind: 'copy', title: c.title, client: c.client, format: c.format, platform: c.platform, author: c.author, date: c.date,
+      kind: 'copy', title: c.title, client: c.client, format: c.format, platform: c.platform, author: writer, date: c.date,
       status: CSTAT[0], body: TEMPLATE[c.format] + (c.body ? '\n\n--- Finalized ideas ---\n' + c.body : ''), links: c.links.slice(), ideaId: c.id,
     }
     let cp: ContentEntry
     try { cp = await createC(draft) } catch { toast('Could not move it. Check your connection and try again.'); return }
     patchC(c.id, { status: 'Moved to copywriting' })
+    // The writer gets a task too, so it shows up in their Tasks and on the calendar.
+    let tasked = true
+    try {
+      await assignTask({
+        title: 'Write copy: ' + (c.title || 'Untitled idea'), client: c.client, person: writer, due: copyDue,
+        notes: 'Idea moved to copywriting' + (c.author ? ' (ideated by ' + c.author + ')' : '') + '. Open Content › ' + (c.client || 'No client') + ' › Copywriting to write it.' + (c.date ? ' Publish date: ' + fmtD(c.date) + '.' : ''),
+      })
+    } catch { tasked = false }
     set({ cDiv: 'copy', editId: cp.id }, true)
     window.scrollTo(0, 0)
-    toast('Moved to copywriting. Over to the writers!')
+    toast(tasked ? 'Moved to copywriting and assigned to ' + writer + '.' : 'Moved to copywriting, but the task for ' + writer + ' could not be added. Add it in Tasks.')
     burstAt(btn)
   }
 
@@ -249,10 +260,18 @@ function ContentEditor({ c }: { c: ContentEntry }) {
       <div className="editor">
         {isI && c.status === 'Finalized' && (
           <div className="callout"><div><b>This idea is finalized.</b><div className="sub">{canEditC ? 'Send it to copywriting to write the final copy.' : 'The Content & Social Media Coordinator will send it to copywriting.'}</div></div>
-            {canEditC && <button className="btn" onClick={(e) => toCopy(e.currentTarget)}>Move to copywriting →</button>}</div>
+            {canEditC && <div className="assign-copy">
+              <label>Assign copywriting to
+                <select value={writer} onChange={(e) => setWriter(e.target.value)}>
+                  <option value="">Choose a team member…</option>
+                  {authors.map((n) => <option key={n} value={n}>{n}{PEOPLE[n] && PEOPLE[n] !== n ? ' · ' + PEOPLE[n] : ''}</option>)}
+                </select></label>
+              <label>Copy due<input type="date" value={copyDue} min={iso(0)} onChange={(e) => setCopyDue(e.target.value)} /></label>
+              <button className="btn" disabled={!writer} onClick={(e) => toCopy(e.currentTarget)}>Move to copywriting →</button>
+            </div>}</div>
         )}
         {isI && c.status === 'Moved to copywriting' && copyOf && (
-          <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">Written by {copyOf.author} · {copyOf.status}</div></div>
+          <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">Assigned to {copyOf.author} · {copyOf.status}</div></div>
             <button className="btn" onClick={() => open(copyOf.id)}>Open copy →</button></div>
         )}
         {src && (

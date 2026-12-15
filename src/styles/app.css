@@ -1683,3 +1683,9 @@ body {
 .mrole{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:4px 0}
 .mrole select{background:var(--soft);border:1.5px solid transparent;border-radius:8px;padding:5px 8px;color:var(--ink);max-width:100%;cursor:pointer}
 .mrole select:focus{border-color:var(--blue);outline:none}
+
+/* Move to copywriting: who writes it, and by when */
+.assign-copy { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.assign-copy label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
+.assign-copy select, .assign-copy input { min-width: 0; }
+.assign-copy .btn:disabled { opacity: .5; cursor: not-allowed; }

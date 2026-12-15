@@ -394,6 +394,19 @@ function useStoreValue(me: Profile) {
     window.scrollTo(0, 0)
   }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
 
+  /** A task given to one person from elsewhere in the app (e.g. "write the copy" when an idea moves to copywriting). */
+  const assignTask = useCallback(async (t: { title: string; client: string; person: string; due: string; notes: string }) => {
+    const id = namesRef.current.idByName[t.person] || (t.person === me.full_name ? me.id : null)
+    const row = await api.createTask({
+      title: t.title, client: t.client, service: 'Content', owner_id: id,
+      assignee_role: api.ROLES.includes(PEOPLE[t.person]) ? PEOPLE[t.person] : null,
+      status: 'To do', cadence: 'Weekly', due: t.due || iso(3), notes: t.notes,
+    })
+    const nt = fromRow(row)
+    setTasks((l) => [nt, ...l])
+    return nt
+  }, [me, PEOPLE, fromRow])
+
   /** Leave a task or content editor: back to where you came from (Overview/Team) or the list. */
   const closeEditor = useCallback(() => {
     const from = uiRef.current.from
@@ -498,7 +511,7 @@ function useStoreValue(me: Profile) {
   return {
     me, full, assigner, calOwner, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
-    tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, claimTask, removeTask, postComment, removeComment, hasPending,
+    tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,
