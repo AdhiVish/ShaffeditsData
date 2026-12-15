@@ -89,12 +89,16 @@ on conflict (email) do update set role_title = excluded.role_title;
 -- Everyone else: approved accounts that aren't owners, matched by first name. Shafeeq is hi@ (owner email above).
 update public.profiles p set role_title = m.title
   from (values ('rukshandha', 'Video Editor'),
+               ('ruks',       'Video Editor'),
+               ('ruksh',      'Video Editor'),
                ('juhainah',   'Content & Social Media Coordinator'),
                ('sadeeya',    'Graphic Designer'),
                ('shoaib',     'Web Developer & Paid Social Intern'),
                ('sanah',      'Content & Social Media Intern'),
                ('rifa',       'Content & Social Media Intern')) as m(first, title)
-  where not p.is_owner and p.status = 'approved'
+  where not p.is_owner
+    -- Receive-only titles: approved or waiting accounts. The Coordinator (can assign): approved only.
+    and (p.status = 'approved' or (p.status = 'pending' and m.title <> 'Content & Social Media Coordinator'))
     and split_part(lower(trim(p.full_name)), ' ', 1) = m.first
     and p.role_title is distinct from m.title;
 
