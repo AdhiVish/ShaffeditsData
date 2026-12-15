@@ -132,7 +132,7 @@ export default function Reminders() {
         {BELL}
         <AnimatePresence>{n > 0 && <motion.span key="b" className="bdg" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 22 }}>{n > 99 ? '99+' : n}</motion.span>}</AnimatePresence>
       </button>
-      {/* On phones the sheet lives at the top of the page so nothing (like the dock) covers it. */}
+      {/* On phones the sheet lives at the top of the page so nothing covers it. */}
       {wrap(<AnimatePresence>
         {open && phone && <motion.div key="bg" className="sheet-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />}
         {open && (

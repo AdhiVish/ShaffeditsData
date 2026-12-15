@@ -1,4 +1,4 @@
-/* App shell: side rail (computers), floating dock (phones), title bar, subpage tabs, motion. */
+/* App shell: side rail (computers), menu button + side panel (phones), title bar, subpage tabs, motion. */
 
 .shell { min-height: 100vh; min-height: 100dvh; }
 .stage { min-width: 0; }
@@ -12,7 +12,7 @@
     position: sticky; top: 0; height: 100vh; height: 100dvh;
     padding: 20px 14px 16px; border-right: 1px solid var(--line-inv); background: var(--ink2);
   }
-  .dock, .top-brand, .me-btn { display: none !important; }
+  .menu-btn, .drawer, .drawer-bg, .top-brand, .me-btn { display: none !important; }
 }
 .rail-brand { display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; padding: 0 8px 6px; }
 .rail-brand b { font-family: var(--display); font-size: 17px; letter-spacing: -0.02em; }
@@ -37,7 +37,7 @@
   background: var(--lime); color: #000; font-family: var(--display); font-weight: 700; font-size: 15px;
 }
 
-/* Nav items (shared by rail and dock) */
+/* Nav items (shared by rail and phone menu) */
 .ni {
   position: relative; display: flex; align-items: center; gap: 12px;
   border: 0; background: none; color: var(--mute-inv); cursor: pointer; font-weight: 500;
@@ -57,27 +57,25 @@
 .rail .ni { padding: 11px 12px; border-radius: 14px; }
 .rail .ni:active { transform: scale(.98); }
 
-/* Floating dock (phones) */
-.dock {
-  position: fixed; z-index: 30; left: 50%; transform: translateX(-50%);
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  display: flex; gap: 4px; padding: 6px;
-  background: rgba(17, 19, 24, .82); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
-  border: 1px solid #262a33; border-radius: 22px; box-shadow: 0 14px 40px rgba(0, 0, 0, .55);
-  max-width: calc(100vw - 24px);
+/* Phone menu: three-line button in the title bar opens this side panel (same items as the rail) */
+.menu-btn { flex: none; align-self: flex-start; margin-top: 4px; }
+@media (max-width: 899px) { header.top .top-l { flex: 1; } }
+.menu-btn .bdg { background: var(--blue); color: #fff; }
+.menu-btn .bdg.late { background: var(--bad); }
+.drawer-bg { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .55); -webkit-tap-highlight-color: transparent; }
+.drawer {
+  position: fixed; z-index: 201; top: 0; bottom: 0; left: 0; width: min(300px, 84vw);
+  display: flex; flex-direction: column; gap: 18px; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(16px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom));
+  background: var(--ink2); border-right: 1px solid var(--line-inv); box-shadow: 18px 0 50px rgba(0, 0, 0, .5);
 }
-.dock .ni { height: 50px; padding: 0 15px; border-radius: 17px; gap: 8px; }
-.dock .ni-pill { border-radius: 17px; }
-.dock .ni-b { box-shadow: 0 0 0 2px #111318; }
-/* Only the current page shows its name, so the dock stays small. */
-.dock .ni .ni-l { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width .3s cubic-bezier(.2,.8,.2,1), opacity .2s; }
-.dock .ni.on .ni-l { max-width: 90px; opacity: 1; }
-.dock .ni:active .ni-ic { transform: scale(.88); }
-.dock .ni-ic { transition: transform .15s; }
-@media (max-width: 360px) { .dock .ni { padding: 0 12px; } .dock .ni.on .ni-l { max-width: 70px; } }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.drawer-head .rail-brand { padding-bottom: 0; }
+.drawer .ni { padding: 13px 12px; border-radius: 14px; font-size: 15.5px; }
+.drawer .ni:active { transform: scale(.98); }
 
 /* Title bar */
-.top {
+header.top {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   max-width: 1280px; margin: 0 auto; padding: 16px 16px 12px;
@@ -117,9 +115,9 @@
 /* Content area */
 main { padding-top: 6px; }
 @media (max-width: 899px) {
-  main { padding-bottom: calc(110px + env(safe-area-inset-bottom)) !important; }
-  .toast { bottom: calc(92px + env(safe-area-inset-bottom)) !important; }
-  .top { padding: 12px 14px 10px; }
+  main { padding-bottom: calc(40px + env(safe-area-inset-bottom)) !important; }
+  .toast { bottom: calc(20px + env(safe-area-inset-bottom)) !important; }
+  header.top { padding: 12px 14px 10px; }
   .subnav { padding: 0 12px 4px; }
 }
 
@@ -199,7 +197,6 @@ main { padding-top: 6px; }
 @media (max-width: 899px) {
   .toast { font-size: 14px; padding: 10px 16px; border-radius: 16px; width: max-content; max-width: calc(100vw - 40px); }
 }
-.dock .ni.on .ni-l { margin-left: 6px; }
 
 /* Punch in / out */
 .punch {
@@ -395,7 +392,7 @@ main { padding-top: 6px; }
 /* Punch button: next to the bell on computers, its own row under the date on phones */
 .top-punch { position: relative; margin-left: auto; margin-right: 8px; display: flex; align-items: center; }
 @media (max-width: 899px) {
-  .top { flex-wrap: wrap; }
+  header.top { flex-wrap: wrap; }
   .top-punch { order: 3; flex-basis: 100%; margin: 10px 0 0; }
   .top-punch .punch-panel { left: 0; right: auto; transform-origin: top left; }
 }

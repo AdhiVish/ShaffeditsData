@@ -14,19 +14,16 @@
 [data-theme="light"] body { color: var(--ink); }
 [data-theme="light"] :focus-visible { outline-color: var(--blue); }
 
-/* Chrome: side rail, phone dock, title bar */
+/* Chrome: side rail, phone menu, title bar */
 [data-theme="light"] .rail { background: #fff; }
 [data-theme="light"] .rail-me { background: var(--soft); border-color: var(--line); }
 [data-theme="light"] .icon-btn { border-color: var(--line); }
 [data-theme="light"] .icon-btn:hover,
 [data-theme="light"] .ni:hover { color: var(--ink); }
-[data-theme="light"] .ni-b,
-[data-theme="light"] .dock .ni-b { box-shadow: 0 0 0 2px #fff; }
-[data-theme="light"] .dock {
-  background: rgba(255, 255, 255, .86); border-color: var(--line);
-  box-shadow: 0 12px 34px rgba(16, 20, 40, .14);
-}
-[data-theme="light"] .top { background: linear-gradient(var(--page) 70%, rgba(238, 240, 245, 0)); }
+[data-theme="light"] .ni-b { box-shadow: 0 0 0 2px #fff; }
+[data-theme="light"] .drawer { background: #fff; border-color: var(--line); box-shadow: 18px 0 50px rgba(16, 20, 40, .18); }
+[data-theme="light"] .drawer-bg { background: rgba(16, 20, 40, .35); }
+[data-theme="light"] header.top { background: linear-gradient(var(--page) 70%, rgba(238, 240, 245, 0)); }
 
 /* Cards and floating panels: hairline + soft shadow instead of contrast with a black page */
 [data-theme="light"] .panel,

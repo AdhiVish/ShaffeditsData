@@ -1,5 +1,5 @@
 // The tracker: checks sign-in, then shows the navigation (side rail on computers,
-// floating dock on phones), the page title bar and the current page.
+// a three-line menu button that opens a side panel on phones), the page title bar and the current page.
 import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { go as goPage } from '../routes'
@@ -46,9 +46,11 @@ const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals',
 const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
 const ATT_TEAM: Array<[AttSub, string]> = [['me', 'My attendance'], ['leave', 'Leave']]
 const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const
+const IconMenu = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+const IconClose = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
 
-/** Side rail (computers) or floating dock (phones): same items, different shape. */
-function NavItems({ kind, onPick }: { kind: 'rail' | 'dock'; onPick: (t: Tab) => void }) {
+/** The sections this person can open, with their counts (tasks due, people waiting, leave requests). */
+function useNav() {
   const { me, ui, tasks, members, leavePending, calOwner } = useStore()
   const g = remGroups(tasks)
   const badge: Partial<Record<Tab, number>> = {
@@ -57,6 +59,14 @@ function NavItems({ kind, onPick }: { kind: 'rail' | 'dock'; onPick: (t: Tab) =>
     attendance: leavePending,
   }
   const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner) && ((s.tab !== 'proposals' && s.tab !== 'clientList') || canSeeProposals(me)))
+  const total = list.reduce((n, s) => n + (badge[s.tab] || 0), 0)
+  return { list, badge, total, late: g.late.length > 0 }
+}
+
+/** Side rail (computers) or the phone menu panel: same items. */
+function NavItems({ kind, onPick }: { kind: 'rail' | 'drawer'; onPick: (t: Tab) => void }) {
+  const { ui } = useStore()
+  const { list, badge, late } = useNav()
   return (
     <>
       {list.map((s) => {
@@ -64,7 +74,7 @@ function NavItems({ kind, onPick }: { kind: 'rail' | 'dock'; onPick: (t: Tab) =>
         return (
           <button key={s.tab} className={'ni' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={() => onPick(s.tab)}>
             {on && <motion.span layoutId={kind + '-pill'} className="ni-pill" transition={SPRING} />}
-            <span className="ni-ic">{s.icon}{!!badge[s.tab] && <span className={'ni-b' + (s.tab === 'tasks' && g.late.length ? ' bad' : '')}>{badge[s.tab]! > 99 ? '99+' : badge[s.tab]}</span>}</span>
+            <span className="ni-ic">{s.icon}{!!badge[s.tab] && <span className={'ni-b' + (s.tab === 'tasks' && late ? ' bad' : '')}>{badge[s.tab]! > 99 ? '99+' : badge[s.tab]}</span>}</span>
             <span className="ni-l">{s.label}</span>
           </button>
         )
@@ -91,6 +101,8 @@ function App() {
   const { me, full, calOwner, loadContent, cMode, leavePending, loadLeavePending, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [drawer, setDrawer] = useState(false)
+  const nav = useNav()
   const main = useRef<HTMLElement>(null)
   const prevTab = useRef<Tab>(ui.tab)
   const visit = useVisitLog(me, ready)
@@ -149,6 +161,19 @@ function App() {
     return () => document.removeEventListener('click', close)
   }, [menu])
 
+  // Phone menu panel: Escape closes it, the page behind does not scroll, and it closes if the window grows to computer size.
+  useEffect(() => {
+    if (!drawer) return
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false) }
+    const wide = window.matchMedia('(min-width: 900px)')
+    const grow = () => { if (wide.matches) setDrawer(false) }
+    document.addEventListener('keydown', key)
+    wide.addEventListener('change', grow)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', key); wide.removeEventListener('change', grow); document.body.style.overflow = prev }
+  }, [drawer])
+
   const [theme, setThemeState] = useState<Theme>(getTheme)
   function flipTheme() {
     const t: Theme = theme === 'dark' ? 'light' : 'dark'
@@ -165,6 +190,7 @@ function App() {
 
   function pick(tab: Tab) {
     setMenu(false)
+    setDrawer(false)
     if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null && ui.cliId === null) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
     set({ tab, editId: null, taskEdit: null, propId: null, cliId: null, delArm: false, from: null }, true)
     window.scrollTo(0, 0)
@@ -205,6 +231,10 @@ function App() {
 
         <div className="stage">
           <header className="top">
+            <button className="bell menu-btn" aria-label={'Menu' + (nav.total ? ' (' + nav.total + ' waiting)' : '')} aria-expanded={drawer} aria-controls="phone-menu" onClick={() => { setMenu(false); setDrawer(true) }}>
+              <IconMenu />
+              {nav.total > 0 && <span className={'bdg' + (nav.late ? ' late' : '')}>{nav.total > 99 ? '99+' : nav.total}</span>}
+            </button>
             <div className="top-l">
               <div className="top-brand"><span className="dot" />Shaff Edits</div>
               <AnimatePresence mode="popLayout" initial={false}>
@@ -276,7 +306,27 @@ function App() {
           </main>
         </div>
 
-        <nav className="dock" aria-label="Sections"><NavItems kind="dock" onPick={pick} /></nav>
+        <AnimatePresence>
+          {drawer && (
+            <>
+              <motion.div key="bg" className="drawer-bg" onClick={() => setDrawer(false)} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
+              <motion.nav key="panel" id="phone-menu" className="drawer" aria-label="Sections" role="dialog" aria-modal="true"
+                initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 420, damping: 40 }}>
+                <div className="drawer-head">
+                  <div className="rail-brand"><span className="dot" /><b>Shaff Edits</b><em>Work Tracker</em></div>
+                  <button className="icon-btn" aria-label="Close menu" autoFocus onClick={() => setDrawer(false)}><IconClose /></button>
+                </div>
+                <div className="rail-items"><NavItems kind="drawer" onPick={pick} /></div>
+                <div className="rail-cal"><PhoneAppButtons /><CalendarConnect compact /></div>
+                <div className="rail-me">
+                  <Avatar name={me.full_name} />
+                  <div className="rail-who"><b>{me.full_name}</b><span>{me.role_title}</span></div>
+                  <button className="icon-btn" aria-label="Sign out" title="Sign out" onClick={(e) => signOut(e.currentTarget)}><IconOut /></button>
+                </div>
+              </motion.nav>
+            </>
+          )}
+        </AnimatePresence>
       </div>
     </LayoutGroup>
   )
