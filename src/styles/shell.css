@@ -14,10 +14,10 @@
   }
   .menu-btn, .drawer, .drawer-bg, .top-brand, .me-btn { display: none !important; }
 }
-.rail-brand { display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; padding: 0 8px 6px; }
-.rail-brand b { font-family: var(--display); font-size: 17px; letter-spacing: -0.02em; }
-.rail-brand em { grid-column: 2; font-style: normal; color: var(--mute-inv); font-size: 12.5px; }
-.rail-brand:hover .dot { transform: rotate(90deg) scale(1.15); }
+.rail-brand { display: grid; row-gap: 6px; justify-items: start; padding: 0 8px 6px; }
+.rail-brand .rb-logo { height: 34px; }
+.rail-brand em { font-style: normal; color: var(--mute-inv); font-size: 12.5px; }
+.top-brand .tb-logo { height: 20px; }
 .rail-items { display: grid; gap: 4px; }
 .rail-me {
   margin-top: auto; display: flex; align-items: center; gap: 10px;

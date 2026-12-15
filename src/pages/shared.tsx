@@ -1,12 +1,13 @@
 // Pieces shared by the sign-in pages.
 import { useState, type ReactNode } from 'react'
 import '../styles/login.css'
+import { Logo } from '../brand'
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div id="login">
       <div className="lw">
-        <div className="lbrand"><span className="dot" /><h1>Shaff Edits <em>Work Tracker</em></h1></div>
+        <div className="lbrand"><Logo tone="white" className="lb-logo" /><h1 className="lb-sr">Shaff Edits</h1><em>Work Tracker</em></div>
         {children}
       </div>
     </div>

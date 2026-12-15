@@ -1,0 +1,6 @@
+/* Shaff Edits logo (src/brand.tsx). Height is set where it is used; width follows. */
+.logo { display: inline-flex; align-items: center; line-height: 0; flex: none; }
+.logo img { height: 100%; width: auto; display: block; }
+.logo .logo-b { display: none; }
+[data-theme="light"] .logo:not(.logo-on-dark) .logo-w { display: none; }
+[data-theme="light"] .logo:not(.logo-on-dark) .logo-b { display: block; }

@@ -18,7 +18,9 @@ button,select,input,textarea{font:inherit;color:inherit}
 .lw{width:100%;max-width:440px}
 .lbrand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .lbrand h1{font-size:22px;letter-spacing:-.02em}
-.lbrand em{font-style:normal;color:var(--mute-inv);font-family:var(--body);font-weight:500;font-size:15px}
+.lbrand .lb-logo{height:40px}
+.lb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.lbrand em{padding-left:12px;border-left:1px solid #2b2f37;font-style:normal;color:var(--mute-inv);font-family:var(--body);font-weight:500;font-size:15px}
 .lc{background:var(--white);color:var(--ink);color-scheme:light;border-radius:20px;padding:24px 22px;display:grid;gap:14px}
 .lc[hidden]{display:none}
 .lc h2{font-size:22px;letter-spacing:-.02em}

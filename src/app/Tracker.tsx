@@ -17,6 +17,7 @@ import { CalendarConnect, useFinishCalendarConnect } from './CalendarConnect'
 import Content from './Content'
 import ContentCalendar from './ContentCalendar'
 import { PhoneAppButtons } from './PhoneApp'
+import { Logo } from '../brand'
 import { IconCalendar, IconClientCal, IconClients, IconContent, IconHome, IconMoon, IconOut, IconProposal, IconSun, IconTasks, IconTeam } from './icons'
 import { canSeeProposals } from './proposalData'
 import Proposals from './Proposals'
@@ -219,7 +220,7 @@ function App() {
     <LayoutGroup>
       <div className="shell">
         <nav className="rail" aria-label="Sections">
-          <div className="rail-brand"><span className="dot" /><b>Shaff Edits</b><em>Work Tracker</em></div>
+          <div className="rail-brand"><Logo className="rb-logo" /><em>Work Tracker</em></div>
           <div className="rail-items"><NavItems kind="rail" onPick={pick} /></div>
           <div className="rail-cal"><PhoneAppButtons /><CalendarConnect compact /></div>
           <div className="rail-me">
@@ -236,7 +237,7 @@ function App() {
               {nav.total > 0 && <span className={'bdg' + (nav.late ? ' late' : '')}>{nav.total > 99 ? '99+' : nav.total}</span>}
             </button>
             <div className="top-l">
-              <div className="top-brand"><span className="dot" />Shaff Edits</div>
+              <div className="top-brand"><Logo className="tb-logo" /></div>
               <AnimatePresence mode="popLayout" initial={false}>
                 <motion.h1 key={title} className="top-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22 }}>{title}</motion.h1>
               </AnimatePresence>
@@ -313,7 +314,7 @@ function App() {
               <motion.nav key="panel" id="phone-menu" className="drawer" aria-label="Sections" role="dialog" aria-modal="true"
                 initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 420, damping: 40 }}>
                 <div className="drawer-head">
-                  <div className="rail-brand"><span className="dot" /><b>Shaff Edits</b><em>Work Tracker</em></div>
+                  <div className="rail-brand"><Logo className="rb-logo" /><em>Work Tracker</em></div>
                   <button className="icon-btn" aria-label="Close menu" autoFocus onClick={() => setDrawer(false)}><IconClose /></button>
                 </div>
                 <div className="rail-items"><NavItems kind="drawer" onPick={pick} /></div>
