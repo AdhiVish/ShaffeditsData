@@ -20,8 +20,8 @@
 --
 -- Titles are always compared whole: "Web Developer & Paid Social Intern" never counts as full access.
 
--- 0. Before: everyone's role now (for comparison with the check at the end).
-select email, full_name, role_title, status, is_owner from public.profiles order by is_owner desc, role_title, full_name;
+-- No select in this file: the dashboard's row limit cut the script short. After it runs, check everyone with:
+--   select email, full_name, role_title, status from public.profiles order by is_owner desc, role_title, full_name;
 
 -- 1. Owner emails get their person's title -------------------------------------------
 alter table public.owner_emails add column if not exists role_title text not null default 'Founder & Creative Director';
@@ -226,5 +226,4 @@ begin
 end;
 $$;
 
--- Check: everyone's role now. Anyone still on an old name or "Team member": pick their title in Team.
-select email, full_name, role_title, status, is_owner from public.profiles order by is_owner desc, role_title, full_name;
+-- Done. Now run the check query from the top of this file. Anyone still on an old name or Team member: pick their title in Team.
