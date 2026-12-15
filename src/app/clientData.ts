@@ -81,7 +81,28 @@ export async function listClients(): Promise<Client[]> {
     return readLocal().map(fix).sort((a, b) => a.name.localeCompare(b.name))
   }
   mode = 'db'
-  return ((r.data as unknown as Client[]) || []).map(fix)
+  const rows = ((r.data as unknown as Client[]) || []).map(fix)
+  return (await moveLocalToDb(rows)) ?? rows
+}
+
+/** Clients entered before the clients table existed live only in this browser. Once the table is there,
+ *  copy them in once (names already in the database are skipped) and keep the browser copy as a backup.
+ *  Returns the fresh list when something was copied, else null. */
+async function moveLocalToDb(rows: Client[]): Promise<Client[] | null> {
+  const local = readLocal()
+  if (!local.length) return null
+  const have = new Set(rows.map((c) => clientKey(c.name)))
+  let moved = 0
+  for (const c of local) {
+    if (!c.name || have.has(clientKey(c.name))) continue
+    const { id: _id, updated_at: _u, hidden, ...f } = fix(c) // eslint-disable-line @typescript-eslint/no-unused-vars
+    const ins = await sb.from('clients').insert({ ...f, ...(hasHidden ? { hidden: !!hidden } : {}) })
+    if (ins.error && !dupName(ins.error)) return moved ? listClients() : null // not allowed or offline: try again next time
+    have.add(clientKey(c.name)); moved++
+  }
+  localStorage.setItem(KEY + '-moved', JSON.stringify(local))
+  localStorage.removeItem(KEY)
+  return moved ? listClients() : null
 }
 
 function taken(name: string, id: number | null) {
