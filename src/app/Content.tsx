@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { ContentEntry } from '../types'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
 import { clientKey, listClientNames } from './clientData'
+import { codeMonth, isAutoTitle, nextCode } from './contentCode'
 import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, ISTAT, PLAT, TEMPLATE, toast, words } from './lib'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
@@ -108,7 +109,7 @@ function ContentList() {
   async function add() {
     if (busy) return
     const c: Omit<ContentEntry, 'id'> = {
-      kind: ui.cDiv, title: '', client: folder === NO_CLIENT ? '' : folder, format: FORMATS[0], platform: 'Instagram',
+      kind: ui.cDiv, title: nextCode(content, folder === NO_CLIENT ? '' : folder, FORMATS[0]), client: folder === NO_CLIENT ? '' : folder, format: FORMATS[0], platform: 'Instagram',
       author: ui.viewer === 'Owner' ? ownerName : ui.viewer, date: '', status: isI ? ISTAT[0] : CSTAT[0],
       body: isI ? '' : TEMPLATE[FORMATS[0]], links: [], ideaId: null,
     }
@@ -181,8 +182,15 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     burstAt(btn)
   }
 
+  /** Keep an app-made code in step with the client and format (never a title someone typed). */
+  function recode(client: string, format: string) {
+    if (!isAutoTitle(c.title)) return
+    setCField('title', nextCode(content, client, format, c.id, codeMonth(c.title) || undefined))
+  }
+
   function setFormat(v: string) {
     setCField('format', v)
+    recode(c.client, v)
     // A copy still on its template switches to the new format's template.
     if (c.kind === 'copy' && (!c.body.trim() || Object.values(TEMPLATE).includes(c.body))) setCField('body', TEMPLATE[v])
   }
@@ -218,7 +226,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     closeEditor()
   }
   function back() {
-    if (isNew && !c.title.trim() && !c.body.trim().replace(TEMPLATE[c.format] || '', '').trim()) { discard(); return }
+    if (isNew && isAutoTitle(c.title) && !c.body.trim().replace(TEMPLATE[c.format] || '', '').trim()) { discard(); return }
     closeEditor()
   }
 
@@ -254,7 +262,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
         <fieldset className="ed-fs" disabled={!canEditC}>
         <label>Title<input className="ttl" value={c.title} placeholder={isI ? 'e.g. Diwali sale: 5 reel concepts' : 'e.g. Trainer spotlight reel script'} onChange={(e) => setCField('title', e.target.value)} /></label>
         <div className="fields">
-          <label>Client<ClientInput value={c.client} clients={useClients()} onChange={(v) => setCField('client', v)} /></label>
+          <label>Client<ClientInput value={c.client} clients={useClients()} onChange={(v) => { setCField('client', v); recode(v, c.format) }} /></label>
           <label>Format{sel('format', FORMATS, setFormat)}</label>
           <label>Platform{sel('platform', PLAT, (v) => setCField('platform', v))}</label>
           <label>{isI ? 'Ideation by' : 'Copy by'}{sel('author', authors, (v) => setCField('author', v))}</label>

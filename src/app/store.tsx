@@ -1,4 +1,5 @@
 // The tracker's data and actions: who is signed in, tasks, content, members, and screen state.
+import { isAutoTitle } from './contentCode'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as api from '../supa'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
@@ -414,7 +415,7 @@ function useStoreValue(me: Profile) {
       if (t && !t.title.trim()) { delete pending.current[id]; api.deleteTask(id).then(() => setTasks((l) => l.filter((x) => x.id !== id))).catch(() => {}) }
     } else {
       const c = contentRef.current.find((x) => x.id === id)
-      if (c && !c.title.trim() && !c.body.trim()) removeC(id).catch(() => {})
+      if (c && isAutoTitle(c.title) && !c.body.trim()) removeC(id).catch(() => {})
     }
   }, [ui.fresh, ui.taskEdit, ui.editId]) // eslint-disable-line react-hooks/exhaustive-deps
 
