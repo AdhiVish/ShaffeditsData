@@ -1689,3 +1689,4 @@ body {
 .assign-copy label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
 .assign-copy select, .assign-copy input { min-width: 0; }
 .assign-copy .btn:disabled { opacity: .5; cursor: not-allowed; }
+.callout .assign-copy { flex-basis: 100%; }
