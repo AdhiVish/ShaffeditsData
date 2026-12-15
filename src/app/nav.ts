@@ -24,7 +24,12 @@ export interface Place {
   propId: number | null
   /** Open client (Clients page), or null for the list. */
   cliId: number | null
+  /** Content: the client folder that is open ('' = the client cards, NO_CLIENT = entries without a client). */
+  cClient: string
 }
+
+/** Content folder for entries that have no client. */
+export const NO_CLIENT = '-'
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
@@ -34,7 +39,7 @@ export const ORDER: Tab[] = ['overview', 'tasks', 'content', 'clientList', 'clie
 export function pathFor(p: Place): string {
   let s = ''
   if (p.tab === 'tasks') s = 'tasks' + (p.taskSub === 'meetings' ? '/meetings' : p.taskEdit !== null ? '/' + p.taskEdit : '')
-  else if (p.tab === 'content') s = 'content/' + (p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
+  else if (p.tab === 'content') s = 'content/' + (p.cClient ? 'client/' + encodeURIComponent(p.cClient) + '/' : '') + (p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
   else if (p.tab === 'clientList') s = 'clients' + (p.cliId !== null ? '/' + p.cliId : '')
   else if (p.tab === 'clients') s = 'client-calendar'
   else if (p.tab === 'attendance') s = 'attendance' + (p.attSub === 'today' ? '' : '/' + p.attSub)
@@ -46,15 +51,18 @@ export function pathFor(p: Place): string {
 export function parsePath(path = window.location.pathname): Place {
   const parts = path.slice(BASE.length).replace(/^\/+|\/+$/g, '').split('/')
   const num = (x?: string) => (x && /^\d+$/.test(x) ? +x : null)
-  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list', propId: null, cliId: null }
+  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list', propId: null, cliId: null, cClient: '' }
   if (parts[0] === 'tasks') { place.tab = 'tasks'; if (parts[1] === 'meetings') place.taskSub = 'meetings'; else place.taskEdit = num(parts[1]) }
   else if (parts[0] === 'meetings') { place.tab = 'tasks'; place.taskSub = 'meetings' }
   else if (parts[0] === 'clients') { place.tab = 'clientList'; place.cliId = num(parts[1]) }
   else if (parts[0] === 'client-calendar' || (parts[0] === 'content' && parts[1] === 'calendar')) place.tab = 'clients' // old address too
   else if (parts[0] === 'content') {
     place.tab = 'content'
-    place.cDiv = parts[1] === 'copy' ? 'copy' : 'ideation'
-    place.editId = num(parts[2])
+    // content/client/<name>/ideas/12: inside one client's folder
+    let i = 1
+    if (parts[1] === 'client' && parts[2]) { try { place.cClient = decodeURIComponent(parts[2]) } catch { place.cClient = '' } i = 3 }
+    place.cDiv = parts[i] === 'copy' ? 'copy' : 'ideation'
+    place.editId = num(parts[i + 1])
   } else if (parts[0] === 'attendance') {
     place.tab = 'attendance'
     place.attSub = ATT_PAGES.includes(parts[1] as AttSub) ? (parts[1] as AttSub) : 'today'

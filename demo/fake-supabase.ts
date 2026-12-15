@@ -232,6 +232,7 @@ export function createClient() {
         // Like the database: no ids, no reel dates on the client link.
         return { data: c ? { client_name: c.client_name, start_month: c.start_month, months: c.months, items: calItems.filter((i) => i.calendar_id === c.id).map(({ calendar_id: _c, reel_date: _r, id: _i, ...x }) => x) } : null, error: null }
       }
+      if (fn === 'client_names') return { data: p ? clients.filter((c) => !c.hidden).map((c) => ({ name: c.name })) : [], error: null }
       if (fn === 'my_calendar') return { data: [{ connected: !!p && gcalOn.has(p.id), google_email: p && gcalOn.has(p.id) ? p.email : '' }], error: null }
       if (fn === 'calendar_connected_ids') return { data: gcalOn.list(), error: null }
       if (fn === 'session_start' && p) { const r = { id: nextId++, user_id: p.id, started_at: new Date().toISOString(), last_seen_at: new Date().toISOString(), ended_at: null, device: args.p_device || '' }; sessions.unshift(r); return { data: r.id, error: null } }

@@ -1,27 +1,114 @@
-// Content: ideation and copywriting, shared with the team. The Content & Social Media Coordinator (and full access) edit; others read.
-import { useState } from 'react'
+// Content: ideation and copywriting, shared with the team, in one folder per client.
+// The Content page opens on the client cards; tap a client to see and add its ideas and copy.
+// The Content & Social Media Coordinator (and full access) edit; others read.
+import { useEffect, useMemo, useState } from 'react'
 import type { ContentEntry } from '../types'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
+import { clientKey, listClientNames } from './clientData'
 import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, ISTAT, PLAT, TEMPLATE, toast, words } from './lib'
+import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
+import '../styles/clients.css'
 
+/** Saved clients (Clients page) plus any client named in tasks or content, one per name. */
+function useClientFolders(): string[] {
+  const named = useClients()
+  const [saved, setSaved] = useState<string[]>([])
+  useEffect(() => { let on = true; listClientNames().then((n) => { if (on) setSaved(n) }); return () => { on = false } }, [])
+  return useMemo(() => {
+    const byKey = new Map<string, string>()
+    for (const n of [...saved, ...named]) { const k = clientKey(n); if (k && !byKey.has(k)) byKey.set(k, n.trim()) }
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b))
+  }, [saved, named])
+}
+
+const inFolder = (x: ContentEntry, folder: string) => (folder === NO_CLIENT ? !x.client.trim() : clientKey(x.client) === clientKey(folder))
+
+/** One card for an entry (used in a client's folder and in search results). */
+function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean }) {
+  const { set } = useStore()
+  const past = !!x.date && x.date < iso(0) && !['Sent to client', 'Approved', 'Moved to copywriting'].includes(x.status)
+  return (
+    <button className="card" onClick={() => { set({ editId: x.id, cDiv: x.kind, delArm: false }, true); window.scrollTo(0, 0) }}>
+      <div className="top"><span className="sub"><b>{x.format}</b> · {x.platform}</span><CPill s={x.status} /></div>
+      <h3>{x.title || 'Untitled entry'}</h3>
+      <div className="sub">{showClient ? (x.client || 'No client') + ' · ' : ''}{x.author} · <span className={'num' + (past ? ' late' : '')}>{fmtD(x.date)}{past ? ' (date passed)' : ''}</span>
+        {x.kind === 'ideation' && x.status === 'Finalized' && <span className="tag st3" style={{ marginLeft: 6 }}>Ready for copywriting</span>}
+      </div>
+      {x.body && <p>{x.body.replace(/\s+/g, ' ').slice(0, 120)}{x.body.length > 120 ? '…' : ''}</p>}
+    </button>
+  )
+}
+
+/** The Content page's first screen: one card per client. */
+function ClientFolders() {
+  const { ui, set, go, content, canEditC } = useStore()
+  const folders = useClientFolders()
+  const q = ui.cq.trim().toLowerCase()
+  const noClient = content.filter((x) => !x.client.trim())
+  const open = (name: string) => { set({ cClient: name, cStatus: '', cFormat: '', cq: '' }, true); window.scrollTo(0, 0) }
+  const hits = q ? content.filter((x) => (x.title + ' ' + x.body + ' ' + x.client).toLowerCase().includes(q)) : []
+
+  const card = (name: string, label: string, list: ContentEntry[]) => {
+    const ideas = list.filter((x) => x.kind === 'ideation')
+    const copy = list.filter((x) => x.kind === 'copy')
+    const ready = ideas.filter((x) => x.status === 'Finalized').length
+    const next = list.map((x) => x.date).filter((d) => d && d >= iso(0)).sort()[0]
+    return (
+      <button key={name} className="card cl-card ct-folder" onClick={() => open(name)} aria-label={'Open ' + label}>
+        <div className="top"><span className="cl-av" aria-hidden="true">{label.charAt(0).toUpperCase()}</span>{ready > 0 && <span className="tag st3">{ready} ready for copy</span>}</div>
+        <h3>{label}</h3>
+        <div className="sub">{next ? 'Next publish ' + fmtD(next) : list.length ? 'Nothing scheduled' : (canEditC ? 'No content yet. Tap to add the first idea.' : 'No content yet.')}</div>
+        <div className="cl-counts">
+          <span><b className="num">{ideas.length}</b> idea{ideas.length === 1 ? '' : 's'}</span>
+          <span><b className="num">{copy.length}</b> cop{copy.length === 1 ? 'y' : 'ies'}</span>
+        </div>
+      </button>
+    )
+  }
+
+  return (
+    <>
+      {ui.from && <div className="acts" style={{ marginBottom: 12 }}><button className="btn ghost" onClick={() => go(ui.from!, {}, false)}>← Back to overview</button></div>}
+      <p className="flow">Pick a client to see their ideas and copy, or to add a new idea for them.</p>
+      <div className="filters">
+        <input id="cq" type="search" placeholder="Search all content" value={ui.cq} aria-label="Search all content" onChange={(e) => set({ cq: e.target.value })} />
+      </div>
+      {q ? (
+        <div className="cards">
+          {hits.length ? hits.map((x) => <EntryCard key={x.id} x={x} showClient />) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>Nothing matches “{ui.cq}”.</p>}
+        </div>
+      ) : (
+        <div className="cl-cards">
+          {folders.map((n) => card(n, n, content.filter((x) => inFolder(x, n))))}
+          {noClient.length > 0 && card(NO_CLIENT, 'No client', noClient)}
+          {!folders.length && !noClient.length && <p className="empty" style={{ color: 'var(--mute-inv)' }}>No clients yet. Clients added on the Clients page show up here.</p>}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** One client's folder: their ideation and copywriting. */
 function ContentList() {
-  const { ui, set, go, resetFilters, content, createC, canEditC, ownerName } = useStore()
+  const { ui, set, go, content, createC, canEditC, ownerName } = useStore()
   const [busy, setBusy] = useState(false)
-  const clients = useClients()
+  const folder = ui.cClient
+  const label = folder === NO_CLIENT ? 'No client' : folder
   const isI = ui.cDiv === 'ideation'
-  const on = !!(ui.cClient || ui.cStatus || ui.cFormat || ui.cq)
-  const ofKind = (k: string) => content.filter((c) => c.kind === k)
+  const on = !!(ui.cStatus || ui.cFormat || ui.cq)
+  const mine = content.filter((x) => inFolder(x, folder))
+  const ofKind = (k: string) => mine.filter((c) => c.kind === k)
   const q = ui.cq.toLowerCase()
   const list = ofKind(ui.cDiv).filter((x) =>
-    (!ui.cClient || x.client === ui.cClient) && (!ui.cFormat || x.format === ui.cFormat) && (!ui.cStatus || x.status === ui.cStatus) &&
-    (!q || (x.title + x.body + x.client).toLowerCase().includes(q)),
+    (!ui.cFormat || x.format === ui.cFormat) && (!ui.cStatus || x.status === ui.cStatus) &&
+    (!q || (x.title + x.body).toLowerCase().includes(q)),
   ).sort((a, b) => ((a.date || '9999') < (b.date || '9999') ? -1 : 1))
 
   async function add() {
     if (busy) return
     const c: Omit<ContentEntry, 'id'> = {
-      kind: ui.cDiv, title: '', client: ui.cClient || '', format: FORMATS[0], platform: 'Instagram',
+      kind: ui.cDiv, title: '', client: folder === NO_CLIENT ? '' : folder, format: FORMATS[0], platform: 'Instagram',
       author: ui.viewer === 'Owner' ? ownerName : ui.viewer, date: '', status: isI ? ISTAT[0] : CSTAT[0],
       body: isI ? '' : TEMPLATE[FORMATS[0]], links: [], ideaId: null,
     }
@@ -35,12 +122,13 @@ function ContentList() {
 
   return (
     <>
-      {(ui.from || on) && (
-        <div className="acts" style={{ marginBottom: 12 }}>
-          {ui.from && <button className="btn ghost" onClick={() => go(ui.from!, {}, false)}>← Back to overview</button>}
-          {on && <button className="btn ghost" onClick={resetFilters}>Clear filters</button>}
-        </div>
-      )}
+      <div className="acts" style={{ marginBottom: 12 }}>
+        {ui.from
+          ? <button className="btn ghost" onClick={() => go(ui.from!, {}, false)}>← Back to overview</button>
+          : <button className="btn ghost" onClick={() => { set({ cClient: '', cStatus: '', cFormat: '', cq: '' }, true); window.scrollTo(0, 0) }}>← All clients</button>}
+        {on && <button className="btn ghost" onClick={() => set({ cStatus: '', cFormat: '', cq: '' })}>Clear filters</button>}
+      </div>
+      <div className="ct-head"><span className="cl-av" aria-hidden="true">{label.charAt(0).toUpperCase()}</span><h2>{label}</h2></div>
       <div className="seg" role="group" aria-label="Content division">
         <button aria-pressed={isI} onClick={() => set({ cDiv: 'ideation', cStatus: '' }, true)}>1 · Ideation <b>{ofKind('ideation').length}</b></button>
         <span className="arrow" aria-hidden="true">→</span>
@@ -51,23 +139,11 @@ function ContentList() {
         {canEditC && <button className="btn" onClick={add} disabled={busy}>+ New {isI ? 'idea' : 'copy'}</button>}
         <input id="cq" type="search" placeholder="Search" value={ui.cq} aria-label="Search content" onChange={(e) => set({ cq: e.target.value })} />
         <select aria-label="Format" value={ui.cFormat} onChange={(e) => set({ cFormat: e.target.value })}><Opts list={FORMATS} all="All formats" /></select>
-        <select aria-label="Client" value={ui.cClient} onChange={(e) => set({ cClient: e.target.value })}><Opts list={clients} all="All clients" /></select>
         <select aria-label="Status" value={ui.cStatus} onChange={(e) => set({ cStatus: e.target.value })}><Opts list={isI ? ISTAT : CSTAT} all="Any status" /></select>
       </div>
       <div id="cres"><div className="cards">
-        {list.length ? list.map((x) => {
-          const past = !!x.date && x.date < iso(0) && !['Sent to client', 'Approved', 'Moved to copywriting'].includes(x.status)
-          return (
-            <button key={x.id} className="card" onClick={() => { set({ editId: x.id, delArm: false }, true); window.scrollTo(0, 0) }}>
-              <div className="top"><span className="sub"><b>{x.format}</b> · {x.platform}</span><CPill s={x.status} /></div>
-              <h3>{x.title || 'Untitled entry'}</h3>
-              <div className="sub">{x.client} · {x.author} · <span className={'num' + (past ? ' late' : '')}>{fmtD(x.date)}{past ? ' (date passed)' : ''}</span>
-                {x.kind === 'ideation' && x.status === 'Finalized' && <span className="tag st3" style={{ marginLeft: 6 }}>Ready for copywriting</span>}
-              </div>
-              {x.body && <p>{x.body.replace(/\s+/g, ' ').slice(0, 120)}{x.body.length > 120 ? '…' : ''}</p>}
-            </button>
-          )
-        }) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{canEditC ? <>Nothing here yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</> : 'Nothing here yet. The Content & Social Media Coordinator adds ideas and copy here.'}</p>}
+        {list.length ? list.map((x) => <EntryCard key={x.id} x={x} />)
+          : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{canEditC ? <>Nothing for {label} yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</> : 'Nothing here yet. The Content & Social Media Coordinator adds ideas and copy here.'}</p>}
       </div></div>
     </>
   )
@@ -158,7 +234,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   return (
     <>
       <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={back}>← All {isI ? 'ideation' : 'copywriting'}</button>
+        <button className="btn ghost" onClick={back}>← {ui.cClient ? (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient) : 'All clients'}</button>
         <SavedFlash />
       </div>
       {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator can edit content. You can read and copy it.</p>}
@@ -222,5 +298,5 @@ function ContentEditor({ c }: { c: ContentEntry }) {
 export default function Content() {
   const { content, ui } = useStore()
   const c = ui.editId !== null ? content.find((x) => x.id === ui.editId) : undefined
-  return c ? <ContentEditor c={c} /> : <ContentList />
+  return c ? <ContentEditor c={c} /> : ui.cClient ? <ContentList /> : <ClientFolders />
 }

@@ -144,3 +144,16 @@ export async function hideClient(name: string, existing: Client | null): Promise
   if (r.error) throw r.error
   return fix(r.data as unknown as Client)
 }
+
+// ---- client names for the Content page (everyone) ----
+/** Names of saved clients that are not deleted. Everyone approved can read them through
+ *  client_names() (16_client_names.sql). Before that is run: full access reads the table itself,
+ *  everyone else gets [] (Content then shows the clients named in tasks and content). */
+export async function listClientNames(): Promise<string[]> {
+  const r = await sb.rpc('client_names')
+  if (!r.error && Array.isArray(r.data)) return (r.data as Array<{ name: string } | string>).map((x) => (typeof x === 'string' ? x : x.name)).filter(Boolean)
+  try {
+    const hidden = hiddenHere()
+    return (await listClients()).filter((c) => !c.hidden && !hidden.has(clientKey(c.name))).map((c) => c.name)
+  } catch { return [] }
+}
