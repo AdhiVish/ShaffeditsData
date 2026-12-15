@@ -1,5 +1,5 @@
 -- How many ideas each client has in each format (read-only: changes nothing).
--- The tracker gives the next idea the number after this count, e.g. 5 reels -> the next is Reel06.
+-- The tracker reads the highest reel/carousel/static/story number in each client's titles (e.g. "Reel 23") and gives the next idea the one after it.
 select client, format, count(*) as ideas_so_far, count(*) + 1 as next_number
 from public.content_entries
 where kind = 'ideation'
