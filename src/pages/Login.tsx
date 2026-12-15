@@ -185,7 +185,7 @@ export default function Login() {
       ) : (
         <form className="lc" id="fup" noValidate onSubmit={signUp}>
           <h2>Create your account</h2>
-          <p className="sub">Use your work email. If the Founder or Developer has already added it, you get in straight away with the role they chose. Otherwise they approve new accounts first.</p>
+          <p className="sub">Use your work email. If the Founder or Web Developer has already added it, you get in straight away with the role they chose. Otherwise they approve new accounts first.</p>
           <label>Full name<input ref={ref('name')} autoComplete="name" placeholder="Your full name" maxLength={80} required value={up.name} onChange={(e) => setU('name', e.target.value)} aria-invalid={bad === 'name' || undefined} /></label>
           <div className="two">
             <label>Role<select ref={ref('role')} required value={up.role} onChange={(e) => setU('role', e.target.value)} aria-invalid={bad === 'role' || undefined}>

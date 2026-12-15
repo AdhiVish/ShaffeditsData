@@ -1,4 +1,4 @@
-// Content: ideation and copywriting, shared with the team. The Content Manager (and Founder/Developer) edit; others read.
+// Content: ideation and copywriting, shared with the team. The Content & Social Media Coordinator (and full access) edit; others read.
 import { useState } from 'react'
 import type { ContentEntry } from '../types'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
@@ -67,7 +67,7 @@ function ContentList() {
               {x.body && <p>{x.body.replace(/\s+/g, ' ').slice(0, 120)}{x.body.length > 120 ? '…' : ''}</p>}
             </button>
           )
-        }) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{canEditC ? <>Nothing here yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</> : 'Nothing here yet. The Content Manager adds ideas and copy here.'}</p>}
+        }) : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{canEditC ? <>Nothing here yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</> : 'Nothing here yet. The Content & Social Media Coordinator adds ideas and copy here.'}</p>}
       </div></div>
     </>
   )
@@ -161,10 +161,10 @@ function ContentEditor({ c }: { c: ContentEntry }) {
         <button className="btn ghost" onClick={back}>← All {isI ? 'ideation' : 'copywriting'}</button>
         <SavedFlash />
       </div>
-      {!canEditC && <p className="ro-note">Only the Content Manager can edit content. You can read and copy it.</p>}
+      {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator can edit content. You can read and copy it.</p>}
       <div className="editor">
         {isI && c.status === 'Finalized' && (
-          <div className="callout"><div><b>This idea is finalized.</b><div className="sub">{canEditC ? 'Send it to copywriting to write the final copy.' : 'The Content Manager will send it to copywriting.'}</div></div>
+          <div className="callout"><div><b>This idea is finalized.</b><div className="sub">{canEditC ? 'Send it to copywriting to write the final copy.' : 'The Content & Social Media Coordinator will send it to copywriting.'}</div></div>
             {canEditC && <button className="btn" onClick={(e) => toCopy(e.currentTarget)}>Move to copywriting →</button>}</div>
         )}
         {isI && c.status === 'Moved to copywriting' && copyOf && (

@@ -1,39 +1,38 @@
 // Demo mode only (npm run demo): stands in for @supabase/supabase-js with sample
-// team and tasks kept in memory. Sign in with a role as the email,
-// e.g. content-manager@demo or founder@demo, any password. Nothing is saved; reload to reset.
+// team and tasks kept in memory. Sign in with a role's short name as the email,
+// e.g. founder@demo, web-developer@demo, coordinator@demo, video-editor@demo, any password. Nothing is saved; reload to reset.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const day = (n: number) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10) }
-const P = (role: string, extra: any = {}) => {
-  const id = role.toLowerCase().replace(/\s+/g, '-')
+const P = (id: string, role: string, extra: any = {}) => {
   return { id, email: id + '@demo', full_name: role, role_title: role, phone: '', services: [], status: 'approved', is_owner: false, viewer: role, created_at: '2026-12-02T10:00:00Z', ...extra }
 }
 // One sample account per role, named after the role. Real people sign up once the app is live.
 const people: any[] = [
   // The Founder signs in as founder@demo and is hi@shaffedits.com, the only account with Client calendars.
-  P('Founder', { is_owner: true, viewer: 'Owner', email: 'hi@shaffedits.com' }),
-  P('Developer'),
-  P('Content Manager'),
-  P('Video Editor'),
-  P('Graphic Designer'),
-  P('Meta Ads Manager'),
-  P('Social Media Intern'),
+  P('founder', 'Founder & Creative Director', { is_owner: true, viewer: 'Owner', email: 'hi@shaffedits.com' }),
+  P('web-developer', 'Web Developer & Search Marketing Specialist'),
+  P('coordinator', 'Content & Social Media Coordinator'),
+  P('video-editor', 'Video Editor'),
+  P('graphic-designer', 'Graphic Designer'),
+  P('paid-social-intern', 'Web Developer & Paid Social Intern'),
+  P('content-intern', 'Content & Social Media Intern'),
 ]
 let nextId = 100
 const T = (title: string, client: string, service: string, owner: string | null, role: string | null, by: string, status: string, due: number) =>
   ({ id: nextId++, title, client, service, owner_id: owner, assignee_role: role, created_by: by, status, cadence: 'Weekly', due: day(due), done_on: null, notes: '', created_at: '2026-12-01T10:00:00Z' })
 const tasks: any[] = [
-  T('Festive carousel designs x6', 'Sample client A', 'Design', null, 'Graphic Designer', 'content-manager', 'To do', 0),
+  T('Festive carousel designs x6', 'Sample client A', 'Design', null, 'Graphic Designer', 'coordinator', 'To do', 0),
   T('Menu poster', 'Sample client B', 'Design', 'graphic-designer', 'Graphic Designer', 'founder', 'In progress', -1),
   T('Brand reel edit, 30s', 'Sample client B', 'Video', 'video-editor', 'Video Editor', 'founder', 'In progress', -2),
-  T('Weekly Instagram captions', 'Sample client C', 'Content', null, 'Social Media Intern', 'content-manager', 'To do', 1),
-  T('Lead ad campaign setup', 'Sample client C', 'Meta Ads', 'meta-ads-manager', 'Meta Ads Manager', 'founder', 'In progress', 0),
-  T('Website homepage build', 'Sample client A', 'Website', 'developer', 'Developer', 'founder', 'In progress', 3),
-  T('Monthly content calendar', 'Sample client A', 'Content', 'content-manager', 'Content Manager', 'founder', 'In review', 1),
+  T('Weekly Instagram captions', 'Sample client C', 'Content', null, 'Content & Social Media Intern', 'coordinator', 'To do', 1),
+  T('Lead ad campaign setup', 'Sample client C', 'Meta Ads', 'paid-social-intern', 'Web Developer & Paid Social Intern', 'founder', 'In progress', 0),
+  T('Website homepage build', 'Sample client A', 'Website', 'web-developer', 'Web Developer & Search Marketing Specialist', 'founder', 'In progress', 3),
+  T('Monthly content calendar', 'Sample client A', 'Content', 'coordinator', 'Content & Social Media Coordinator', 'founder', 'In review', 1),
 ]
 const comments: any[] = []
 const C = (kind: string, title: string, client: string, format: string, status: string, d: number, body: string) =>
-  ({ id: nextId++, kind, title, client, format, platform: 'Instagram', author: 'Content Manager', publish_date: day(d), status, body, links: [], idea_id: null, created_at: new Date().toISOString() })
+  ({ id: nextId++, kind, title, client, format, platform: 'Instagram', author: 'Content & Social Media Coordinator', publish_date: day(d), status, body, links: [], idea_id: null, created_at: new Date().toISOString() })
 const contentRows: any[] = [
   C('ideation', 'Festive offer: 5 reel concepts', 'Sample client A', 'Reel', 'Finalized', 6, 'Hook 1: "You have 3 days left..."\nHook 2: behind the scenes of the festive menu'),
   C('ideation', 'Customer story carousel', 'Sample client B', 'Carousel', 'Brainstorm', 10, 'Before / after, three slides, quote at the end'),
@@ -50,9 +49,9 @@ const S = (uid: string, d: number, h1: number, m1: number, h2: number | null, m2
 const sessions: any[] = [
   S('graphic-designer', 0, 9, 4, null, 0, false, 'Windows · Chrome'),
   S('video-editor', 0, 9, 32, 12, 48, true, 'Mac · Safari'),
-  S('content-manager', 0, 10, 15, 11, 2, false, 'Android phone · Chrome'),
-  S('meta-ads-manager', -1, 9, 50, 18, 5, true, 'Windows · Edge'),
-  S('social-media-intern', -1, 11, 0, 15, 40, true, 'iPhone · Safari'),
+  S('coordinator', 0, 10, 15, 11, 2, false, 'Android phone · Chrome'),
+  S('paid-social-intern', -1, 9, 50, 18, 5, true, 'Windows · Edge'),
+  S('content-intern', -1, 11, 0, 15, 40, true, 'iPhone · Safari'),
   S('graphic-designer', -2, 9, 10, 17, 55, true, 'Windows · Chrome'),
 ]
 
@@ -69,7 +68,7 @@ const attStatus: any[] = []
     if (d.getDay() === 0) continue
     for (const p of team) {
       if (off < 0 && rnd() < 0.1) continue // absent
-      if (off === 0 && (p.id === 'meta-ads-manager' || p.id === 'social-media-intern')) continue // not in yet today
+      if (off === 0 && (p.id === 'paid-social-intern' || p.id === 'content-intern')) continue // not in yet today
       const t = (h: number) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setTime(x.getTime() + h * 3600e3); return x }
       const start = 9 + rnd() * 1.2
       const now = Date.now() / 3600e3 - t(0).getTime() / 3600e3
@@ -97,7 +96,7 @@ const L = (uid: string, type: string, a: number, b: number, status: string, reas
   ({ id: nextId++, user_id: uid, leave_type: type, start_date: day(a), end_date: day(b), reason, status, decided_at: status === 'Pending' ? null : new Date(Date.now() - ago * 864e5 + 36e5).toISOString(), decision_note: '', created_at: new Date(Date.now() - ago * 864e5).toISOString() })
 const leaves: any[] = [
   L('video-editor', 'Planned', 9, 11, 'Pending', 'My cousin’s wedding in Kozhikode. I will deliver the brand reel edit before I leave and keep my phone on for urgent fixes.', 1),
-  L('social-media-intern', 'Unplanned', 2, 2, 'Pending', 'University exam was rescheduled to this day, I need to attend. I will post the scheduled stories in the morning.', 0),
+  L('content-intern', 'Unplanned', 2, 2, 'Pending', 'University exam was rescheduled to this day, I need to attend. I will post the scheduled stories in the morning.', 0),
   L('graphic-designer', 'Sick', -6, -6, 'Approved', 'High fever since last night, doctor advised rest for a day.', 7),
 ]
 const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
@@ -108,7 +107,7 @@ const gcalOn = { has: (id: string) => (sessionStorage.getItem('demo-gcal') || ''
 const KEY = 'shaff-demo-user'
 const meId = () => sessionStorage.getItem(KEY)
 const me = () => people.find((p) => p.id === meId()) || null
-const full = (p: any) => p && (p.is_owner || p.role_title === 'Founder' || p.role_title === 'Developer')
+const full = (p: any) => p && (p.is_owner || p.role_title === 'Founder & Creative Director' || p.role_title === 'Web Developer & Search Marketing Specialist')
 // Client calendars: hi@shaffedits.com only, like the database rule (11_client_calendar.sql).
 const calOwner = () => { const p = me(); return !!p && p.is_owner && p.status === 'approved' && p.email === 'hi@shaffedits.com' }
 const CAL_TABLES = ['client_calendars', 'calendar_items']

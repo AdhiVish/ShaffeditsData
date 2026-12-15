@@ -24,7 +24,7 @@ export const fmtDay = (s: string) => new Date(s + 'T00:00').toLocaleDateString('
 export const fmtRange = (a: string, b: string) => (a === b ? fmtDay(a) : fmtDay(a) + ' – ' + fmtDay(b))
 const errText = (e: unknown) => {
   const m = String((e as Error)?.message || '')
-  if (/leave_requests|schema cache|does not exist|request_leave/i.test(m) && !/already|past|Founder/i.test(m)) return 'Leave is not switched on yet. Ask the Developer to run supabase/08_leave.sql.'
+  if (/leave_requests|schema cache|does not exist|request_leave/i.test(m) && !/already|past|Founder/i.test(m)) return 'Leave is not switched on yet. Ask the Web Developer to run supabase/08_leave.sql.'
   if (/already have leave/i.test(m)) return 'You already have leave on some of these dates.'
   if (/too far in the past/i.test(m)) return 'The start date is too far in the past.'
   if (/already decided/i.test(m)) return 'This request was already decided or withdrawn.'

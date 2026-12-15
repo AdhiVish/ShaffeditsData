@@ -18,17 +18,23 @@ export const sb = createClient(config.supabaseUrl, config.supabaseKey, {
   },
 })
 
-// Agency roles. Keep in sync with supabase/04_roles_access.sql.
-//   FULL: see and manage everything. ASSIGNERS: can give tasks to anyone.
-//   SIGNUP_ROLES: what people can pick themselves on Create account.
-//   ROLES: what the Founder/Developer can give someone (Founder is never given).
-const FULL = ['Founder', 'Developer']
-const ASSIGNERS = ['Founder', 'Developer', 'Content Manager']
-export const ROLES = ['VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST', 'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER', 'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN']
-export const SIGNUP_ROLES = ['VIDEO EDITOR', 'WEB DEVELOPER & SEARCH MARKETING SPECIALIST', 'CONTENT & SOCIAL MEDIA COORDINATOR', 'GRAPHIC DESIGNER', 'WEB DEVELOPER & PAID SOCIAL INTERN', 'CONTENT & SOCIAL MEDIA INTERN']
+// Agency roles: the same titles as the team on the website. Keep in sync with supabase/15_website_roles.sql.
+//   FULL: see and manage everything. ASSIGNERS: can give tasks to anyone. CONTENT_EDITORS: edit the Content tab.
+//   SIGNUP_ROLES: what people can pick themselves on Create account (only roles that receive tasks).
+//   ROLES: what full access can give someone (the Founder title comes only from an owner email).
+// Whole titles only: "Web Developer & Paid Social Intern" must never count as the full-access title.
+export const FOUNDER = 'Founder & Creative Director'
+export const WEB_DEV = 'Web Developer & Search Marketing Specialist'
+export const COORDINATOR = 'Content & Social Media Coordinator'
+// Old titles stay accepted until supabase/15_website_roles.sql has renamed everyone.
+const FULL = [FOUNDER, WEB_DEV, 'Founder', 'Developer']
+const ASSIGNERS = [...FULL, COORDINATOR, 'Content Manager']
+const CONTENT_EDITORS = ASSIGNERS
+export const ROLES = [WEB_DEV, COORDINATOR, 'Video Editor', 'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern']
+export const SIGNUP_ROLES = ['Video Editor', 'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern']
 export const SERVICES = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
 
-/** Founder and Developer: see and manage everything. */
+/** Founder & Creative Director and Web Developer & Search Marketing Specialist: see and manage everything. */
 export function isFull(p: Profile | null): boolean {
   return !!p && (p.is_owner || FULL.includes(p.role_title))
 }
@@ -42,7 +48,7 @@ export function isCalendarOwner(p: Profile | null): boolean {
   return !!p && p.is_owner && p.status === 'approved' && p.email.trim().toLowerCase() === CALENDAR_OWNER
 }
 
-/** Founder, Developer and Content Manager: can give tasks to anyone. */
+/** Full access and the Content & Social Media Coordinator: can give tasks to anyone. */
 export function canAssign(p: Profile | null): boolean {
   return !!p && (p.is_owner || ASSIGNERS.includes(p.role_title))
 }
@@ -257,9 +263,9 @@ export async function updateContent(id: number, patch: Partial<ContentRow>) {
 export async function deleteContent(id: number) {
   must(await sb.from('content_entries').delete().eq('id', id))
 }
-/** Content Manager, Founder and Developer can edit content. */
+/** Full access and the Content & Social Media Coordinator can edit content. */
 export function canEditContent(p: Profile | null): boolean {
-  return !!p && (isFull(p) || p.role_title === 'Content Manager')
+  return !!p && (p.is_owner || CONTENT_EDITORS.includes(p.role_title))
 }
 
 /** The first day each person ever punched in (leave is only counted from then). */

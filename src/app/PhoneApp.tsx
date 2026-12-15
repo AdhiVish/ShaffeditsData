@@ -41,7 +41,7 @@ async function turnOn(setPush: (s: PushState) => void) {
     toast('Notifications are on. You will hear about new tasks, meetings, leave and due times.')
   } catch (e) {
     const msg = (e as { message?: string }).message ?? String(e)
-    toast(/save_push|function|schema/i.test(msg) ? 'Notifications are not set up on the server yet. Ask the Developer.' : msg)
+    toast(/save_push|function|schema/i.test(msg) ? 'Notifications are not set up on the server yet. Ask the Web Developer.' : msg)
     pushState().then(setPush)
   }
 }

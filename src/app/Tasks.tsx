@@ -1,7 +1,7 @@
 // Tasks: filters and table, the task editor, and comments.
 import { AnimatePresence, motion } from 'motion/react'
 import { useRef, useState } from 'react'
-import { ROLES, tasksHaveTime } from '../supa'
+import { FOUNDER, ROLES, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
 import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
 import { ago, burstAt, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
@@ -238,7 +238,7 @@ function TaskEditor({ t }: { t: Task }) {
         <SavedFlash />
       </div>
       <div className="editor">
-        {!ed && <div className="ro">This task is with {t.owner || 'the ' + (t.role || 'team')}. You can view it; only they, whoever assigned it, the Founder or the Developer can edit it.</div>}
+        {!ed && <div className="ro">This task is with {t.owner || 'the ' + (t.role || 'team')}. You can view it; only they, whoever assigned it, the Founder or the Web Developer can edit it.</div>}
         {claim && (
           <div className="callout">
             <div><b>This task is for every {t.role}.</b><div className="sub">Pick it up so the team knows you are on it.</div></div>
@@ -275,7 +275,7 @@ function TaskEditor({ t }: { t: Task }) {
           <div className="confirm-bar">
             {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
             <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>
-              {isNew ? (assigner ? (t.owner ? 'Assign to ' + (ROLES.includes(t.owner) || t.owner === 'Founder' ? t.owner : t.owner.split(' ')[0]) : t.role ? 'Send to every ' + t.role : 'Add task') : 'Add task') : 'Save & close'}
+              {isNew ? (assigner ? (t.owner ? 'Assign to ' + (ROLES.includes(t.owner) || t.owner === 'Founder' || t.owner === FOUNDER ? t.owner : t.owner.split(' ')[0]) : t.role ? 'Send to every ' + t.role : 'Add task') : 'Add task') : 'Save & close'}
             </button>
           </div>
         )}
