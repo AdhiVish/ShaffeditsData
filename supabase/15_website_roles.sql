@@ -26,7 +26,7 @@ select email, full_name, role_title, status, is_owner from public.profiles order
 -- 1. Owner emails get their person's title -------------------------------------------
 alter table public.owner_emails add column if not exists role_title text not null default 'Founder & Creative Director';
 update public.owner_emails set role_title = 'Founder & Creative Director' where email = 'hi@shaffedits.com';              -- Shafeeq
-update public.owner_emails set role_title = 'Web Developer & Search Marketing Specialist' where email = 'shaffedits.dev@gmail.com'; -- Adhi
+update public.owner_emails set role_title = 'Founder & Creative Director' where email = 'shaffedits.dev@gmail.com';       -- company login
 
 -- 2. Take off the old role lists so the names can change ------------------------------
 do $$
@@ -76,8 +76,17 @@ update public.member_invites set role_title = public.website_role(role_title)
 update public.profiles p set role_title = o.role_title
   from public.owner_emails o where p.is_owner and lower(p.email) = o.email and p.role_title is distinct from o.role_title;
 
--- 4. Each person on their own website title (approved accounts that aren't owners, matched by first name).
---    Shafeeq and Adhi are set by their owner email above.
+-- 4. Each person on their own website title.
+-- Adhi: by email only (this title has full access, so never by name).
+update public.profiles set role_title = 'Web Developer & Search Marketing Specialist'
+  where lower(email) = 'adhi@shaffedits.com' and not is_owner
+    and role_title is distinct from 'Web Developer & Search Marketing Specialist';
+-- Not signed up yet? Then signing up with adhi@shaffedits.com gives this title straight away (step 5 adds the role list back).
+insert into public.member_invites (email, full_name, role_title)
+  select 'adhi@shaffedits.com', 'Adhi', 'Web Developer & Search Marketing Specialist'
+  where not exists (select 1 from public.profiles where lower(email) = 'adhi@shaffedits.com')
+on conflict (email) do update set role_title = excluded.role_title;
+-- Everyone else: approved accounts that aren't owners, matched by first name. Shafeeq is hi@ (owner email above).
 update public.profiles p set role_title = m.title
   from (values ('rukshandha', 'Video Editor'),
                ('juhainah',   'Content & Social Media Coordinator'),
