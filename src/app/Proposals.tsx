@@ -539,7 +539,7 @@ function entries(d: ProposalData): Entry[] {
   for (const [k, label] of PAGES) {
     if (k === 'scope') {
       // One Scope page for each ticked service (Content + Social Media share one).
-      if (d.show.scope) scopeKeys(d).forEach((sk, i) => out.push({ key: i ? 'scope:' + sk : 'scope', label: 'Scope · ' + SCOPE_NAMES[sk], node: (n) => <ScopePg k={sk} d={d} n={n} /> }))
+      if (d.show.scope) scopeKeys(d).forEach((sk, i) => out.push({ key: i ? 'scope:' + sk : 'scope', label: 'Scope · ' + SCOPE_NAMES[sk], node: (n) => <ScopePg k={sk} d={d} n={n - i} /> })) // every Scope page has the first one's section number
     } else if (d.show[k]) out.push({ key: k, label, node: (n) => <Page k={k} d={d} n={n} /> })
     add(k)
   }

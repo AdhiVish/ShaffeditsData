@@ -480,13 +480,14 @@ function fixContent(b: PlanBlock): PlanBlock {
     : b
 }
 
-/** Saved scope pages, filled in from the PDF defaults. A proposal saved before one-page-per-service
- *  keeps an edited single Scope page as its Content Creation scope. */
+/** Saved scope pages, filled in from the PDF defaults (Shaff Edits Scope Pages.pdf).
+ *  Text left over from the old single Scope page ("Creatives for better results.") is replaced by the PDF wording. */
+const OLD_LEAD = 'Creatives for better results.'
 function scopesFrom(d: Partial<ProposalData>, t: ProposalData): Record<ScopeKey, ScopePage> {
   const out = { ...t.scopes }
-  if (d.scopes) for (const k of Object.keys(out) as ScopeKey[]) if (d.scopes[k]) out[k] = { ...out[k], ...d.scopes[k] }
-  if (!d.scopes && d.scope && JSON.stringify(d.scope) !== JSON.stringify(t.scope)) {
-    out.content = { ...out.content, items: d.scope, lead: d.scopeLead || out.content.lead, text: d.scopeText || out.content.text }
+  if (d.scopes) for (const k of Object.keys(out) as ScopeKey[]) {
+    const saved = d.scopes[k]
+    if (saved && saved.lead !== OLD_LEAD) out[k] = { ...out[k], ...saved }
   }
   return out
 }
