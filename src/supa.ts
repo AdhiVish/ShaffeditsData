@@ -53,7 +53,9 @@ export const COORDINATOR = 'Content & Social Media Coordinator'
 // Old titles stay accepted until supabase/15_website_roles.sql has renamed everyone.
 const FULL = [FOUNDER, WEB_DEV, 'Founder', 'Developer']
 const ASSIGNERS = [...FULL, COORDINATOR, 'Content Manager']
-const CONTENT_EDITORS = ASSIGNERS
+// Content & Social Media Interns ideate and write copy too, but cannot assign tasks.
+export const CONTENT_INTERN = 'Content & Social Media Intern'
+const CONTENT_EDITORS = [...ASSIGNERS, CONTENT_INTERN]
 export const ROLES = [WEB_DEV, COORDINATOR, 'Video Editor', 'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern']
 export const SIGNUP_ROLES = ['Video Editor', 'Graphic Designer', 'Web Developer & Paid Social Intern', 'Content & Social Media Intern']
 export const SERVICES = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
@@ -287,7 +289,7 @@ export async function updateContent(id: number, patch: Partial<ContentRow>) {
 export async function deleteContent(id: number) {
   must(await sb.from('content_entries').delete().eq('id', id))
 }
-/** Full access and the Content & Social Media Coordinator can edit content. */
+/** Full access, the Content & Social Media Coordinator and the Content & Social Media Interns can edit content. */
 export function canEditContent(p: Profile | null): boolean {
   return !!p && (p.is_owner || CONTENT_EDITORS.includes(p.role_title))
 }

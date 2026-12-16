@@ -179,7 +179,7 @@ export const REMINDERS: Array<[number, string]> = [[0, 'No reminder'], [10, '10 
 export const fmtTime = (hm: string) => { const [h, m] = hm.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm') }
 
 function TaskEditor({ t }: { t: Task }) {
-  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor, cal } = useStore()
+  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor, cal, postComment, names } = useStore()
   const [finishing, setFinishing] = useState(false)
   const isNew = ui.fresh === 't' + t.id
   const clients = useClients()
@@ -193,6 +193,22 @@ function TaskEditor({ t }: { t: Task }) {
   // People without assign rights may pick up a task for their role.
   const claim = ed && !assigner && !t.owner_id && !!t.role && t.role === me.role_title
   const canDelete = ed && (ui.viewer === 'Owner' || t.created_by === me.id)
+  // The person doing the task says it is finished: it goes to In review for whoever assigned it.
+  const doer = ed && !isNew && (t.owner_id === me.id || (!t.owner_id && !!t.role && t.role === me.role_title))
+  const finishedAlready = t.status === STAT[2] || t.status === STAT[3] || isDone(t)
+  const giver = t.created_by && t.created_by !== me.id ? (names.nameById[t.created_by] || '') : '' // '' when the name is not known here
+  const [marking, setMarking] = useState(false)
+  async function markFinished(el: HTMLElement) {
+    setMarking(true)
+    try {
+      setTField('status', STAT[2])
+      await new Promise((r) => setTimeout(r, 0)) // let the change land, then save it now
+      await flushT()
+      await postComment(t.id, '✅ Task finished. Ready for review.' + (giver ? ' @' + giver.split(' ')[0] : ''), null).catch(() => {})
+      toast('Marked as finished. ' + (giver ? giver.split(' ')[0] + ' can review it now.' : 'It is in review now.'))
+      burstAt(el)
+    } finally { setMarking(false) }
+  }
   const field = (f: 'service' | 'status', list: string[]) => (
     <select value={t[f]} disabled={!ed} onChange={(e) => {
       const el = e.target
@@ -245,6 +261,15 @@ function TaskEditor({ t }: { t: Task }) {
             <div><b>This task is for every {t.role}.</b><div className="sub">Pick it up so the team knows you are on it.</div></div>
             <button className="btn" onClick={() => claimTask(t.id)}>I'll take it</button>
           </div>
+        )}
+        {doer && !finishedAlready && (
+          <div className="callout finish-callout">
+            <div><b>Done with this task?</b><div className="sub">Add your finished files below (from Drive or your computer), then tap Task finished. It goes to In review{giver ? ' for ' + giver.split(' ')[0] : ''}.</div></div>
+            <button className="btn" disabled={marking} onClick={(e) => markFinished(e.currentTarget)}>{marking ? 'Saving…' : '✓ Task finished'}</button>
+          </div>
+        )}
+        {doer && finishedAlready && !isDone(t) && (
+          <div className="callout"><div><b>You marked this finished.</b><div className="sub">It is {t.status.toLowerCase()}{giver ? ' with ' + giver.split(' ')[0] : ''}. You can still add files below.</div></div></div>
         )}
         <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => setTField('title', e.target.value)} /></label>
         <div className="fields">

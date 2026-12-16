@@ -153,7 +153,7 @@ function ContentList() {
 }
 
 function ContentEditor({ c }: { c: ContentEntry }) {
-  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor, assignTask } = useStore()
+  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor, assignTask, assigner } = useStore()
   const isNew = ui.fresh === 'c' + c.id
   const [finishing, setFinishing] = useState(false)
   const [link, setLink] = useState('')
@@ -189,7 +189,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     try { await makeCopy('') } catch { toast('Finalized, but it could not be moved to copywriting. Check your connection and try again.'); return }
     burstAt(el)
     window.scrollTo(0, 0)
-    toast('Finalized and moved to copywriting. Now choose who writes the copy.')
+    toast(assigner ? 'Finalized and moved to copywriting. Now choose who writes the copy.' : 'Finalized and moved to copywriting.')
   }
 
   async function toCopy(btn: HTMLElement) {
@@ -301,21 +301,21 @@ function ContentEditor({ c }: { c: ContentEntry }) {
         <button className="btn ghost" onClick={back}>← {ui.cClient ? (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient) : 'All clients'}</button>
         <SavedFlash />
       </div>
-      {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator can edit content. You can read and copy it.</p>}
+      {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator and the content interns can edit content. You can read and copy it.</p>}
       <div className="editor">
         {isI && c.status === 'Finalized' && (
-          <div className="callout"><div><b>This idea is finalized.</b><div className="sub">{canEditC ? 'Send it to copywriting to write the final copy.' : 'The Content & Social Media Coordinator will send it to copywriting.'}</div></div>
-            {canEditC && picker('Move to copywriting →', toCopy)}</div>
+          <div className="callout"><div><b>This idea is finalized.</b><div className="sub">{canEditC && assigner ? 'Send it to copywriting to write the final copy.' : 'The Content & Social Media Coordinator will send it to copywriting.'}</div></div>
+            {canEditC && assigner && picker('Move to copywriting →', toCopy)}</div>
         )}
         {isI && c.status === 'Moved to copywriting' && copyOf && (
-          <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">{copyOf.author ? 'Assigned to ' + copyOf.author : 'Choose who writes the copy below.'} · {copyOf.status}</div></div>
+          <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">{copyOf.author ? 'Assigned to ' + copyOf.author : assigner ? 'Choose who writes the copy below.' : 'Nobody assigned yet.'} · {copyOf.status}</div></div>
             <button className="btn" onClick={() => open(copyOf.id)}>Open copy →</button>
-            {canEditC && picker(copyOf.author ? 'Reassign' : 'Assign', (b) => reassign(copyOf, c, b))}</div>
+            {canEditC && assigner && picker(copyOf.author ? 'Reassign' : 'Assign', (b) => reassign(copyOf, c, b))}</div>
         )}
         {src && (
           <div className="callout"><div><b>Written from an ideation entry.</b><div className="sub">{src.title || 'Untitled entry'} · assigned to {c.author || 'nobody yet'}</div></div>
             <button className="btn ghost" onClick={() => open(src.id)}>View ideation</button>
-            {canEditC && picker(c.author ? 'Reassign' : 'Assign', (b) => reassign(c, src, b))}</div>
+            {canEditC && assigner && picker(c.author ? 'Reassign' : 'Assign', (b) => reassign(c, src, b))}</div>
         )}
         <fieldset className="ed-fs" disabled={!canEditC}>
         <label>Title<input className="ttl" value={c.title} placeholder={isI ? 'e.g. Diwali sale: 5 reel concepts' : 'e.g. Trainer spotlight reel script'} onChange={(e) => setCField('title', e.target.value)} /></label>

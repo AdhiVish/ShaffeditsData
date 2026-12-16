@@ -53,8 +53,8 @@ export function CalendarConnect({ compact }: { compact?: boolean }) {
   }
 
   if (!cal.connected) return (
-    <button className={'gcal-btn' + (compact ? ' compact' : '')} disabled={busy} onClick={connect}>
-      {GCAL_ICON}<span>{busy ? 'Opening Google…' : 'Connect Google (Calendar + Drive)'}</span>
+    <button className={'gcal-btn' + (compact ? ' compact' : '')} disabled={busy} onClick={connect} title="Google Calendar and Google Drive">
+      {GCAL_ICON}<span>{busy ? 'Opening Google…' : 'Connect Google'}</span>
     </button>
   )
   return (

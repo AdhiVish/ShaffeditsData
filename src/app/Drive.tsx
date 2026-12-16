@@ -330,8 +330,9 @@ export function DriveAttachments({ kind, id, client, canEdit }: { kind: 'task' |
       {canEdit && (
         <div className="dv-acts">
           <button type="button" className="btn ghost" onClick={() => setBrowse(true)}>Attach from Drive</button>
-          {cf && <><input ref={fileIn} type="file" multiple hidden onChange={(e) => quickUpload(e.target.files)} />
-            <button type="button" className="btn ghost" disabled={!!busy} onClick={() => fileIn.current?.click()}>Upload to {cf.folder_name}</button></>}
+          <input ref={fileIn} type="file" multiple hidden onChange={(e) => quickUpload(e.target.files)} />
+          <button type="button" className="btn ghost" disabled={!!busy} title={cf ? 'Uploads to ' + cf.folder_name + ' on Drive' : 'Pick a Drive folder, then press Upload here'}
+            onClick={() => (cf ? fileIn.current?.click() : (toast('Choose the Drive folder for your files, then press Upload here.'), setBrowse(true)))}>Upload from computer</button>
         </div>
       )}
       <AnimatePresence>

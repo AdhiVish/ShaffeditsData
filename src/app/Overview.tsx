@@ -82,6 +82,40 @@ function Rows({ list, all, field, load }: { list: string[]; all: Task[]; field: 
   return rows.length ? <>{rows}</> : null
 }
 
+/** Team load: each person's open tasks, plus what they are driving: tasks they assigned to others
+ *  (still open), ideas they are ideating and copy they are writing. */
+function TeamLoad({ L, people }: { L: Task[]; people: string[] }) {
+  const { content, names } = useStore()
+  const rows = people.map((name) => {
+    const mine = L.filter((t) => t.owner === name)
+    const q = stats(mine)
+    const assigned = L.filter((t) => !isDone(t) && t.created_by && names.nameById[t.created_by] === name && t.owner !== name).length
+    const ideas = content.filter((c) => c.kind === 'ideation' && c.author === name && c.status !== ISTAT[4]).length
+    const copy = content.filter((c) => c.kind === 'copy' && c.author === name && c.status !== CSTAT[4]).length
+    if (!mine.length && !assigned && !ideas && !copy) return null
+    const busy = q.open + assigned + ideas + copy
+    const base: GoParams = { fPerson: name }
+    return (
+      <div className="row tl-row" key={name}>
+        <Go tab="tasks" p={base}>{name}</Go>
+        <div className="meter load"><b style={{ width: Math.min(100, busy / 8 * 100) + '%' }} /></div>
+        <span className="sub num">
+          <Go tab="tasks" p={{ ...base, fStatus: 'Open' }}>{q.open} open</Go>
+          {q.late > 0 && <> · <Go tab="tasks" p={{ ...base, fStatus: 'Overdue' }} className="go late">{q.late} late</Go></>}
+        </span>
+        {(assigned > 0 || ideas > 0 || copy > 0) && (
+          <span className="tl-doing">
+            {assigned > 0 && <span className="tl-chip">Assigned {assigned} task{assigned === 1 ? '' : 's'}</span>}
+            {ideas > 0 && <Go tab="content" p={{ cDiv: 'ideation' }} className="tl-chip">Ideating {ideas} idea{ideas === 1 ? '' : 's'}</Go>}
+            {copy > 0 && <Go tab="content" p={{ cDiv: 'copy' }} className="tl-chip">Writing {copy} cop{copy === 1 ? 'y' : 'ies'}</Go>}
+          </span>
+        )}
+      </div>
+    )
+  }).filter(Boolean)
+  return rows.length ? <>{rows}</> : <Empty>{people.length ? 'No work assigned yet.' : 'No approved team members yet. Approve sign-ups in the Team tab.'}</Empty>
+}
+
 function Panel({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return <section className={'panel' + (wide ? ' wide' : '')}><h2>{title}</h2>{children}</section>
 }
@@ -168,7 +202,7 @@ export default function Overview() {
         <ContentPipeline />
         {!mine && <>
           <Panel title="By client">{clients.length && L.some((t) => t.client) ? <Rows list={clients} all={L} field="client" load={false} /> : <Empty>Clients appear here once tasks have a client.</Empty>}</Panel>
-          <Panel title="Team load">{people.length && L.some((t) => people.includes(t.owner)) ? <Rows list={people} all={L} field="owner" load /> : <Empty>{people.length ? 'No work assigned yet.' : 'No approved team members yet. Approve sign-ups in the Team tab.'}</Empty>}</Panel>
+          <Panel title="Team load"><TeamLoad L={L} people={people} /></Panel>
         </>}
       </div>
     </>

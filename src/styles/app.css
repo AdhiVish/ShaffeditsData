@@ -1742,3 +1742,9 @@ body {
 .dv-panel h3 { display: flex; align-items: center; gap: 8px; }
 .dv-panel-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .dv-open { font-weight: 600; font-size: 14px; color: var(--blue); }
+
+/* Team load: what each person is driving (Overview) */
+.tl-doing { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.tl-chip { display: inline-block; border: 0; cursor: pointer; font-family: var(--body); padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--ink); font-size: 12px; font-weight: 600; text-decoration: none; }
+a.tl-chip:hover, button.tl-chip:hover { background: var(--lime); }
+.finish-callout { border-color: var(--lime); }
