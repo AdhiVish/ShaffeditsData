@@ -469,6 +469,7 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
         <F label="Title" value={d.processTitle} onChange={(v) => up({ processTitle: v })} />
         <F label="Line under the title" value={d.processIntro} onChange={(v) => up({ processIntro: v })} />
         <F label="Small caps line" value={d.processSub} onChange={(v) => up({ processSub: v })} />
+        <F label="Header (top right)" value={d.processHeader} onChange={(v) => up({ processHeader: v })} />
         <p className="pp-h">Steps</p>
         <Items value={d.process} onChange={(v) => up({ process: v })} what="Step" max={6} />
       </Sec>
@@ -477,6 +478,9 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
       </Sec>
       <Sec k="smm" title="Social Media Management" {...sp}>
         <Plans b={d.smm} onChange={(b) => up({ smm: b })} />
+      </Sec>
+      <Sec k="combo" title="Content Creation & Social Media Management" {...sp}>
+        <Plans b={d.combo} onChange={(b) => up({ combo: b })} />
       </Sec>
       <Sec k="ads" title="Meta Ads" {...sp}>
         <Plans b={d.ads} onChange={(b) => up({ ads: b })} />
@@ -715,7 +719,7 @@ function Page({ k, d, n }: { k: PageKey; d: ProposalData; n: number }) {
   )
   if (k === 'process') return (
     <section className="pg white">
-      <Head d={d} n={n} />
+      <Head d={d} n={n} header={d.processHeader || d.header} />
       <Fit max={168} dep={d.processTitle} className="pg-title">{d.processTitle}<Dot c="blue" /></Fit>
       <p className="pg-intro blue">{d.processIntro}</p>
       <p className="pg-caps">{d.processSub}</p>
@@ -724,6 +728,7 @@ function Page({ k, d, n }: { k: PageKey; d: ProposalData; n: number }) {
   )
   if (k === 'content') return <PlansPage b={d.content} d={d} n={n} bg="lime" />
   if (k === 'smm') return <PlansPage b={d.smm} d={d} n={n} bg="white" />
+  if (k === 'combo') return <PlansPage b={d.combo} d={d} n={n} bg="lime" />
   if (k === 'ads') return <PlansPage b={d.ads} d={d} n={n} bg="lime" />
   if (k === 'seo') return <PlansPage b={d.seo} d={d} n={n} bg="white" />
   if (k === 'gads') return <PlansPage b={d.gads} d={d} n={n} bg="lime" />
@@ -840,7 +845,7 @@ function Invest({ d, n }: { d: ProposalData; n: number }) {
     const p = d.show[k] && b.selected >= 0 ? b.plans[b.selected] : undefined
     return p ? [{ name: b.heading, sub: p.name, price: p.price }] : []
   }
-  const monthly = (['content', 'smm', 'ads', 'seo', 'gads'] as PlanKey[]).flatMap((k) => picked(k).map((r) => ({ ...r, billing: d[k].billing })))
+  const monthly = (['content', 'smm', 'combo', 'ads', 'seo', 'gads'] as PlanKey[]).flatMap((k) => picked(k).map((r) => ({ ...r, billing: d[k].billing })))
   const web = picked('web').map((r) => ({ ...r, billing: d.web.billing }))
   const all = [...monthly, ...web]
   const mRows = all.filter((r) => r.billing !== 'one-time')

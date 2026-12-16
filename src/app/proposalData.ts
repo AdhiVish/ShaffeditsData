@@ -83,22 +83,23 @@ export function newCustomPage(): CustomPage {
 
 export interface Split { pct: string; title: string; text: string }
 
-export type PlanKey = 'content' | 'smm' | 'ads' | 'seo' | 'gads' | 'web'
+export type PlanKey = 'content' | 'smm' | 'combo' | 'ads' | 'seo' | 'gads' | 'web'
 export type ServiceKey = PlanKey | 'brand'
 export type PageKey = 'cover' | 'hello' | 'strategy' | 'scope' | 'process' | ServiceKey | 'investment' | 'close'
 export const PAGES: Array<[PageKey, string]> = [
   ['cover', 'Cover'], ['hello', 'Hello'], ['strategy', 'Strategy'], ['scope', 'Scope'], ['process', 'Process'],
-  ['content', 'Content Creation'], ['smm', 'Social Media Management'], ['ads', 'Meta Ads'], ['seo', 'SEO'], ['gads', 'Google Ads'],
+  ['content', 'Content Creation'], ['smm', 'Social Media Management'], ['combo', 'Content Creation & Social Media Management'],
+  ['ads', 'Meta Ads'], ['seo', 'SEO'], ['gads', 'Google Ads'],
   ['web', 'Website Design & Development'], ['brand', 'Branding'], ['investment', 'Investment'], ['close', "Let's make it"],
 ]
 /** The services a proposal can offer (each is its own page; tick the ones this client gets). */
 export const SERVICES: Array<[ServiceKey, string]> = [
-  ['content', 'Content Creation'], ['smm', 'Social Media Management'], ['ads', 'Meta Ads'], ['seo', 'SEO'],
-  ['gads', 'Google Ads'], ['web', 'Website Design & Development'], ['brand', 'Branding'],
+  ['content', 'Content Creation'], ['smm', 'Social Media Management'], ['combo', 'Content Creation & Social Media Management'],
+  ['ads', 'Meta Ads'], ['seo', 'SEO'], ['gads', 'Google Ads'], ['web', 'Website Design & Development'], ['brand', 'Branding'],
 ]
 
 /** One Scope page per service (Shaff Edits Scope Pages.pdf). 'combo' = Content Creation + Social Media together. */
-export type ScopeKey = ServiceKey | 'combo'
+export type ScopeKey = ServiceKey
 export interface ScopePage { header: string; lead: string; text: string; items: Item[] }
 const PERF: [string, string] = ['Performance Report', "What worked, what flopped and what we're doing next, in plain English."]
 export function defaultScopes(): Record<ScopeKey, ScopePage> {
@@ -174,15 +175,15 @@ export function defaultScopes(): Record<ScopeKey, ScopePage> {
 }
 export const SCOPE_NAMES: Record<ScopeKey, string> = {
   content: 'Content Creation', smm: 'Social Media Management', ads: 'Meta Ads', seo: 'SEO', gads: 'Google Ads',
-  web: 'Website Design & Development', brand: 'Branding', combo: 'Content Creation + Social Media',
+  web: 'Website Design & Development', brand: 'Branding', combo: 'Content Creation & Social Media Management',
 }
 /** The Scope pages this proposal shows: one per ticked service, with Content + Social Media sharing one page. */
 export function scopeKeys(d: ProposalData): ScopeKey[] {
   const on = SERVICES.map(([k]) => k).filter((k) => d.show[k])
-  const both = on.includes('content') && on.includes('smm')
+  const both = (on.includes('content') && on.includes('smm')) || on.includes('combo')
   const out: ScopeKey[] = []
   for (const k of on) {
-    if (both && (k === 'content' || k === 'smm')) { if (!out.includes('combo')) out.push('combo') } else out.push(k)
+    if (both && (k === 'content' || k === 'smm' || k === 'combo')) { if (!out.includes('combo')) out.push('combo') } else out.push(k)
   }
   return out
 }
@@ -214,9 +215,13 @@ export interface ProposalData {
   processTitle: string
   processIntro: string
   processSub: string
+  /** Top-right header on the Process page (it covers every service). */
+  processHeader: string
   process: Item[]
   content: PlanBlock
   smm: PlanBlock
+  /** Content Creation & Social Media Management as one service. */
+  combo: PlanBlock
   ads: PlanBlock
   seo: PlanBlock
   gads: PlanBlock
@@ -278,14 +283,9 @@ export function template(): ProposalData {
     scopes: defaultScopes(),
     processTitle: 'Process',
     processIntro: 'Creativity needs structure. This is ours.',
-    processSub: 'For content creation & Meta ads',
-    process: items([
-      ['Brief', 'We learn your brand, your audience and your goal, so every idea starts with a clear target.'],
-      ['Concept', 'Sharp hooks and scripts for posts and ads. You see the plan before we shoot.'],
-      ['Production', 'Shoots, edits and designs, all made in batches and all on brand.'],
-      ['Publish & promote', 'Posts go out on schedule and the right ones get ad budget behind them.'],
-      ['Optimise', "We track results, refresh weak ads and report what's next."],
-    ]),
+    processSub: 'For every service we deliver',
+    processHeader: 'Creative, branding & digital marketing proposal',
+    process: defaultProcess(),
     content: {
       label: 'Content creation · for Instagram',
       heading: 'Content Creation',
@@ -323,6 +323,26 @@ export function template(): ProposalData {
         ['How it works', 'We post, caption, schedule and reply. The content itself is made under Content Creation.'],
         ['Timeline', 'Monthly plan'],
       ]),
+      billing: 'monthly',
+    },
+    combo: {
+      label: 'Content creation & social media · monthly',
+      heading: 'Content Creation & Social Media Management',
+      intro: 'We make your content and run your pages, all in one monthly plan.',
+      plans: [
+        { name: 'Option 1', price: null, foot: '', items: [
+          '8 reels', '3 static posts', '2 carousels', '3 stories', '1 shoot day',
+          '1 platform: Instagram', 'Captions, hashtags & scheduling', 'Replies to comments & DMs (Mon–Fri)', 'Monthly report'] },
+        { name: 'Option 2', price: null, foot: '', items: [
+          '11 reels', '5 static posts', '4 carousels', '5 stories', '1 shoot day',
+          '2 platforms: Instagram + Facebook', 'Monthly content calendar', 'Replies to comments & DMs (Mon–Sat)', 'Monthly report + call'] },
+        { name: 'Option 3', price: null, foot: '', items: [
+          '14 reels', '7 static posts', '6 carousels', '7 stories', '2 shoot days',
+          '3 platforms: Instagram, Facebook + LinkedIn or YouTube', 'Full content calendar + strategy', 'Replies to comments & DMs, 7 days a week', 'Fortnightly report + strategy call'] },
+      ],
+      recommended: 1,
+      selected: 1,
+      notes: items([['Timeline', 'Monthly plan']]),
       billing: 'monthly',
     },
     ads: {
@@ -467,7 +487,7 @@ export function template(): ProposalData {
     website: 'www.shaffedits.com',
     show: {
       cover: true, hello: true, strategy: true, scope: true, process: true,
-      content: true, smm: false, ads: true, seo: false, gads: false, web: false, brand: false,
+      content: true, smm: false, combo: false, ads: true, seo: false, gads: false, web: false, brand: false,
       investment: true, close: true,
     },
   }
@@ -479,6 +499,20 @@ function fixContent(b: PlanBlock): PlanBlock {
     ? { ...b, heading: 'Content Creation', label: b.label.replace('Content creation & social media', 'Content creation') }
     : b
 }
+
+/** The Process page, as in "Shaff Edits Process Page.pdf". */
+export function defaultProcess(): Item[] {
+  return items([
+    ['Discover', 'We learn your business, your audience and your goals, so every decision has a clear purpose.'],
+    ['Plan', 'We map out the approach, priorities and timeline. You see it before work begins.'],
+    ['Create', 'We design, write and build what was planned, keeping it all on brand.'],
+    ['Launch', 'After your approval, we take the work live and make sure everything runs properly.'],
+    ['Refine', "We review results and feedback, improve what needs it and share what's next."],
+  ])
+}
+/** The old Process steps (Brief, Concept, Production…): proposals still on them get the new page. */
+const OLD_PROCESS_FIRST = 'Brief'
+const OLD_PROCESS_SUB = 'For content creation & Meta ads'
 
 /** Saved scope pages, filled in from the PDF defaults (Shaff Edits Scope Pages.pdf).
  *  Text left over from the old single Scope page ("Creatives for better results.") is replaced by the PDF wording. */
@@ -497,11 +531,13 @@ export function withDefaults(d: Partial<ProposalData>): ProposalData {
   const t = template()
   return {
     ...t, ...d,
-    content: fixContent({ ...t.content, ...d.content }), smm: { ...t.smm, ...d.smm }, ads: { ...t.ads, ...d.ads }, seo: { ...t.seo, ...d.seo },
+    content: fixContent({ ...t.content, ...d.content }), smm: { ...t.smm, ...d.smm }, combo: { ...t.combo, ...d.combo }, ads: { ...t.ads, ...d.ads }, seo: { ...t.seo, ...d.seo },
     gads: { ...t.gads, ...d.gads }, web: { ...t.web, ...d.web }, brand: { ...t.brand, ...d.brand },
     custom: Array.isArray(d.custom) ? d.custom : [],
     show: { ...t.show, ...d.show },
     scopes: scopesFrom(d, t),
+    ...(d.process?.[0]?.title === OLD_PROCESS_FIRST ? { process: t.process } : {}),
+    ...(d.processSub === OLD_PROCESS_SUB ? { processSub: t.processSub } : {}),
   }
 }
 
