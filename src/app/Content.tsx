@@ -169,16 +169,32 @@ function ContentEditor({ c }: { c: ContentEntry }) {
 
   const open = (id: number) => { set({ editId: id, delArm: false }, true); window.scrollTo(0, 0) }
 
+  /** Make the copy entry for this idea and mark the idea as moved. author '' = nobody assigned yet. */
+  async function makeCopy(author: string) {
+    const draft: Omit<ContentEntry, 'id'> = {
+      kind: 'copy', title: c.title, client: c.client, format: c.format, platform: c.platform, author, date: c.date,
+      status: CSTAT[0], body: TEMPLATE[c.format] + (c.body ? '\n\n--- Finalized ideas ---\n' + c.body : ''), links: c.links.slice(), ideaId: c.id,
+    }
+    const cp = await createC(draft)
+    patchC(c.id, { status: 'Moved to copywriting' })
+    return cp
+  }
+
+  /** Finalizing an idea moves it to copywriting straight away; then the editor asks who writes it. */
+  async function finalize(el: HTMLElement) {
+    if (copyOf) { setCField('status', 'Moved to copywriting'); toast('Already in copywriting.'); return }
+    setCField('status', 'Finalized')
+    try { await makeCopy('') } catch { toast('Finalized, but it could not be moved to copywriting. Check your connection and try again.'); return }
+    burstAt(el)
+    window.scrollTo(0, 0)
+    toast('Finalized and moved to copywriting. Now choose who writes the copy.')
+  }
+
   async function toCopy(btn: HTMLElement) {
     if (copyOf) { set({ cDiv: 'copy', editId: copyOf.id }, true); return }
     if (!writer) { toast('Choose who will write the copy first.'); return }
-    const draft: Omit<ContentEntry, 'id'> = {
-      kind: 'copy', title: c.title, client: c.client, format: c.format, platform: c.platform, author: writer, date: c.date,
-      status: CSTAT[0], body: TEMPLATE[c.format] + (c.body ? '\n\n--- Finalized ideas ---\n' + c.body : ''), links: c.links.slice(), ideaId: c.id,
-    }
     let cp: ContentEntry
-    try { cp = await createC(draft) } catch { toast('Could not move it. Check your connection and try again.'); return }
-    patchC(c.id, { status: 'Moved to copywriting' })
+    try { cp = await makeCopy(writer) } catch { toast('Could not move it. Check your connection and try again.'); return }
     // The writer gets a task too, so it shows up in their Tasks and on the calendar.
     const tasked = await giveTask(c, writer)
     set({ cDiv: 'copy', editId: cp.id }, true)
@@ -260,11 +276,11 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     } finally { setFinishing(false) }
   }
   async function discard() {
-    try { await removeC(c.id); toast('Draft discarded.') } catch { toast('Could not discard it. Try again.') }
+    try { if (copyOf) await removeC(copyOf.id); await removeC(c.id); toast('Draft discarded.') } catch { toast('Could not discard it. Try again.') }
     closeEditor()
   }
   function back() {
-    if (isNew && isAutoTitle(c.title) && !c.body.trim().replace(TEMPLATE[c.format] || '', '').trim()) { discard(); return }
+    if (isNew && !copyOf && isAutoTitle(c.title) && !c.body.trim().replace(TEMPLATE[c.format] || '', '').trim()) { discard(); return }
     closeEditor()
   }
 
@@ -290,7 +306,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
             {canEditC && picker('Move to copywriting →', toCopy)}</div>
         )}
         {isI && c.status === 'Moved to copywriting' && copyOf && (
-          <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">Assigned to {copyOf.author || 'nobody yet'} · {copyOf.status}</div></div>
+          <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">{copyOf.author ? 'Assigned to ' + copyOf.author : 'Choose who writes the copy below.'} · {copyOf.status}</div></div>
             <button className="btn" onClick={() => open(copyOf.id)}>Open copy →</button>
             {canEditC && picker(copyOf.author ? 'Reassign' : 'Assign', (b) => reassign(copyOf, c, b))}</div>
         )}
@@ -305,9 +321,12 @@ function ContentEditor({ c }: { c: ContentEntry }) {
           <label>Client<ClientInput value={c.client} clients={useClients()} onChange={(v) => { setCField('client', v); recode(v, c.format) }} /></label>
           <label>Format{sel('format', FORMATS, setFormat)}</label>
           <label>Platform{sel('platform', PLAT, (v) => setCField('platform', v))}</label>
-          <label>{isI ? 'Ideation by' : 'Copy by'}{sel('author', authors, (v) => setCField('author', v))}</label>
+          <label>{isI ? 'Ideation by' : 'Copy by'}<select value={c.author} onChange={(e) => setCField('author', e.target.value)}>
+            {!c.author && <option value="">Nobody yet</option>}
+            {authors.map((x) => <option key={x}>{x}</option>)}</select></label>
           <label>{isI ? 'Target publish date' : 'Publish date'}<input type="date" value={c.date} onChange={(e) => setCField('date', e.target.value)} /></label>
           <label>Status{sel('status', isI ? ISTAT : CSTAT, (v, el) => {
+            if (isI && v === 'Finalized') { finalize(el); return }
             setCField('status', v)
             toast(cheer(v, c.author))
             if (v === 'Sent to client' || v === 'Finalized') burstAt(el)
