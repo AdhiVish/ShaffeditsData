@@ -97,6 +97,96 @@ export const SERVICES: Array<[ServiceKey, string]> = [
   ['gads', 'Google Ads'], ['web', 'Website Design & Development'], ['brand', 'Branding'],
 ]
 
+/** One Scope page per service (Shaff Edits Scope Pages.pdf). 'combo' = Content Creation + Social Media together. */
+export type ScopeKey = ServiceKey | 'combo'
+export interface ScopePage { header: string; lead: string; text: string; items: Item[] }
+const PERF: [string, string] = ['Performance Report', "What worked, what flopped and what we're doing next, in plain English."]
+export function defaultScopes(): Record<ScopeKey, ScopePage> {
+  const pg = (header: string, lead: string, text: string, list: Array<[string, string]>): ScopePage => ({ header, lead, text, items: items(list) })
+  return {
+    content: pg('Content creation proposal', 'Content that earns attention.', 'Scripted, shot and designed for your brand, delivered every month.', [
+      ['Reels', 'Scroll-stopping videos, scripted, shot and edited so you never have to think about it.'],
+      ['Carousels', 'Deep-dive stories people actually swipe through, save and send.'],
+      ['Static Posts', 'Clean, on-brand posts that make your grid look like it has its life together.'],
+      ['Shoots', 'Batch production that turns one big day into a whole lot of content. On location or in studio, your call.'],
+      ['Stories', 'The unfiltered side of your brand, one tap at a time.'],
+      PERF,
+    ]),
+    smm: pg('Social media management proposal', 'Pages that never go quiet.', 'We plan, publish and look after your social media every month.', [
+      ['Strategy', "Who we're talking to, what we'll say and where we'll say it."],
+      ['Content Calendar', 'The month mapped out early, so you approve once and relax.'],
+      ['Publishing', 'Posts go out on schedule with captions and hashtags sorted.'],
+      ['Community', 'Comments and messages answered, so no one is left hanging.'],
+      ['Profile Care', 'Bios, highlights and links kept fresh and on-brand.'],
+      PERF,
+    ]),
+    ads: pg('Meta ads proposal', 'Ads that find your people.', 'Instagram and Facebook campaigns, planned, run and improved every month.', [
+      ['Ad Strategy', 'Clear goals, a sensible budget split and a plan to reach them.'],
+      ['Audiences', 'The right people, by interest, location and behaviour, plus retargeting.'],
+      ['Ad Creatives', 'Visuals and copy built to stop the scroll and get the click.'],
+      ['Campaign Setup', 'Pixel, tracking and campaigns set up properly from day one.'],
+      ['Optimisation', "We test, cut what's weak and back what's working."],
+      PERF,
+    ]),
+    seo: pg('SEO proposal', 'Be found when it counts.', 'Steady monthly work that helps the right people find you on Google.', [
+      ['Site Audit', 'A health check that shows what is holding your website back.'],
+      ['Keywords', 'The words your customers actually type, matched to your pages.'],
+      ['On-Page SEO', 'Titles, headings, content and links tidied up and tuned.'],
+      ['Technical SEO', 'Speed, mobile experience and indexing fixes behind the scenes.'],
+      ['Local SEO', 'Your Google Business Profile set up to win nearby searches.'],
+      PERF,
+    ]),
+    gads: pg('Google ads proposal', 'Show up at the right moment.', 'Search and display campaigns, managed and refined every month.', [
+      ['Keyword Research', 'We pick the searches that signal real intent to buy.'],
+      ['Campaign Setup', 'Structured campaigns across Search, Display or YouTube, as your goals need.'],
+      ['Ad Copy', 'Headlines and descriptions that give people a reason to click.'],
+      ['Conversion Tracking', 'Calls, forms and sales measured, so spend is never a guess.'],
+      ['Optimisation', 'Bids, budgets and negative keywords adjusted as data comes in.'],
+      PERF,
+    ]),
+    web: pg('Website design & development proposal', 'A website that works for you.', 'Designed, built and launched to look sharp and bring in enquiries.', [
+      ['Planning', 'Sitemap and page flow agreed before anything gets designed.'],
+      ['UI/UX Design', 'A clean, on-brand design that is easy to move around.'],
+      ['Development', 'A fast, responsive build that works on phones and desktops.'],
+      ['Content & SEO Basics', 'Copy placed, images optimised and search essentials in place.'],
+      ['Testing & Launch', 'Forms, links and devices checked, then we take it live.'],
+      ['Handover', 'A walkthrough so you know how to manage what you own.'],
+    ]),
+    brand: pg('Branding proposal', 'A brand people remember.', 'A clear identity that keeps you looking like you, everywhere.', [
+      ['Discovery', 'Your business, audience and competitors, understood first.'],
+      ['Logo', 'A mark that is simple, distinct and works at any size.'],
+      ['Colours & Type', 'A palette and fonts that carry your personality.'],
+      ['Brand Voice', 'How you sound, from taglines to captions.'],
+      ['Collaterals', 'Business cards, packaging, social templates and more, as agreed.'],
+      ['Brand Guidelines', 'One handy guide so everyone uses the brand the same way.'],
+    ]),
+    combo: pg('Content creation & social media proposal', 'Made, posted and managed.', 'We create your content and run your pages, all in one monthly plan.', [
+      ['Reels', 'Scroll-stopping videos, scripted, shot and edited.'],
+      ['Carousels', 'Stories people swipe through, save and send.'],
+      ['Static Posts', 'Clean, on-brand posts that keep your grid together.'],
+      ['Stories', 'The unfiltered side of your brand, one tap at a time.'],
+      ['Shoots', 'One big day, a whole lot of content. On location or in studio.'],
+      ['Calendar', 'The month planned early, then published on schedule.'],
+      ['Community', 'Comments and messages answered, so no one is left hanging.'],
+      PERF,
+    ]),
+  }
+}
+export const SCOPE_NAMES: Record<ScopeKey, string> = {
+  content: 'Content Creation', smm: 'Social Media Management', ads: 'Meta Ads', seo: 'SEO', gads: 'Google Ads',
+  web: 'Website Design & Development', brand: 'Branding', combo: 'Content Creation + Social Media',
+}
+/** The Scope pages this proposal shows: one per ticked service, with Content + Social Media sharing one page. */
+export function scopeKeys(d: ProposalData): ScopeKey[] {
+  const on = SERVICES.map(([k]) => k).filter((k) => d.show[k])
+  const both = on.includes('content') && on.includes('smm')
+  const out: ScopeKey[] = []
+  for (const k of on) {
+    if (both && (k === 'content' || k === 'smm')) { if (!out.includes('combo')) out.push('combo') } else out.push(k)
+  }
+  return out
+}
+
 export interface ProposalData {
   client: string
   periodFrom: string
@@ -118,7 +208,9 @@ export interface ProposalData {
   scopeTitle: string
   scopeLead: string
   scopeText: string
+  /** Old single Scope page (before one page per service); kept so old proposals still open. */
   scope: Item[]
+  scopes: Record<ScopeKey, ScopePage>
   processTitle: string
   processIntro: string
   processSub: string
@@ -183,6 +275,7 @@ export function template(): ProposalData {
       ['Stories', 'The unfiltered side of your brand, one tap at a time.'],
       ['Performance Report', "What worked, what flopped and what we're doing next, in plain English."],
     ]),
+    scopes: defaultScopes(),
     processTitle: 'Process',
     processIntro: 'Creativity needs structure. This is ours.',
     processSub: 'For content creation & Meta ads',
@@ -387,6 +480,17 @@ function fixContent(b: PlanBlock): PlanBlock {
     : b
 }
 
+/** Saved scope pages, filled in from the PDF defaults. A proposal saved before one-page-per-service
+ *  keeps an edited single Scope page as its Content Creation scope. */
+function scopesFrom(d: Partial<ProposalData>, t: ProposalData): Record<ScopeKey, ScopePage> {
+  const out = { ...t.scopes }
+  if (d.scopes) for (const k of Object.keys(out) as ScopeKey[]) if (d.scopes[k]) out[k] = { ...out[k], ...d.scopes[k] }
+  if (!d.scopes && d.scope && JSON.stringify(d.scope) !== JSON.stringify(t.scope)) {
+    out.content = { ...out.content, items: d.scope, lead: d.scopeLead || out.content.lead, text: d.scopeText || out.content.text }
+  }
+  return out
+}
+
 /** Fill in anything an older saved proposal is missing. */
 export function withDefaults(d: Partial<ProposalData>): ProposalData {
   const t = template()
@@ -396,6 +500,7 @@ export function withDefaults(d: Partial<ProposalData>): ProposalData {
     gads: { ...t.gads, ...d.gads }, web: { ...t.web, ...d.web }, brand: { ...t.brand, ...d.brand },
     custom: Array.isArray(d.custom) ? d.custom : [],
     show: { ...t.show, ...d.show },
+    scopes: scopesFrom(d, t),
   }
 }
 

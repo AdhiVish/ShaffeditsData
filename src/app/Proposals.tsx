@@ -7,9 +7,9 @@ import '../styles/proposals.css'
 import { SaveToDrive } from './Drive'
 import { toast } from './lib'
 import {
-  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGES, periodDate, saveProposal, SERVICES, storageMode, template,
+  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGES, periodDate, saveProposal, SCOPE_NAMES, scopeKeys, SERVICES, storageMode, template,
   newBlock, newCustomPage, uid,
-  type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type Proposal, type ProposalData,
+  type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type Proposal, type ProposalData, type ScopeKey,
 } from './proposalData'
 import { useStore } from './store'
 
@@ -448,11 +448,22 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
         <Items value={d.pillars} onChange={(v) => up({ pillars: v })} what="Pillar" max={4} />
       </Sec>
       <Sec k="scope" title="Scope" {...sp}>
-        <F label="Title" value={d.scopeTitle} onChange={(v) => up({ scopeTitle: v })} />
-        <F label="Bold line" value={d.scopeLead} onChange={(v) => up({ scopeLead: v })} />
-        <F label="Text" value={d.scopeText} area onChange={(v) => up({ scopeText: v })} />
-        <p className="pp-h">Services</p>
-        <Items value={d.scope} onChange={(v) => up({ scope: v })} what="Service" max={8} />
+        <p className="pp-note">One Scope page for each ticked service. Content Creation and Social Media Management together share one page.</p>
+        <F label="Title (all scope pages)" value={d.scopeTitle} onChange={(v) => up({ scopeTitle: v })} />
+        {!scopeKeys(d).length && <p className="pp-note">Tick a service above to get its Scope page.</p>}
+        {scopeKeys(d).map((k, i) => {
+          const sc = d.scopes[k]
+          const set = (patch: Partial<typeof sc>) => up({ scopes: { ...d.scopes, [k]: { ...sc, ...patch } } })
+          return (
+            <div key={k} className="pp-scope-one">
+              <p className="pp-h"><button type="button" className="pp-link" onClick={() => jump(i ? 'scope:' + k : 'scope')}>{SCOPE_NAMES[k]} →</button></p>
+              <F label="Header (top right)" value={sc.header} onChange={(v) => set({ header: v })} />
+              <F label="Bold line" value={sc.lead} onChange={(v) => set({ lead: v })} />
+              <F label="Text" value={sc.text} area onChange={(v) => set({ text: v })} />
+              <Items value={sc.items} onChange={(v) => set({ items: v })} what="Service" max={8} />
+            </div>
+          )
+        })}
       </Sec>
       <Sec k="process" title="Process" {...sp}>
         <F label="Title" value={d.processTitle} onChange={(v) => up({ processTitle: v })} />
@@ -526,7 +537,10 @@ function entries(d: ProposalData): Entry[] {
     out.push({ key: 'x:' + c.id, label: c.title || 'Custom page', node: (n) => <CustomPg c={c} d={d} n={n} /> }))
   add('start')
   for (const [k, label] of PAGES) {
-    if (d.show[k]) out.push({ key: k, label, node: (n) => <Page k={k} d={d} n={n} /> })
+    if (k === 'scope') {
+      // One Scope page for each ticked service (Content + Social Media share one).
+      if (d.show.scope) scopeKeys(d).forEach((sk, i) => out.push({ key: i ? 'scope:' + sk : 'scope', label: 'Scope · ' + SCOPE_NAMES[sk], node: (n) => <ScopePg k={sk} d={d} n={n} /> }))
+    } else if (d.show[k]) out.push({ key: k, label, node: (n) => <Page k={k} d={d} n={n} /> })
     add(k)
   }
   return out
@@ -636,12 +650,28 @@ function Fit({ max, children, className, dep, lines = 1 }: { max: number; childr
 const Dot = ({ c }: { c: 'lime' | 'blue' }) => <span className={'pp-dot ' + c} />
 const nn = (i: number) => String(i).padStart(2, '0')
 
-function Head({ d, n }: { d: ProposalData; n: number }) {
+function Head({ d, n, header }: { d: ProposalData; n: number; header?: string }) {
   return (
     <>
-      <div className="pg-head"><span>Shaff Edits</span><span>{d.header}</span></div>
+      <div className="pg-head"><span>Shaff Edits</span><span>{header ?? d.header}</span></div>
       <div className="pg-sec">Section {nn(n)}</div>
     </>
+  )
+}
+
+/** A service's Scope page, laid out like Shaff Edits Scope Pages.pdf. */
+function ScopePg({ k, d, n }: { k: ScopeKey; d: ProposalData; n: number }) {
+  const s = d.scopes[k]
+  return (
+    <section className="pg white">
+      <Head d={d} n={n} header={s.header} />
+      <Fit max={160} dep={d.scopeTitle} className="pg-title">{d.scopeTitle}<Dot c="blue" /></Fit>
+      <h2 className="pg-scope-lead">{s.lead}</h2>
+      <p className="pg-scope-text">{s.text}</p>
+      <div className={'pg-grid scope2' + (s.items.length > 6 ? ' many' : '')}>
+        {s.items.map((x, i) => <div key={i}><h3>{x.title}</h3><p>{x.text}</p></div>)}
+      </div>
+    </section>
   )
 }
 
