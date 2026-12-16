@@ -5,6 +5,7 @@ import { FOUNDER, ROLES, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
 import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
 import { ago, burstAt, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
+import { DriveAttachments } from './Drive'
 import { useClients, useStore } from './store'
 import { stopVoice, toggleVoice } from './voice'
 
@@ -271,6 +272,7 @@ function TaskEditor({ t }: { t: Task }) {
           </p>
         )}
         <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, links to review, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
+        <DriveAttachments kind="task" id={t.id} client={t.client} canEdit={ed} />
         {ed && (
           <div className="confirm-bar">
             {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}

@@ -8,6 +8,7 @@ import { drawCalendarPages, pagesToPdf, savePdf } from '../calendarPdf'
 import { absUrl } from '../routes'
 import { CalendarHeading, ClientView, MonthGrid, PostCard } from './CalendarGrid'
 import { ClientInput } from './bits'
+import { SaveToDrive } from './Drive'
 import { iso, toast } from './lib'
 import { useClients, useStore } from './store'
 
@@ -300,6 +301,13 @@ function Calendars() {
             <button className="btn" onClick={save} disabled={busy || !draft.size}>{draft.size ? `Save changes (${draft.size})` : 'All changes saved'}</button>
             <button className="btn ghost" onClick={() => setPreview(true)}>Preview client page</button>
             <button className="btn ghost" onClick={makePdf} disabled={busy}>Download Client Calendar PDF</button>
+            <SaveToDrive client={c.client_name} name={c.client_name + ' Content Calendar'} label="Save PDF to Drive" make={async () => {
+              const [all, rows] = await Promise.all([cal.listCalendars(), cal.listItems(c.id)])
+              const now = all.find((x) => x.id === c.id)
+              if (!now) throw new Error('This calendar is gone.')
+              if (draft.size) toast('Unsaved changes are not in this PDF. Save them first to include them.')
+              return pagesToPdf(await drawCalendarPages({ client_name: now.client_name, start_month: now.start_month, months: now.months, items: rows }))
+            }} />
             <button className="btn ghost" onClick={share} disabled={busy}>Share with client</button>
             <label className="clc-length">Length<select value={shorten ?? months} disabled={busy} onChange={(e) => resize(+e.target.value)}>{cal.LENGTHS.map((n) => <option key={n} value={n}>{n} months</option>)}</select></label>
           </div>

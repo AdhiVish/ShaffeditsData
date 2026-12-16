@@ -1,5 +1,6 @@
-// Supabase Edge Function "gcal": connects teammates' Google Calendars and writes
-// tasks, meetings and approved leave into them. Deploy: see README "Google Calendar".
+// Supabase Edge Function "gcal": connects teammates' Google accounts. Writes tasks, meetings
+// and approved leave into their Google Calendar, and hands the browser a short-lived Google
+// Drive key ("drive_token") so files go straight between the browser and Drive. Deploy: see README "Google Calendar".
 // Secrets it needs (Dashboard > Edge Functions > Secrets): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
 // and optionally APP_URL (the tracker's address, used for links in events).
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
@@ -9,7 +10,8 @@ const CLIENT_ID = Deno.env.get('GOOGLE_CLIENT_ID') ?? ''
 const CLIENT_SECRET = Deno.env.get('GOOGLE_CLIENT_SECRET') ?? ''
 const APP_URL = (Deno.env.get('APP_URL') ?? 'http://localhost:5173').replace(/\/$/, '')
 const TZ = 'Asia/Kolkata'
-const SCOPE = 'openid email https://www.googleapis.com/auth/calendar.events'
+const SCOPE = 'openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive'
+const DRIVE = 'https://www.googleapis.com/auth/drive'
 const CAL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 
 const cors = {
@@ -40,6 +42,7 @@ Deno.serve(async (req) => {
       case 'connect': return json(await connect(admin, user.id, String(body.code), String(body.redirect_uri)))
       case 'disconnect': return json(await disconnect(admin, user.id))
       case 'sync': return json(await sync(asUser, admin, String(body.source), Number(body.id)))
+      case 'drive_token': return json(await driveToken(admin, user.id))
       default: return json({ error: 'Unknown action' }, 400)
     }
   } catch (e) {
@@ -65,7 +68,8 @@ async function connect(admin: SupabaseClient, uid: string, code: string, redirec
   })
   const t = await r.json()
   if (!r.ok) throw new Error('Google said: ' + (t.error_description || t.error || r.status))
-  if (!String(t.scope || '').includes('calendar.events')) throw new Error('Calendar permission was not ticked. Try again and allow calendar access.')
+  const granted = String(t.scope || '')
+  if (!granted.includes('calendar.events') && !granted.split(' ').includes(DRIVE)) throw new Error('No permission was ticked. Try again and allow Calendar and Drive access.')
   if (!t.refresh_token) throw new Error('Google did not give lasting access. Disconnect and try again.')
   let email = ''
   try { email = JSON.parse(atob(String(t.id_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || '' } catch { /* ignore */ }
@@ -80,6 +84,23 @@ async function disconnect(admin: SupabaseClient, uid: string) {
   await admin.from('google_tokens').delete().eq('user_id', uid)
   await admin.from('calendar_events').delete().eq('user_id', uid)
   return { ok: true }
+}
+
+/** Google Drive for the browser: a key that lasts about an hour, only for this person's own Google account. */
+async function driveToken(admin: SupabaseClient, uid: string) {
+  const { data } = await admin.from('google_tokens').select('refresh_token').eq('user_id', uid).maybeSingle()
+  if (!data) return { ok: false, reason: 'not_connected' }
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ refresh_token: data.refresh_token, client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: 'refresh_token' }),
+  })
+  const t = await r.json()
+  if (!r.ok) {
+    if (t.error === 'invalid_grant') { await admin.from('google_tokens').delete().eq('user_id', uid); return { ok: false, reason: 'not_connected' } }
+    throw new Error('Google said: ' + (t.error_description || t.error || r.status))
+  }
+  if (!String(t.scope || '').split(' ').includes(DRIVE)) return { ok: false, reason: 'no_drive' }
+  return { ok: true, token: t.access_token, expires_in: t.expires_in }
 }
 
 /** A fresh access token for someone, or null if they have not connected (or revoked it). */

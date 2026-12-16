@@ -4,6 +4,8 @@ import { dayLabel, monthName, monthNos, typeLabel, type CalItem, type SharedCale
 
 const W = 595, H = 842 // A4 in PDF points
 const SCALE = 2.5 // 180 dpi
+/** Pixel size each page image must have for pagesToPdf. */
+export const PDF_PX = { w: Math.round(W * SCALE), h: Math.round(H * SCALE) }
 const M = 36 // page margin
 const COL = (W - M * 2) / 4
 const PAD = 8

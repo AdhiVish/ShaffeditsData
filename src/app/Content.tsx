@@ -7,6 +7,7 @@ import { ClientInput, CPill, Opts, SavedFlash } from './bits'
 import { clientKey, listClientNames } from './clientData'
 import { codeMonth, isAutoTitle, nextCode } from './contentCode'
 import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, ISTAT, PLAT, TEMPLATE, toast, words } from './lib'
+import { ClientDrive, DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
 import '../styles/clients.css'
@@ -130,6 +131,7 @@ function ContentList() {
         {on && <button className="btn ghost" onClick={() => set({ cStatus: '', cFormat: '', cq: '' })}>Clear filters</button>}
       </div>
       <div className="ct-head"><span className="cl-av" aria-hidden="true">{label.charAt(0).toUpperCase()}</span><h2>{label}</h2></div>
+      {folder !== NO_CLIENT && <ClientDrive clientKey={clientKey(folder)} clientName={label} canEdit={canEditC} />}
       <div className="seg" role="group" aria-label="Content division">
         <button aria-pressed={isI} onClick={() => set({ cDiv: 'ideation', cStatus: '' }, true)}>1 · Ideation <b>{ofKind('ideation').length}</b></button>
         <span className="arrow" aria-hidden="true">→</span>
@@ -347,6 +349,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
           </div>
         </div>
         </fieldset>
+        <DriveAttachments kind="content" id={c.id} client={c.client} canEdit={canEditC} />
       </div>
       {canEditC && (
         <div className="confirm-bar on-dark">

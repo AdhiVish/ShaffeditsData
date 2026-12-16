@@ -10,6 +10,7 @@ import { CPill, DueText, Pill } from './bits'
 import { addClient, blankClient, CLIENT_STATUS, clientKey, clientsMode, deleteClient, hiddenColumnMissing, hiddenHere, hideClient, listClients, saveClient, type Client, type ClientFields } from './clientData'
 import { isDone, SERV, toast } from './lib'
 import { listProposals, periodDate, type Proposal } from './proposalData'
+import { ClientDrive } from './Drive'
 import { useStore } from './store'
 
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 })
@@ -266,6 +267,7 @@ function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
         </div>
 
         <div className="cl-work">
+          {!isNew && start.name && <ClientDrive clientKey={clientKey(start.name)} clientName={start.name} canEdit />}
           <section className="panel">
             <h2>Tasks <span className="sub">{tasks.filter((t) => !isDone(t)).length} open · {tasks.length} in all</span></h2>
             {tasks.length ? <div className="cl-rows">{tasks.slice(0, 30).map((t) => (

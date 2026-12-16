@@ -29,7 +29,7 @@ export function useFinishCalendarConnect() {
     if (err) { toast(err === 'access_denied' ? 'Google Calendar was not connected (you pressed Cancel).' : 'Google Calendar was not connected: ' + err); return }
     if (!code) return
     api.gcalConnect(code)
-      .then((email) => { toast('Google Calendar connected' + (email ? ' (' + email + ')' : '') + '. Your tasks and meetings will show up there.'); loadCal() })
+      .then((email) => { toast('Google connected' + (email ? ' (' + email + ')' : '') + '. Tasks and meetings go to your Calendar, and Drive works in the tracker.'); loadCal() })
       .catch((e) => toast('Could not connect Google Calendar: ' + (e as Error).message))
   }, [loadCal])
 }

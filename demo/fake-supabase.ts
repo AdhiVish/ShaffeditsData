@@ -119,7 +119,11 @@ const proposals: any[] = []
 const clients: any[] = [
   { id: nextId++, name: 'Sample client A', contact_person: 'Priya', phone: '+91 98765 43210', email: 'priya@example.com', instagram: '@sampleclienta', website: 'example.com', location: 'Chennai', services: ['Content', 'Video', 'Website'], monthly_fee: 45000, start_date: '2026-06-01', status: 'Active', notes: '', updated_at: new Date().toISOString() },
 ]
+const driveFiles: any[] = []
+const clientDrive: any[] = []
 function table(name: string): any[] {
+  if (name === 'drive_files') return driveFiles
+  if (name === 'client_drive') return clientDrive
   if (name === 'proposals') return full(me()) ? proposals : []
   if (name === 'clients') return full(me()) ? clients : []
   if (name === 'profiles') return full(me()) ? people : people.filter((p) => p.id === meId())
@@ -136,7 +140,7 @@ function table(name: string): any[] {
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
-const store = (name: string) => (name === 'clients' ? clients : name === 'proposals' ? proposals : name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
+const store = (name: string) => (name === 'drive_files' ? driveFiles : name === 'client_drive' ? clientDrive : name === 'clients' ? clients : name === 'proposals' ? proposals : name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
 
 function from(name: string) {
   let op = 'select'
@@ -152,7 +156,8 @@ function from(name: string) {
     lte: (k: string, v: any) => { cmp.push((x) => x[k] <= v); return q },
     in: (k: string, v: any[]) => { cmp.push((x) => v.includes(x[k])); return q },
     maybeSingle: () => { one = true; return q }, single: () => { one = true; return q },
-    upsert: (rows: any[]) => {
+    upsert: (rows: any) => {
+      if (name === 'client_drive') { const hit = clientDrive.find((x) => x.client_key === rows.client_key); if (hit) Object.assign(hit, rows); else clientDrive.push({ ...rows }); return q }
       if (!calOwner()) { op = 'denied'; return q }
       for (const r of rows) {
         const hit = calItems.find((x) => x.calendar_id === r.calendar_id && x.month_no === r.month_no && x.week_no === r.week_no && x.slot === r.slot)
@@ -173,6 +178,7 @@ function from(name: string) {
         data = name === 'task_comments'
           ? { id: nextId++, author_id: p.id, author_name: p.full_name, created_at: new Date().toISOString(), ...patch }
           : name === 'member_invites' ? { created_at: new Date().toISOString(), ...patch }
+            : name === 'drive_files' ? { id: nextId++, added_by: p.id, added_at: new Date().toISOString(), ...patch }
             : name === 'proposals' || name === 'clients' ? { id: nextId++, updated_at: new Date().toISOString(), ...patch }
             : { id: nextId++, created_by: p.id, created_at: new Date().toISOString(), done_on: null, notes: '', ...patch }
         store(name).unshift(data)
@@ -197,6 +203,7 @@ export function createClient() {
         if (!p) return { data: null, error: { message: 'Not signed in' } }
         if (body.action === 'auth_url') { gcalOn.add(p.id); return { data: { url: body.redirect_uri + '?code=demo&state=gcal' }, error: null } }
         if (body.action === 'connect') { gcalOn.add(p.id); return { data: { ok: true, email: p.email }, error: null } }
+        if (body.action === 'drive_token') return { data: gcalOn.has(p.id) ? { ok: true, token: 'demo', expires_in: 3600 } : { ok: false, reason: 'not_connected' }, error: null }
         if (body.action === 'disconnect') { gcalOn.delete(p.id); return { data: { ok: true }, error: null } }
         if (body.action === 'sync') {
           const m = body.source === 'meeting' ? meetings.find((x) => x.id === body.id) : null
