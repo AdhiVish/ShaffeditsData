@@ -1,4 +1,5 @@
 -- Step 19: Google Drive. Run once in a NEW, EMPTY query.
+-- Attachments follow their task or content entry: you only see (and add to) items you can see.
 -- drive_files: Drive files attached to a task or a content entry.
 -- client_drive: each client's Drive folder.
 
@@ -19,11 +20,15 @@ alter table public.drive_files enable row level security;
 
 drop policy if exists "drive_files: read" on public.drive_files;
 create policy "drive_files: read" on public.drive_files for select to authenticated
-  using (public.is_owner() or public.is_approved());
+  using (case item_kind
+    when 'task' then exists (select 1 from public.tasks t where t.id = drive_files.item_id)
+    else exists (select 1 from public.content_entries c where c.id = drive_files.item_id) end);
 
 drop policy if exists "drive_files: add" on public.drive_files;
 create policy "drive_files: add" on public.drive_files for insert to authenticated
-  with check (public.is_owner() or public.is_approved());
+  with check (case item_kind
+    when 'task' then exists (select 1 from public.tasks t where t.id = drive_files.item_id)
+    else public.can_edit_content() and exists (select 1 from public.content_entries c where c.id = drive_files.item_id) end);
 
 drop policy if exists "drive_files: remove" on public.drive_files;
 create policy "drive_files: remove" on public.drive_files for delete to authenticated

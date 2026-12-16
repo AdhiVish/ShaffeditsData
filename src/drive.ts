@@ -43,7 +43,7 @@ async function token(): Promise<string> {
 
 const API = 'https://www.googleapis.com/drive/v3'
 const FIELDS = 'id,name,mimeType,webViewLink,iconLink,thumbnailLink,modifiedTime,size'
-const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true'
+const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives'
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const t = await token()
@@ -75,7 +75,7 @@ export async function latestIn(folderId: string, n = 8): Promise<DriveFile[]> {
 /** Search everything the person can see in Drive by name. */
 export async function search(text: string, foldersOnly = false): Promise<DriveFile[]> {
   const query = encodeURIComponent(`name contains '${q(text)}' and trashed = false` + (foldersOnly ? ` and mimeType = '${FOLDER}'` : ''))
-  const j = await call<{ files: DriveFile[] }>(`/files?q=${query}&fields=files(${FIELDS})&orderBy=modifiedTime desc&pageSize=50&corpora=allDrives&${ALL}`)
+  const j = await call<{ files: DriveFile[] }>(`/files?q=${query}&fields=files(${FIELDS})&orderBy=modifiedTime desc&pageSize=50&${ALL}`)
   return j.files || []
 }
 

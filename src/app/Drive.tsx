@@ -236,7 +236,7 @@ export function ClientDrive({ clientKey, clientName, canEdit }: { clientKey: str
   }
 
   if (folder === 'loading') return null
-  if (folder === null) return <section className="panel dv-panel"><h3>{DRIVE_ICON} Google Drive</h3><p className="sub">{drive.NOT_SET_UP}</p></section>
+  if (folder === null) return canEdit ? <section className="panel dv-panel"><h3>{DRIVE_ICON} Google Drive</h3><p className="sub">{drive.NOT_SET_UP}</p></section> : null
   return (
     <section className="panel dv-panel">
       <div className="dv-panel-h">
@@ -346,6 +346,7 @@ export function DriveAttachments({ kind, id, client, canEdit }: { kind: 'task' |
 export function SaveToDrive({ make, name, client, label = 'Save to Drive' }: { make: () => Promise<Blob>; name: string; client: string; label?: string }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState('')
+  const [done, setDone] = useState('')
   const [folder] = useClientFolder(client.trim().toLowerCase().replace(/\s+/g, ' '))
   const cf = folder && folder !== 'loading' ? folder : null
 
@@ -355,15 +356,16 @@ export function SaveToDrive({ make, name, client, label = 'Save to Drive' }: { m
       setBusy('Making the PDF…')
       const blob = await make()
       const f = await drive.upload(blob, name.endsWith('.pdf') ? name : name + '.pdf', to.id, (p) => setBusy('Saving to Drive · ' + Math.round(p * 100) + '%'))
-      toast('Saved to Drive' + (to.id === 'root' ? '' : ' in ' + to.name) + '.')
-      window.open(f.webViewLink, '_blank', 'noopener')
+      setDone(f.webViewLink)
+      toast('Saved to Drive' + (to.id === 'root' ? ' (My Drive)' : ' in ' + to.name) + '.')
     } catch (e) {
-      toast(e instanceof DriveAccessError ? (e.reason === 'not_connected' ? 'Connect your Google account first (Connect Google Calendar).' : 'Allow Google Drive first: open Attach from Drive on any task.') : errText(e))
+      toast(e instanceof DriveAccessError ? (e.reason === 'not_connected' ? 'Connect Google first (the Connect Google button in the menu).' : 'Allow Google Drive first: open Attach from Drive on any task.') : errText(e))
     } finally { setBusy('') }
   }
   return (
     <>
-      <button className="btn ghost" disabled={!!busy} onClick={() => setOpen(true)}>{busy || label}</button>
+      <button className="btn ghost" disabled={!!busy} onClick={() => { setDone(''); setOpen(true) }}>{busy || label}</button>
+      {done && <a className="btn ghost" href={done} target="_blank" rel="noreferrer">Open in Drive ↗</a>}
       <AnimatePresence>
         {open && <DriveBrowser mode="folder" title="Save the PDF to Drive" action="Save here" upload={false} start={cf ? { id: cf.folder_id, name: cf.folder_name } : null} onPick={save} onClose={() => setOpen(false)} />}
       </AnimatePresence>

@@ -2,6 +2,7 @@
 // and approved leave then appear in their own Google Calendar.
 import { useEffect, useRef, useState } from 'react'
 import { ARRIVED_GCAL } from '../arrived'
+import { forgetDriveKey } from '../drive'
 import * as api from '../supa'
 import { toast } from './lib'
 import { useStore } from './store'
@@ -48,18 +49,18 @@ export function CalendarConnect({ compact }: { compact?: boolean }) {
   async function disconnect() {
     if (!arm) { setArm(true); setTimeout(() => setArm(false), 4000); return }
     setBusy(true)
-    try { await api.gcalDisconnect(); toast('Google Calendar disconnected.'); await loadCal() } catch (e) { toast('Could not disconnect: ' + (e as Error).message) } finally { setBusy(false); setArm(false) }
+    try { await api.gcalDisconnect(); forgetDriveKey(); toast('Google disconnected (Calendar and Drive).'); await loadCal() } catch (e) { toast('Could not disconnect: ' + (e as Error).message) } finally { setBusy(false); setArm(false) }
   }
 
   if (!cal.connected) return (
     <button className={'gcal-btn' + (compact ? ' compact' : '')} disabled={busy} onClick={connect}>
-      {GCAL_ICON}<span>{busy ? 'Opening Google…' : 'Connect Google Calendar'}</span>
+      {GCAL_ICON}<span>{busy ? 'Opening Google…' : 'Connect Google (Calendar + Drive)'}</span>
     </button>
   )
   return (
     <div className={'gcal-on' + (compact ? ' compact' : '')}>
       {GCAL_ICON}
-      <span className="gcal-t"><b>Calendar connected</b><span className="sub">{cal.email}</span></span>
+      <span className="gcal-t"><b>Google connected</b><span className="sub">{cal.email}</span></span>
       <button className="go" disabled={busy} onClick={disconnect}>{arm ? 'Tap again' : 'Disconnect'}</button>
     </div>
   )
@@ -72,7 +73,7 @@ export function CalendarNudge() {
   if (!cal.ready || cal.connected || hide) return null
   return (
     <section className="gcal-nudge">
-      <div><b>Get your tasks and meetings in Google Calendar</b><span className="sub">Connect once with your @shaffedits.com account. Reminders pop up on your phone.</span></div>
+      <div><b>Connect Google: Calendar and Drive</b><span className="sub">Connect once with your @shaffedits.com account. Tasks and meetings go to your Calendar, and you can attach Drive files here.</span></div>
       <CalendarConnect />
       <button className="gcal-x" aria-label="Hide" onClick={() => { sessionStorage.setItem('gcal-nudge', '1'); setHide(true) }}>×</button>
     </section>
