@@ -8,6 +8,18 @@ export const CAD = ['Daily', 'Weekly', 'Monthly']
 export const ISTAT = ['Brainstorm', 'Under review', 'Revisions', 'Finalized', 'Moved to copywriting']
 export const CSTAT = ['To write', 'Writing', 'In review', 'Approved', 'Sent to client']
 export const FORMATS = ['Reel', 'Carousel', 'Static', 'Story']
+/** Colour labels for ideas and copy (separate from Status), as in the team's content sheet. */
+export const LABELS: Array<{ name: string; color: string }> = [
+  { name: "Let's drop this", color: '#a6a6a6' },
+  { name: 'Completed', color: '#34a853' },
+  { name: 'Work in progress', color: '#4a86e8' },
+  { name: 'Needs attention', color: '#ff9900' },
+  { name: 'Carried forward', color: '#ead1dc' },
+  { name: 'Next in line', color: '#ffd966' },
+  { name: 'To be uploaded', color: '#e06666' },
+  { name: 'Deliverables', color: '#46bdc6' },
+]
+export const labelColor = (name: string) => LABELS.find((l) => l.name === name)?.color || ''
 export const PLAT = ['Instagram', 'YouTube', 'Facebook', 'LinkedIn', 'Website', 'Meta Ads', 'Google Ads', 'SEO']
 export const TEMPLATE: Record<string, string> = {
   Reel: 'HOOK (0-3s):\n\nSCENES:\n\nVOICEOVER / ON-SCREEN TEXT:\n\nCAPTION:\n\nHASHTAGS:\n\nCTA:',

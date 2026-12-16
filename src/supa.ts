@@ -273,14 +273,18 @@ export async function myOpenPunch(userId: string) {
 // Content tab (supabase/07_content.sql). Everyone approved reads; Content Manager + full access edit.
 export interface ContentRow {
   id: number; kind: 'ideation' | 'copy'; title: string; client: string; format: string; platform: string; author: string
-  publish_date: string | null; status: string; body: string; links: string[]; idea_id: number | null
+  publish_date: string | null; status: string; body: string; links: string[]; idea_id: number | null; label?: string
 }
 const CONTENT_FIELDS = 'id, kind, title, client, format, platform, author, publish_date, status, body, links, idea_id'
 export async function listContent(): Promise<ContentRow[]> {
+  // With the colour label once 21_content_label.sql has added it; without it until then.
+  const r = await sb.from('content_entries').select(CONTENT_FIELDS + ', label').order('created_at', { ascending: false })
+  if (!r.error) return ((r.data as unknown) as ContentRow[]) || []
   return (must(await sb.from('content_entries').select(CONTENT_FIELDS).order('created_at', { ascending: false })) as ContentRow[]) || []
 }
 export async function createContent(row: Omit<ContentRow, 'id'>): Promise<ContentRow> {
-  return must(await sb.from('content_entries').insert(row).select(CONTENT_FIELDS).single()) as ContentRow
+  const { label, ...rest } = row // a new entry has no label yet ('' is the database default)
+  return must(await sb.from('content_entries').insert(label ? row : rest).select(CONTENT_FIELDS).single()) as ContentRow
 }
 export async function updateContent(id: number, patch: Partial<ContentRow>) {
   const d = must(await sb.from('content_entries').update(patch).eq('id', id).select('id'))

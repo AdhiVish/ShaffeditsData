@@ -105,4 +105,6 @@ export interface ContentEntry {
   body: string
   links: string[]
   ideaId: number | null
+  /** Colour label (lib.LABELS name) or '' (21_content_label.sql). */
+  label: string
 }

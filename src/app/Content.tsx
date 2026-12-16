@@ -6,7 +6,7 @@ import type { ContentEntry } from '../types'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
 import { clientKey, listClientNames } from './clientData'
 import { codeMonth, isAutoTitle, nextCode } from './contentCode'
-import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, ISTAT, PLAT, TEMPLATE, toast, words } from './lib'
+import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, ISTAT, labelColor, LABELS, PLAT, TEMPLATE, toast, words } from './lib'
 import { ClientDrive, DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
@@ -31,7 +31,9 @@ function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean })
   const { set } = useStore()
   const past = !!x.date && x.date < iso(0) && !['Sent to client', 'Approved', 'Moved to copywriting'].includes(x.status)
   return (
-    <button className="card" onClick={() => { set({ editId: x.id, cDiv: x.kind, delArm: false }, true); window.scrollTo(0, 0) }}>
+    <button className={'card' + (x.label ? ' labelled' : '')} style={x.label ? { '--lbl': labelColor(x.label) } as React.CSSProperties : undefined}
+      onClick={() => { set({ editId: x.id, cDiv: x.kind, delArm: false }, true); window.scrollTo(0, 0) }}>
+      {x.label && <span className="lbl-chip">{x.label}</span>}
       <div className="top"><span className="sub"><b>{x.format}</b> · {x.platform}</span><CPill s={x.status} /></div>
       <h3>{x.title || 'Untitled entry'}</h3>
       <div className="sub">{showClient ? (x.client || 'No client') + ' · ' : ''}{x.author} · <span className={'num' + (past ? ' late' : '')}>{fmtD(x.date)}{past ? ' (date passed)' : ''}</span>
@@ -102,8 +104,9 @@ function ContentList() {
   const mine = content.filter((x) => inFolder(x, folder))
   const ofKind = (k: string) => mine.filter((c) => c.kind === k)
   const q = ui.cq.toLowerCase()
+  const [lab, setLab] = useState('')
   const list = ofKind(ui.cDiv).filter((x) =>
-    (!ui.cFormat || x.format === ui.cFormat) && (!ui.cStatus || x.status === ui.cStatus) &&
+    (!ui.cFormat || x.format === ui.cFormat) && (!ui.cStatus || x.status === ui.cStatus) && (!lab || (lab === '-' ? !x.label : x.label === lab)) &&
     (!q || (x.title + x.body).toLowerCase().includes(q)),
   ).sort((a, b) => ((a.date || '9999') < (b.date || '9999') ? -1 : 1))
 
@@ -112,7 +115,7 @@ function ContentList() {
     const c: Omit<ContentEntry, 'id'> = {
       kind: ui.cDiv, title: nextCode(content, folder === NO_CLIENT ? '' : folder, FORMATS[0]), client: folder === NO_CLIENT ? '' : folder, format: FORMATS[0], platform: 'Instagram',
       author: ui.viewer === 'Owner' ? ownerName : ui.viewer, date: '', status: isI ? ISTAT[0] : CSTAT[0],
-      body: isI ? '' : TEMPLATE[FORMATS[0]], links: [], ideaId: null,
+      body: isI ? '' : TEMPLATE[FORMATS[0]], links: [], ideaId: null, label: '',
     }
     setBusy(true)
     try {
@@ -143,7 +146,16 @@ function ContentList() {
         <input id="cq" type="search" placeholder="Search" value={ui.cq} aria-label="Search content" onChange={(e) => set({ cq: e.target.value })} />
         <select aria-label="Format" value={ui.cFormat} onChange={(e) => set({ cFormat: e.target.value })}><Opts list={FORMATS} all="All formats" /></select>
         <select aria-label="Status" value={ui.cStatus} onChange={(e) => set({ cStatus: e.target.value })}><Opts list={isI ? ISTAT : CSTAT} all="Any status" /></select>
+        <select aria-label="Label" value={lab} onChange={(e) => setLab(e.target.value)}>
+          <option value="">Any label</option><option value="-">No label</option>
+          {LABELS.map((l) => <option key={l.name} value={l.name}>{l.name}</option>)}
+        </select>
       </div>
+      {mine.some((x) => x.label) && (
+        <div className="lbl-legend">{LABELS.map((l) => (
+          <button key={l.name} className={'lbl-key' + (lab === l.name ? ' on' : '')} style={{ '--lbl': l.color } as React.CSSProperties} onClick={() => setLab(lab === l.name ? '' : l.name)}>{l.name}</button>
+        ))}</div>
+      )}
       <div id="cres"><div className="cards">
         {list.length ? list.map((x) => <EntryCard key={x.id} x={x} />)
           : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{canEditC ? <>Nothing for {label} yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</> : 'Nothing here yet. The Content & Social Media Coordinator adds ideas and copy here.'}</p>}
@@ -175,7 +187,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   async function makeCopy(author: string) {
     const draft: Omit<ContentEntry, 'id'> = {
       kind: 'copy', title: c.title, client: c.client, format: c.format, platform: c.platform, author, date: c.date,
-      status: CSTAT[0], body: TEMPLATE[c.format] + (c.body ? '\n\n--- Finalized ideas ---\n' + c.body : ''), links: c.links.slice(), ideaId: c.id,
+      status: CSTAT[0], body: TEMPLATE[c.format] + (c.body ? '\n\n--- Finalized ideas ---\n' + c.body : ''), links: c.links.slice(), ideaId: c.id, label: '',
     }
     const cp = await createC(draft)
     patchC(c.id, { status: 'Moved to copywriting' })
@@ -327,6 +339,14 @@ function ContentEditor({ c }: { c: ContentEntry }) {
             {!c.author && <option value="">Nobody yet</option>}
             {authors.map((x) => <option key={x}>{x}</option>)}</select></label>
           <label>{isI ? 'Target publish date' : 'Publish date'}<input type="date" value={c.date} onChange={(e) => setCField('date', e.target.value)} /></label>
+          <label>Label
+            <span className="lbl-pick">
+              <i style={{ background: labelColor(c.label) || 'transparent' }} aria-hidden="true" />
+              <select value={c.label} onChange={(e) => setCField('label', e.target.value)}>
+                <option value="">No label</option>
+                {LABELS.map((l) => <option key={l.name} value={l.name}>{l.name}</option>)}
+              </select>
+            </span></label>
           <label>Status{sel('status', isI ? ISTAT : CSTAT, (v, el) => {
             if (isI && v === 'Finalized') { finalize(el); return }
             setCField('status', v)

@@ -245,7 +245,7 @@ function useStoreValue(me: Profile) {
 
   const fromCRow = (r: api.ContentRow): ContentEntry => ({
     id: r.id, kind: r.kind, title: r.title, client: r.client, format: r.format, platform: r.platform, author: r.author,
-    date: r.publish_date || '', status: r.status, body: r.body, links: r.links || [], ideaId: r.idea_id,
+    date: r.publish_date || '', status: r.status, body: r.body, links: r.links || [], ideaId: r.idea_id, label: r.label || '',
   })
   const toCRow = (c: Partial<ContentEntry>): Partial<api.ContentRow> => {
     const r: Partial<api.ContentRow> = {}
