@@ -6,10 +6,34 @@ import type { CommentRow, DirectoryEntry, Invite, Profile, TaskRow } from './typ
 
 export const cfg = config
 
+// Stay signed in on this device for 30 days from the moment you sign in (closing the app
+// or the browser does not sign you out). After 30 days you are asked to sign in again.
+const KEEP_DAYS = 30
+const SINCE = 'shaff-signed-in-at'
+const isSession = (key: string) => /-auth-token$/.test(key) // the sign-in itself, not its helper keys
+const keepSignedIn = {
+  getItem(key: string) {
+    const at = Number(localStorage.getItem(SINCE) || 0)
+    if (isSession(key) && at && Date.now() - at > KEEP_DAYS * 864e5) {
+      localStorage.removeItem(key)
+      localStorage.removeItem(SINCE)
+      return null
+    }
+    return localStorage.getItem(key)
+  },
+  setItem(key: string, value: string) {
+    if (isSession(key) && !localStorage.getItem(SINCE)) localStorage.setItem(SINCE, String(Date.now()))
+    localStorage.setItem(key, value)
+  },
+  removeItem(key: string) {
+    localStorage.removeItem(key)
+    if (isSession(key)) localStorage.removeItem(SINCE)
+  },
+}
+
 export const sb = createClient(config.supabaseUrl, config.supabaseKey, {
   auth: {
-    // Closing the tab signs you out.
-    storage: window.sessionStorage,
+    storage: keepSignedIn,
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
