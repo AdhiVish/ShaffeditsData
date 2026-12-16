@@ -7,6 +7,7 @@ import { WhoIsIn } from './PunchCard'
 import { CalendarNudge } from './CalendarConnect'
 import { PhoneAppNudge } from './PhoneApp'
 import { useClients, useStore, type GoParams } from './store'
+import TeamLoad from './TeamLoad'
 
 const LINES = ['Small steps, shipped daily.', 'Make something people remember.', 'Clear status, calm team.', 'Ship it, then celebrate it.', 'Good work deserves a good finish.']
 
@@ -80,45 +81,6 @@ function Rows({ list, all, field, load }: { list: string[]; all: Task[]; field: 
     )
   }).filter(Boolean)
   return rows.length ? <>{rows}</> : null
-}
-
-/** Team load: each person's open tasks, plus what they are driving: tasks they assigned to others
- *  (still open), ideas they are ideating and copy they are writing. */
-function TeamLoad({ L, people }: { L: Task[]; people: string[] }) {
-  const { content, names } = useStore()
-  const ideaDone = (st: string) => st === ISTAT[3] || st === ISTAT[4] // Finalized or Moved to copywriting
-  const copyDone = (st: string) => st === CSTAT[4] // Sent to client
-  const rows = people.map((name) => {
-    const mine = L.filter((t) => t.owner === name)
-    const q = stats(mine)
-    const assigned = L.filter((t) => !isDone(t) && t.created_by && names.nameById[t.created_by] === name && t.owner !== name).length
-    const ideas = content.filter((c) => c.kind === 'ideation' && c.author === name)
-    const copies = content.filter((c) => c.kind === 'copy' && c.author === name)
-    const iOpen = ideas.filter((c) => !ideaDone(c.status)).length, iDone = ideas.length - iOpen
-    const cOpen = copies.filter((c) => !copyDone(c.status)).length, cDone = copies.length - cOpen
-    if (!mine.length && !assigned && !ideas.length && !copies.length) return null
-    const busy = q.open + assigned + iOpen + cOpen
-    const base: GoParams = { fPerson: name }
-    return (
-      <div className="row tl-row" key={name}>
-        <Go tab="tasks" p={base}>{name}</Go>
-        <div className="meter load"><b style={{ width: Math.min(100, busy / 8 * 100) + '%' }} /></div>
-        <span className="sub num">
-          <Go tab="tasks" p={{ ...base, fStatus: 'Open' }}>{q.open} open</Go>
-          {' · '}<Go tab="tasks" p={{ ...base, fStatus: 'Shared with client' }}>{q.done} done</Go>
-          {q.late > 0 && <> · <Go tab="tasks" p={{ ...base, fStatus: 'Overdue' }} className="go late">{q.late} late</Go></>}
-        </span>
-        {(assigned > 0 || ideas.length > 0 || copies.length > 0) && (
-          <span className="tl-doing">
-            {assigned > 0 && <span className="tl-chip">Assigned {assigned} open task{assigned === 1 ? '' : 's'}</span>}
-            {ideas.length > 0 && <Go tab="content" p={{ cDiv: 'ideation' }} className="tl-chip">Ideas: {iOpen} open · {iDone} done</Go>}
-            {copies.length > 0 && <Go tab="content" p={{ cDiv: 'copy' }} className="tl-chip">Copy: {cOpen} open · {cDone} done</Go>}
-          </span>
-        )}
-      </div>
-    )
-  }).filter(Boolean)
-  return rows.length ? <>{rows}</> : <Empty>{people.length ? 'No work assigned yet.' : 'No approved team members yet. Approve sign-ups in the Team tab.'}</Empty>
 }
 
 function Panel({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
@@ -207,7 +169,7 @@ export default function Overview() {
         <ContentPipeline />
         {!mine && <>
           <Panel title="By client">{clients.length && L.some((t) => t.client) ? <Rows list={clients} all={L} field="client" load={false} /> : <Empty>Clients appear here once tasks have a client.</Empty>}</Panel>
-          <Panel title="Team load"><TeamLoad L={L} people={people} /></Panel>
+          <TeamLoad L={L} people={people} />
         </>}
       </div>
     </>
