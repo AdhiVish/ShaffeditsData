@@ -59,7 +59,15 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 
 /** Files in a folder ('root' = My Drive), folders first. */
+/** 'shared' = the "Shared with me" list (files and folders other people shared with you). */
+export const SHARED = 'shared'
+
 export async function listFolder(folderId: string): Promise<DriveFile[]> {
+  if (folderId === SHARED) {
+    const query = encodeURIComponent('sharedWithMe = true and trashed = false')
+    const j = await call<{ files: DriveFile[] }>(`/files?q=${query}&fields=files(${FIELDS})&orderBy=folder,modifiedTime desc&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true`)
+    return j.files || []
+  }
   const query = encodeURIComponent(`'${q(folderId)}' in parents and trashed = false`)
   const j = await call<{ files: DriveFile[] }>(`/files?q=${query}&fields=files(${FIELDS})&orderBy=folder,name&pageSize=200&${ALL}`)
   return j.files || []
@@ -176,6 +184,7 @@ const fake = (() => {
   return {
     call(path: string, init: RequestInit): unknown {
       if (path.startsWith('/drives')) return { drives: [{ id: 'shared1', name: 'Shaff Edits Team' }] }
+      if (decodeURIComponent(path).includes('sharedWithMe')) return { files: [mk('Brief from client', FOLDER, 'x'), mk('Logo pack.zip', 'application/zip', 'x')] }
       if (init.method === 'POST') { const b = JSON.parse(String(init.body)); const f = mk(b.name, b.mimeType, b.parents[0]); files.push(f); return f }
       const m = decodeURIComponent(path).match(/'([^']+)' in parents/)
       if (m) {

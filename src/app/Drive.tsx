@@ -118,6 +118,7 @@ export function DriveBrowser({ title, start, onClose, upload = true, ...pick }: 
             <div className="dv-tools">
               <div className="dv-roots">
                 <button aria-pressed={path[0].id === 'root' && !found} onClick={() => open({ id: 'root', name: 'My Drive' }, true)}>My Drive</button>
+                <button aria-pressed={path[0].id === drive.SHARED && !found} onClick={() => open({ id: drive.SHARED, name: 'Shared with me' }, true)}>Shared with me</button>
                 {drives.map((d) => <button key={d.id} aria-pressed={path[0].id === d.id && !found} onClick={() => open(d, true)}>{d.name}</button>)}
               </div>
               <form className="dv-search" onSubmit={runSearch}>
@@ -164,7 +165,7 @@ export function DriveBrowser({ title, start, onClose, upload = true, ...pick }: 
               </form>
             )}
             <div className="dv-foot">
-              {!found && (
+              {!found && here.id !== drive.SHARED && (
                 <div className="dv-foot-l">
                   {upload && <><input ref={fileIn} type="file" multiple hidden onChange={(e) => doUpload(e.target.files)} />
                     <button className="btn ghost" disabled={!!busy} onClick={() => fileIn.current?.click()}>Upload here</button></>}
@@ -173,7 +174,7 @@ export function DriveBrowser({ title, start, onClose, upload = true, ...pick }: 
               )}
               {pick.mode === 'files'
                 ? <button className="btn" disabled={!picked.length || !!busy} onClick={() => pick.onPick(picked)}>{picked.length ? `Attach ${picked.length} file${picked.length > 1 ? 's' : ''}` : 'Tick files to attach'}</button>
-                : <button className="btn" disabled={!!found || !!busy || here.id === 'root' && pick.action !== 'Save here'} onClick={() => pick.onPick(here)}>{(pick.action || 'Use this folder') + (here.id === 'root' ? '' : ': ' + here.name)}</button>}
+                : <button className="btn" disabled={!!found || !!busy || here.id === drive.SHARED || here.id === 'root' && pick.action !== 'Save here'} onClick={() => pick.onPick(here)}>{(pick.action || 'Use this folder') + (here.id === 'root' || here.id === drive.SHARED ? '' : ': ' + here.name)}</button>}
             </div>
           </>
         )}
