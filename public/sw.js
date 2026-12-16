@@ -1,6 +1,6 @@
 // Shaff Edits Tracker service worker: makes the app installable, opens instantly
 // (cached app files), and shows push notifications even when the app is closed.
-const CACHE = 'shaff-v1'
+const CACHE = 'shaff-v2'
 const BASE = new URL(self.registration.scope).pathname // e.g. /Shaff-tracker/
 
 self.addEventListener('install', (e) => {
