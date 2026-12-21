@@ -66,7 +66,7 @@ function useNav() {
     team: members.filter((m) => m.status === 'pending').length,
     attendance: leavePending,
   }
-  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads' && s.tab !== 'documents' && s.tab !== 'business') || canSeeProposals(me)))
+  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads' && s.tab !== 'documents' && s.tab !== 'business') || canSeeProposals(me)) && (s.tab !== 'business' || api.canSeeBusiness(me)))
   const total = list.reduce((n, s) => n + (badge[s.tab] || 0), 0)
   return { list, badge, total, late: g.late.length > 0 }
 }
@@ -220,7 +220,7 @@ function App() {
   else if (ui.tab === 'clients') page = calOwner ? <ContentCalendar /> : <Overview />
   else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
   else if (ui.tab === 'proposals') page = <Proposals />
-  else if (ui.tab === 'business') page = canSeeProposals(me) ? <Suspense fallback={null}><Business /></Suspense> : <Overview />
+  else if (ui.tab === 'business') page = api.canSeeBusiness(me) ? <Suspense fallback={null}><Business /></Suspense> : <Overview />
   else if (ui.tab === 'leads') page = canSeeProposals(me) ? <Leads /> : <Overview />
   else if (ui.tab === 'documents') page = canSeeProposals(me) ? <Suspense fallback={<p className="note">Opening Documents…</p>}><Documents /></Suspense> : <Overview />
   else if (ui.tab === 'clientList') page = canSeeProposals(me) ? <Clients /> : <Overview />

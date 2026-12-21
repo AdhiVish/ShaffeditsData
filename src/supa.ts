@@ -74,6 +74,12 @@ export function isCalendarOwner(p: Profile | null): boolean {
   return !!p && p.is_owner && p.status === 'approved' && p.email.trim().toLowerCase() === CALENDAR_OWNER
 }
 
+/** Business page: Shafeeq (hi@) and Adhi only. */
+export const BUSINESS_EMAILS = ['hi@shaffedits.com', 'adhi@shaffedits.com']
+export function canSeeBusiness(p: Profile | null): boolean {
+  return !!p && p.status === 'approved' && BUSINESS_EMAILS.includes(p.email.trim().toLowerCase())
+}
+
 /** Full access and the Content & Social Media Coordinator: can give tasks to anyone. */
 export function canAssign(p: Profile | null): boolean {
   return !!p && (p.is_owner || ASSIGNERS.includes(p.role_title))
