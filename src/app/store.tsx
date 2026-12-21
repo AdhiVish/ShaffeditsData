@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as api from '../supa'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
-import { iso, isDone, isoToOff, SERV, toast } from './lib'
+import { iso, isDone, isoToOff, SERV, toast, tsToOff } from './lib'
 import { canSeeProposals } from './proposalData'
 import { parsePath, pathFor, type AttSub, type DocSub, type Tab, type TaskSub, type TeamSub } from './nav'
 
@@ -145,7 +145,7 @@ function useStoreValue(me: Profile) {
     id: r.id, title: r.title || '', client: r.client || '', service: r.service,
     owner_id: r.owner_id, owner: r.owner_id ? (namesRef.current.nameById[r.owner_id] || 'Former member') : '',
     role: r.assignee_role || '', created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
-    due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, cadence: r.cadence,
+    due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, created: tsToOff(r.created_at), cadence: r.cadence,
     time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
   }), [])
 

@@ -4,7 +4,7 @@ import type { ContentKind } from '../types'
 
 /** 'clients' is Client calendar: hi@shaffedits.com only (store.tsx sends anyone else to Overview). */
 /** 'clientList' is Clients: each client's details and work (Founder and Developer). */
-export type Tab = 'overview' | 'tasks' | 'content' | 'leads' | 'clientList' | 'clients' | 'attendance' | 'team' | 'proposals' | 'documents'
+export type Tab = 'overview' | 'tasks' | 'content' | 'leads' | 'clientList' | 'clients' | 'attendance' | 'team' | 'proposals' | 'documents' | 'business'
 /** Attendance subpages; 'today' and 'calendars' are for owner accounts only. */
 export type AttSub = 'today' | 'calendars' | 'requests' | 'me' | 'leave'
 const ATT_PAGES: AttSub[] = ['calendars', 'requests', 'me', 'leave']
@@ -41,12 +41,13 @@ export const NO_CLIENT = '-'
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 /** Order of the main sections, used to slide pages left or right. */
-export const ORDER: Tab[] = ['overview', 'tasks', 'content', 'leads', 'clientList', 'clients', 'attendance', 'team', 'proposals', 'documents']
+export const ORDER: Tab[] = ['overview', 'business', 'tasks', 'content', 'leads', 'clientList', 'clients', 'attendance', 'team', 'proposals', 'documents']
 
 export function pathFor(p: Place): string {
   let s = ''
   if (p.tab === 'tasks') s = 'tasks' + (p.taskSub === 'meetings' ? '/meetings' : p.taskEdit !== null ? '/' + p.taskEdit : '')
   else if (p.tab === 'content') s = 'content/' + (p.cClient ? 'client/' + encodeURIComponent(p.cClient) + '/' : '') + (p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
+  else if (p.tab === 'business') s = 'business'
   else if (p.tab === 'leads') s = 'leads' + (p.leadId !== null ? '/' + p.leadId : '')
   else if (p.tab === 'clientList') s = 'clients' + (p.cliId !== null ? '/' + p.cliId : '')
   else if (p.tab === 'clients') s = 'client-calendar'
@@ -63,6 +64,7 @@ export function parsePath(path = window.location.pathname): Place {
   const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list', propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', cClient: '' }
   if (parts[0] === 'tasks') { place.tab = 'tasks'; if (parts[1] === 'meetings') place.taskSub = 'meetings'; else place.taskEdit = num(parts[1]) }
   else if (parts[0] === 'meetings') { place.tab = 'tasks'; place.taskSub = 'meetings' }
+  else if (parts[0] === 'business') place.tab = 'business'
   else if (parts[0] === 'leads') { place.tab = 'leads'; place.leadId = num(parts[1]) }
   else if (parts[0] === 'clients') { place.tab = 'clientList'; place.cliId = num(parts[1]) }
   else if (parts[0] === 'client-calendar' || (parts[0] === 'content' && parts[1] === 'calendar')) place.tab = 'clients' // old address too

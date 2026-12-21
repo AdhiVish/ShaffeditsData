@@ -84,6 +84,8 @@ export interface Task {
   comments: Comment[]
   due: number
   done: number | null
+  /** Day offset of when the task was added (from created_at). */
+  created: number
   cadence: string
   /** hh:mm or '' */
   time: string

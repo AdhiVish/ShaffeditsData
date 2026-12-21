@@ -30,6 +30,24 @@ const tasks: any[] = [
   T('Website homepage build', 'Sample client A', 'Website', 'web-developer', 'Web Developer & Search Marketing Specialist', 'founder', 'In progress', 3),
   T('Monthly content calendar', 'Sample client A', 'Content', 'coordinator', 'Content & Social Media Coordinator', 'founder', 'In review', 1),
 ]
+
+// Demo history: finished work over the last 100 days, so Overview charts have something to draw.
+{
+  const svc = ['Design', 'Video', 'Content', 'Meta Ads', 'Website']
+  const who = ['graphic-designer', 'video-editor', 'coordinator', 'paid-social-intern', 'web-developer']
+  const cl = ['Sample client A', 'Sample client B', 'Sample client C']
+  let r = 7
+  const rnd = () => { r = (r * 9301 + 49297) % 233280; return r / 233280 }
+  for (let a = 100; a >= 1; a--) {
+    const n = Math.floor(rnd() * (a < 30 ? 4 : 3))
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(rnd() * 5), took = 1 + Math.floor(rnd() * 6), late = rnd() < 0.2 ? 1 + Math.floor(rnd() * 2) : 0
+      const t: any = T('Past work ' + (tasks.length + 1), cl[Math.floor(rnd() * 3)], svc[i], who[i], null, 'founder', 'Shared with client', -a + took - late)
+      t.created_at = new Date(Date.now() - a * 864e5).toISOString()
+      t.done_on = day(-a + took); if (-a + took <= 0) tasks.push(t)
+    }
+  }
+}
 const comments: any[] = []
 const C = (kind: string, title: string, client: string, format: string, status: string, d: number, body: string) =>
   ({ id: nextId++, kind, title, client, format, platform: 'Instagram', author: 'Content & Social Media Coordinator', publish_date: day(d), status, body, links: [], idea_id: null, created_at: new Date().toISOString() })
@@ -118,9 +136,13 @@ const session = () => (me() ? { user: { id: me().id, email: me().email } } : nul
 const proposals: any[] = []
 const leads: any[] = [
   { id: nextId++, name: 'Sample lead café', contact_person: 'Arjun', phone: '+91 90000 11111', email: '', instagram: '@samplecafe', location: 'Chennai', source: 'Instagram', services: ['Content', 'Meta Ads'], budget: 30000, stage: 'Meeting', follow_up: day(-1), notes: 'Wants reels + ads for the new outlet.', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+  ...([['Sample salon', 'Referral', 'Proposal sent', 45000, 2, 4], ['Sample gym', 'Instagram', 'New', 25000, 0, 1], ['Sample bakery', 'Website', 'Won', 35000, null, 20], ['Sample clinic', 'WhatsApp', 'Lost', 60000, null, 40], ['Sample boutique', 'Instagram', 'Contacted', 20000, 1, 9], ['Sample cafe 2', 'Ads', 'Negotiating', 55000, 3, 14], ['Sample studio', 'Referral', 'Won', 40000, null, 55], ['Sample hotel', 'Cold outreach', 'New', 90000, 0, 3], ['Sample store', 'Instagram', 'Meeting', 30000, -2, 25], ['Sample school', 'Website', 'Lost', 50000, null, 70]] as const)
+    .map(([name, source, stage, budget, f, a]) => ({ id: nextId++, name, contact_person: '', phone: '', email: '', instagram: '', location: 'Chennai', source, services: ['Content'], budget, stage, follow_up: f === null ? null : day(f), notes: '', created_at: new Date(Date.now() - a * 864e5).toISOString(), updated_at: new Date().toISOString() })),
 ]
 const clients: any[] = [
   { id: nextId++, name: 'Sample client A', contact_person: 'Priya', phone: '+91 98765 43210', email: 'priya@example.com', instagram: '@sampleclienta', website: 'example.com', location: 'Chennai', services: ['Content', 'Video', 'Website'], monthly_fee: 45000, start_date: '2026-06-01', status: 'Active', notes: '', updated_at: new Date().toISOString() },
+  ...([['Sample client B', 38000, 'Active', ['Content', 'Design']], ['Sample client C', 52000, 'Active', ['Meta Ads', 'Content', 'SEO']], ['Sample client D', 30000, 'Onboarding', ['Website']], ['Sample client E', 25000, 'Paused', ['Content']]] as const)
+    .map(([name, fee, status, services]) => ({ id: nextId++, name, contact_person: '', phone: '', email: '', instagram: '', website: '', location: 'Chennai', services: [...services], monthly_fee: fee, start_date: '2026-09-01', status, notes: '', updated_at: new Date().toISOString() })),
 ]
 const hrDocs: any[] = []
 const driveFiles: any[] = []

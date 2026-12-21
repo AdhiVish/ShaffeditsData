@@ -53,6 +53,14 @@ export function isoToOff(x: string): number {
   return Math.round((d.getTime() - t0.getTime()) / 864e5)
 }
 
+/** Day offset from today for a timestamp (local day), 0 if missing. */
+export function tsToOff(ts: string | null | undefined): number {
+  if (!ts) return 0
+  const d = new Date(ts)
+  if (isNaN(d.getTime())) return 0
+  return isoToOff(d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())
+}
+
 /** Long date for yyyy-mm-dd, or "No date set". */
 export function fmtD(x: string): string {
   if (!x) return 'No date set'
