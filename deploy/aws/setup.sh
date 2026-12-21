@@ -6,6 +6,9 @@ DOMAIN="${DOMAIN:-api.shaffedits.com}"
 APP_URL="${APP_URL:-https://shaffeditsdev-cell.github.io/Shaff-tracker}"
 DIR=/opt/shaff-backend
 REPO=https://github.com/shaffeditsdev-cell/Shaff-tracker
+BRANCH="${BRANCH:-aws-selfhost}"
+# Supabase docker setup pinned to a known version (commit of 2026-12-21)
+SUPABASE_COMMIT=8b8c6907480dfefbc8a895654081defb1e579a63
 say() { printf '\n\033[1;32m== %s\033[0m\n' "$*"; }
 
 say "Swap (helps on small servers)"
@@ -22,16 +25,17 @@ systemctl enable --now docker >/dev/null
 
 say "Supabase (official docker setup)"
 if [ ! -f "$DIR/docker-compose.yml" ]; then
-  rm -rf /opt/supabase-src
-  git clone -q --depth 1 --filter=blob:none --sparse https://github.com/supabase/supabase /opt/supabase-src
-  git -C /opt/supabase-src sparse-checkout set docker
+  rm -rf /opt/supabase-src && mkdir -p /opt/supabase-src && cd /opt/supabase-src
+  git init -q && git remote add origin https://github.com/supabase/supabase
+  git sparse-checkout set docker
+  git fetch -q --depth 1 --filter=blob:none origin "$SUPABASE_COMMIT" && git checkout -q FETCH_HEAD && cd /
   mkdir -p "$DIR" && cp -r /opt/supabase-src/docker/. "$DIR/"
   git -C /opt/supabase-src rev-parse --short HEAD > "$DIR/SUPABASE_VERSION"
 fi
 cd "$DIR"
 
 say "App code (edge functions)"
-rm -rf /opt/shaff-tracker && git clone -q --depth 1 "$REPO" /opt/shaff-tracker
+rm -rf /opt/shaff-tracker && git clone -q --depth 1 -b "$BRANCH" "$REPO" /opt/shaff-tracker
 for f in gcal push; do rm -rf "volumes/functions/$f"; cp -r "/opt/shaff-tracker/supabase/functions/$f" volumes/functions/; done
 
 # ---- secrets (.env) ----
@@ -72,7 +76,7 @@ if [ ! -f .env ]; then
   FROM=$(ask "Email address that sends sign-in emails (e.g. hi@shaffedits.com)")
   setenv SMTP_HOST smtp.gmail.com; setenv SMTP_PORT 587
   setenv SMTP_USER "$FROM"; setenv SMTP_ADMIN_EMAIL "$FROM"; setenv SMTP_SENDER_NAME "Shaff Edits Tracker"
-  setenv SMTP_PASS "$(asks "Google app password for $FROM")"
+  setenv SMTP_PASS "$(asks "Google app password for $FROM" | tr -d ' ')"   # needs 2-Step Verification on that account
 
   say "Google (same values as in the Supabase dashboard today)"
   setenv GOOGLE_CLIENT_ID "$(ask "Google OAuth client ID")"
