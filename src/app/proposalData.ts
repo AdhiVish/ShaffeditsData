@@ -177,6 +177,100 @@ export const SCOPE_NAMES: Record<ScopeKey, string> = {
   content: 'Content Creation', smm: 'Social Media Management', ads: 'Meta Ads', seo: 'SEO', gads: 'Google Ads',
   web: 'Website Design & Development', brand: 'Branding', combo: 'Content Creation & Social Media Management',
 }
+/** Scope + Process pages: 'auto' = one unified page each when every service is ticked, else one per service. */
+export type PageMode = 'auto' | 'service' | 'unified'
+export const PAGE_MODES: Array<[PageMode, string]> = [
+  ['auto', 'Automatic: unified when every service is ticked'], ['service', 'One page per service'], ['unified', 'One unified page'],
+]
+/** Every service is in this proposal (Content + Social Media count once, as either both, one of them, or the combined plan). */
+export function allServices(d: ProposalData): boolean {
+  const on = (k: ServiceKey) => !!d.show[k]
+  return (on('content') || on('smm') || on('combo')) && (['ads', 'seo', 'gads', 'web', 'brand'] as ServiceKey[]).every(on)
+}
+/** True when the proposal shows the single unified Scope page and the single unified Process page. */
+export function unifiedPages(d: ProposalData): boolean {
+  return d.pageMode === 'unified' || (d.pageMode !== 'service' && allServices(d))
+}
+
+/** One Process page per service (Shaff Edits Process Pages by Service.pdf). */
+export interface ProcessPage { header: string; intro: string; sub: string; items: Item[] }
+export function defaultProcesses(): Record<ScopeKey, ProcessPage> {
+  const pg = (header: string, intro: string, sub: string, list: Array<[string, string]>): ProcessPage => ({ header, intro, sub, items: items(list) })
+  return {
+    content: pg('Content creation proposal', 'Great content starts with a plan.', 'For content creation', [
+      ['Brief', 'We learn your brand, audience and goals, so every idea starts with a clear target.'],
+      ['Concept', 'Sharp hooks, scripts and designs. You see the plan before we shoot.'],
+      ['Produce', 'Shoots, edits and designs, made in batches and all on brand.'],
+      ['Approve', 'You review every piece and we fix feedback before anything goes out.'],
+      ['Deliver', 'Final files handed over on schedule, ready to post.'],
+    ]),
+    smm: pg('Social media management proposal', 'Consistency, without the chaos.', 'For social media management', [
+      ['Audit', "We review your pages, audience and competitors to find what's working."],
+      ['Plan', 'A content calendar with themes and posting days, agreed upfront.'],
+      ['Approve', 'You sign off on posts and captions before they are scheduled.'],
+      ['Publish', 'Posts go out on time and we keep your pages active and replied to.'],
+      ['Review', "Monthly results shared, and next month's plan sharpened."],
+    ]),
+    ads: pg('Meta ads proposal', 'Ads that reach the right people.', 'For Meta ads', [
+      ['Goals', 'We agree the objective, budget and what success looks like.'],
+      ['Audience', 'We pick who sees your ads, by interest, location and behaviour.'],
+      ['Creative', 'Ad visuals and copy made to stop the scroll and drive action.'],
+      ['Launch', 'Tracking set up and campaigns go live after your approval.'],
+      ['Optimise', "We watch the numbers, cut what's weak and back what's working."],
+    ]),
+    seo: pg('SEO proposal', 'Steady work that compounds.', 'For SEO', [
+      ['Audit', "We check your website's health, rankings and what is holding it back."],
+      ['Research', 'We find the searches your customers actually make.'],
+      ['Optimise', 'Pages, content and links improved to match those searches.'],
+      ['Build', 'New content and technical fixes added every month.'],
+      ['Track', 'Rankings and traffic tracked and reported in plain English.'],
+    ]),
+    gads: pg('Google ads proposal', 'Be there when they search.', 'For Google ads', [
+      ['Research', 'We find the searches that show real intent to buy.'],
+      ['Setup', 'Campaigns, ad copy and conversion tracking built the right way.'],
+      ['Launch', 'Ads go live after your approval, with budgets under control.'],
+      ['Optimise', 'Bids, keywords and ads adjusted as the data comes in.'],
+      ['Report', "Clear updates on spend, results and what we'll do next."],
+    ]),
+    web: pg('Website design & development proposal', 'From idea to live website.', 'For website design & development', [
+      ['Discover', 'We learn your goals, audience and what the site needs to do.'],
+      ['Design', 'Page layouts and visuals shared for your feedback and approval.'],
+      ['Develop', 'The approved design built to work on every screen.'],
+      ['Test', 'Forms, links, speed and devices checked before launch.'],
+      ['Launch', 'We take it live and walk you through how to manage it.'],
+    ]),
+    brand: pg('Branding proposal', 'An identity built with you.', 'For branding', [
+      ['Discover', 'We study your business, audience and competitors.'],
+      ['Concept', 'Early directions for logo, colour and style, shared with you.'],
+      ['Refine', 'We develop the chosen direction based on your feedback.'],
+      ['Finalise', 'Final logo, colours, fonts and brand voice locked in.'],
+      ['Handover', 'All files and a brand guide delivered, ready to use.'],
+    ]),
+    combo: pg('Content creation & social media proposal', 'Made, posted and managed.', 'For content creation & social media', [
+      ['Brief', 'We learn your brand, audience and goals before anything is made.'],
+      ['Plan', 'Ideas and a content calendar for the month, agreed upfront.'],
+      ['Create', 'Shoots, edits and designs produced in batches, on brand.'],
+      ['Publish', 'Approved posts go out on schedule and we manage the replies.'],
+      ['Review', "Results shared monthly, and next month's plan sharpened."],
+    ]),
+  }
+}
+/** The unified Scope page (Shaff Edits Unified Scope Page.pdf). */
+export function defaultScopeAll(): ScopePage {
+  return {
+    header: 'Creative, branding & digital marketing proposal', lead: 'Everything you need, in one plan.',
+    text: 'One team looking after the creative, the website and the marketing for your brand.',
+    items: items([
+      ['Strategy', 'A clear plan built around your goals, audience and brand, before any work begins.'],
+      ['Creative', "Design, content and video made in your brand's voice and look."],
+      ['Production', 'Shoots, edits, builds and launches handled end to end by our team.'],
+      ['Marketing', 'Social, SEO and paid ads working together to reach the right people.'],
+      ['Management', 'Planning, publishing and day-to-day care so nothing slips through.'],
+      PERF,
+    ]),
+  }
+}
+
 /** The Scope pages this proposal shows: one per ticked service, with Content + Social Media sharing one page. */
 export function scopeKeys(d: ProposalData): ScopeKey[] {
   const on = SERVICES.map(([k]) => k).filter((k) => d.show[k])
@@ -212,6 +306,12 @@ export interface ProposalData {
   /** Old single Scope page (before one page per service); kept so old proposals still open. */
   scope: Item[]
   scopes: Record<ScopeKey, ScopePage>
+  /** Unified Scope page, shown instead of the per-service ones (see unifiedPages). */
+  scopeAll: ScopePage
+  /** Scope + Process: per service, unified, or automatic. */
+  pageMode: PageMode
+  /** Per-service Process pages; the unified Process page uses processIntro/processSub/processHeader/process. */
+  processes: Record<ScopeKey, ProcessPage>
   processTitle: string
   processIntro: string
   processSub: string
@@ -281,6 +381,9 @@ export function template(): ProposalData {
       ['Performance Report', "What worked, what flopped and what we're doing next, in plain English."],
     ]),
     scopes: defaultScopes(),
+    scopeAll: defaultScopeAll(),
+    pageMode: 'auto',
+    processes: defaultProcesses(),
     processTitle: 'Process',
     processIntro: 'Creativity needs structure. This is ours.',
     processSub: 'For every service we deliver',
@@ -536,6 +639,8 @@ export function withDefaults(d: Partial<ProposalData>): ProposalData {
     custom: Array.isArray(d.custom) ? d.custom : [],
     show: { ...t.show, ...d.show },
     scopes: scopesFrom(d, t),
+    scopeAll: { ...t.scopeAll, ...d.scopeAll },
+    processes: Object.fromEntries((Object.keys(t.processes) as ScopeKey[]).map((k) => [k, { ...t.processes[k], ...d.processes?.[k] }])) as Record<ScopeKey, ProcessPage>,
     ...(d.process?.[0]?.title === OLD_PROCESS_FIRST ? { process: t.process } : {}),
     ...(d.processSub === OLD_PROCESS_SUB ? { processSub: t.processSub } : {}),
   }
