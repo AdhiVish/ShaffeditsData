@@ -1,7 +1,7 @@
 // The tracker: checks sign-in, then shows the navigation (side rail on computers,
 // a three-line menu button that opens a side panel on phones), the page title bar and the current page.
 import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { go as goPage } from '../routes'
 import * as api from '../supa'
 import type { Profile } from '../types'
@@ -18,11 +18,13 @@ import Content from './Content'
 import ContentCalendar from './ContentCalendar'
 import { PhoneAppButtons } from './PhoneApp'
 import { Logo } from '../brand'
-import { IconCalendar, IconClientCal, IconClients, IconLeads, IconContent, IconHome, IconMoon, IconOut, IconProposal, IconSun, IconTasks, IconTeam } from './icons'
+import { IconCalendar, IconClientCal, IconClients, IconLeads, IconContent, IconDocs, IconHome, IconMoon, IconOut, IconProposal, IconSun, IconTasks, IconTeam } from './icons'
 import { canSeeProposals } from './proposalData'
 import Proposals from './Proposals'
 import Clients from './Clients'
 import Leads from './Leads'
+// Documents loads its PDF engine and fonts only when opened.
+const Documents = lazy(() => import('../docs/Documents'))
 import { getTheme, setTheme, type Theme } from '../theme'
 import { now, RM, toast } from './lib'
 import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
@@ -44,6 +46,7 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'attendance', label: 'Attendance', icon: <IconCalendar /> },
   { tab: 'team', label: 'Team', icon: <IconTeam /> },
   { tab: 'proposals', label: 'Proposals', icon: <IconProposal /> },
+  { tab: 'documents', label: 'Documents', icon: <IconDocs /> },
 ]
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
 const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
@@ -61,7 +64,7 @@ function useNav() {
     team: members.filter((m) => m.status === 'pending').length,
     attendance: leavePending,
   }
-  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads') || canSeeProposals(me)))
+  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads' && s.tab !== 'documents') || canSeeProposals(me)))
   const total = list.reduce((n, s) => n + (badge[s.tab] || 0), 0)
   return { list, badge, total, late: g.late.length > 0 }
 }
@@ -194,19 +197,19 @@ function App() {
   function pick(tab: Tab) {
     setMenu(false)
     setDrawer(false)
-    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null && ui.cliId === null && ui.leadId === null) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
-    set({ tab, editId: null, taskEdit: null, propId: null, cliId: null, leadId: null, delArm: false, from: null }, true)
+    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null && ui.cliId === null && ui.leadId === null && ui.docId === null && (tab !== 'documents' || ui.docSub === 'home')) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
+    set({ tab, editId: null, taskEdit: null, propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', delArm: false, from: null }, true)
     window.scrollTo(0, 0)
   }
 
   // Pages slide in from the side you're heading to; opening a task or entry slides in from the right.
   const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
   useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
-  const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null) || (ui.tab === 'proposals' && ui.propId !== null) || (ui.tab === 'clientList' && ui.cliId !== null) || (ui.tab === 'leads' && ui.leadId !== null)
-  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId) : 'list')
+  const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null) || (ui.tab === 'proposals' && ui.propId !== null) || (ui.tab === 'clientList' && ui.cliId !== null) || (ui.tab === 'leads' && ui.leadId !== null) || (ui.tab === 'documents' && ui.docId !== null)
+  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
@@ -216,6 +219,7 @@ function App() {
   else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
   else if (ui.tab === 'proposals') page = <Proposals />
   else if (ui.tab === 'leads') page = canSeeProposals(me) ? <Leads /> : <Overview />
+  else if (ui.tab === 'documents') page = canSeeProposals(me) ? <Suspense fallback={<p className="note">Opening Documents…</p>}><Documents /></Suspense> : <Overview />
   else if (ui.tab === 'clientList') page = canSeeProposals(me) ? <Clients /> : <Overview />
   else page = ui.teamSub === 'approvals' ? <Approvals /> : ui.teamSub === 'activity' ? <Activity /> : <People />
 
@@ -297,7 +301,7 @@ function App() {
             </div>
           )}
 
-          <main id="app" ref={main} className={ui.tab === 'proposals' ? 'wide' : undefined}>
+          <main id="app" ref={main} className={ui.tab === 'proposals' || ui.tab === 'documents' ? 'wide' : undefined}>
             {tasksErr && <p className="note" role="alert" style={{ marginBottom: 14, color: 'var(--bad)' }}>{tasksErr}</p>}
             {!ready ? <Skeleton /> : (
               <AnimatePresence mode="wait" initial={false}>
@@ -306,7 +310,7 @@ function App() {
                 </motion.div>
               </AnimatePresence>
             )}
-            {ui.tab !== 'proposals' && <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>}
+            {ui.tab !== 'proposals' && ui.tab !== 'documents' && <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>}
           </main>
         </div>
 
