@@ -123,6 +123,8 @@ const todayYmd = () => { const d = new Date(); return d.getFullYear() + '-' + St
 const meetings: any[] = []
 const gcalOn = { has: (id: string) => (sessionStorage.getItem('demo-gcal') || '').split(',').includes(id), add: (id: string) => sessionStorage.setItem('demo-gcal', id), delete: (_id: string) => sessionStorage.removeItem('demo-gcal'), list: () => (sessionStorage.getItem('demo-gcal') || '').split(',').filter(Boolean) }
 const KEY = 'shaff-demo-user'
+// Preview: open straight in as the Founder (no login page). ?demo-as=<id> signs in as someone else; Sign out still shows the login page.
+{ const q = new URLSearchParams(location.search).get('demo-as'); if (q) sessionStorage.setItem(KEY, q); else if (!sessionStorage.getItem(KEY) && !sessionStorage.getItem(KEY + '-out')) sessionStorage.setItem(KEY, 'founder') }
 const meId = () => sessionStorage.getItem(KEY)
 const me = () => people.find((p) => p.id === meId()) || null
 const full = (p: any) => p && (p.is_owner || p.role_title === 'Founder & Creative Director' || p.role_title === 'Web Developer & Search Marketing Specialist')
@@ -333,9 +335,10 @@ export function createClient() {
         const p = people.find((x) => x.email === String(email).toLowerCase() || x.id === String(email).split('@')[0].toLowerCase())
         if (!p) return { error: { status: 400, message: 'Invalid login credentials' } }
         sessionStorage.setItem(KEY, p.id)
+        sessionStorage.removeItem(KEY + '-out')
         return { data: { session: session() }, error: null }
       },
-      signOut: async () => { sessionStorage.removeItem(KEY); return { error: null } },
+      signOut: async () => { sessionStorage.removeItem(KEY); sessionStorage.setItem(KEY + '-out', '1'); return { error: null } },
       signUp: async () => ({ data: { user: { identities: [{}] }, session: null }, error: null }),
       signInWithOAuth: async () => ({ error: { message: 'Google sign-in is not enabled in demo mode' } }),
       resetPasswordForEmail: async () => ({ error: null }),
