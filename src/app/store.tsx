@@ -4,9 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as api from '../supa'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
-import { iso, isDone, isoToOff, SERV, toast, tsToOff } from './lib'
+import { copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
 import { canSeeProposals } from './proposalData'
-import { parsePath, pathFor, type AttSub, type ClientView, type DocSub, type Tab, type TaskSub, type TeamSub } from './nav'
+import { parsePath, pathFor, type AttSub, type ClientView, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
 
 export type { AttSub, Tab, TaskSub, TeamSub }
 
@@ -29,6 +29,7 @@ export interface UI {
   leadId: number | null
   docId: number | null
   docSub: DocSub
+  ovTab: OvTab
   from: Tab | null
   /** 't12' or 'c34' while a just-created task/entry is still a draft (shows Cancel + Assign/Save). */
   fresh: string | null
@@ -44,7 +45,7 @@ const CKEY = 'shaff-content-v4'
 function loadC(): ContentEntry[] {
   try {
     const a = JSON.parse(localStorage.getItem(CKEY) || '[]')
-    if (Array.isArray(a)) return a
+    if (Array.isArray(a)) return a.map((c: ContentEntry) => ({ ...c, status: normStatus(c.kind, c.status) }))
   } catch { /* nothing saved */ }
   return []
 }
@@ -69,6 +70,7 @@ function useStoreValue(me: Profile) {
   if (start.tab === 'team' && !full) start.tab = 'overview'
   if ((start.tab === 'proposals' || start.tab === 'clientList' || start.tab === 'leads' || start.tab === 'documents') && !canSeeProposals(me)) start.tab = 'overview'
   start.attSub = fixAtt(start.attSub, me.is_owner)
+  if (start.ovTab === 'team' && !full) start.ovTab = 'today'
   if (start.tab === 'clients' && !calOwner) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
     viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, fresh: null, anim: 1,
@@ -78,13 +80,14 @@ function useStoreValue(me: Profile) {
   useEffect(() => {
     const path = pathFor(ui)
     if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
-  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.cView, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.cView, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient, ui.ovTab]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setUI((s) => {
       const p = parsePath()
       if (p.tab === 'team' && !full) p.tab = 'overview'
       if ((p.tab === 'proposals' || p.tab === 'clientList' || p.tab === 'leads' || p.tab === 'documents') && !canSeeProposals(me)) p.tab = 'overview'
       p.attSub = fixAtt(p.attSub, me.is_owner)
+      if (p.ovTab === 'team' && !full) p.ovTab = 'today'
       if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
       // Back from a task opened in a client folder: the folder is no longer "behind" anything.
       return { ...s, ...p, from: s.from === 'content' ? null : s.from, delArm: false, anim: s.anim + 1 }
@@ -149,12 +152,14 @@ function useStoreValue(me: Profile) {
     role: r.assignee_role || '', created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
     due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, created: tsToOff(r.created_at), cadence: r.cadence,
     time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
+    stage: r.stage || '', contentId: r.content_id ?? null,
   }), [])
 
   const loadTasks = useCallback(async () => {
     try {
       const [rows, cms] = await Promise.all([api.listTasks(), api.listComments()])
       const list = rows.map(fromRow)
+      if (api.tasksHaveStage) useNewServices()
       const byId = new Map(list.map((t) => [t.id, t]))
       cms.forEach((c) => byId.get(c.task_id)?.comments.push(fromComment(c)))
       setTasks(list)
@@ -199,6 +204,8 @@ function useStoreValue(me: Profile) {
   }, [])
 
   // Edits are batched per task and sent shortly after you stop typing.
+  const tasksRef = useRef<Task[]>([])
+  const linkRef = useRef<{ fromTask: (t: Task, status: string) => void; fromCopy: (copyId: number, status: string) => void }>({ fromTask: () => {}, fromCopy: () => {} })
   const pending = useRef<Record<number, Partial<TaskRow>>>({})
   const timer = useRef<number | undefined>(undefined)
   const flushT = useCallback(async () => {
@@ -250,7 +257,8 @@ function useStoreValue(me: Profile) {
 
   const fromCRow = (r: api.ContentRow): ContentEntry => ({
     id: r.id, kind: r.kind, title: r.title, client: r.client, format: r.format, platform: r.platform, author: r.author,
-    date: r.publish_date || '', status: r.status, body: r.body, links: r.links || [], ideaId: r.idea_id, label: r.label || '',
+    date: r.publish_date || '', status: normStatus(r.kind, r.status), body: r.body, links: r.links || [], ideaId: r.idea_id, label: r.label || '',
+    created: r.created_at ? iso(isoToOff(new Date(r.created_at).toLocaleDateString('en-CA'))) : '',
   })
   const toCRow = (c: Partial<ContentEntry>): Partial<api.ContentRow> => {
     const r: Partial<api.ContentRow> = {}
@@ -295,7 +303,9 @@ function useStoreValue(me: Profile) {
     setContent((l) => [e, ...l])
     return e
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const patchC = useCallback((id: number, patch: Partial<ContentEntry>) => {
+  const patchC = useCallback((id: number, patch: Partial<ContentEntry>, quiet = false) => {
+    const was = contentRef.current.find((c) => c.id === id)
+    if (!quiet && patch.status && was?.kind === 'copy' && was.status !== patch.status) linkRef.current.fromCopy(id, patch.status)
     setContent((l) => l.map((c) => (c.id === id ? { ...c, ...patch } : c)))
     setSaved((n) => n + 1)
     if (cModeRef.current !== 'db') return
@@ -342,10 +352,16 @@ function useStoreValue(me: Profile) {
         if (!v) return t
         n.due = isoToOff(v)
         patch = { due: iso(n.due) }
-      } else if (f === 'status') {
-        n.status = v
+      } else if (f === 'status' || f === 'stage') {
+        // Stage and status move together: a stage sets its status, a status picks a matching stage.
+        if (f === 'stage') { n.stage = v; n.status = statusOfStage(n.service, v) || n.status } else { n.status = v; n.stage = stageOf(n) }
         n.done = isDone(n) ? 0 : null
-        patch = { status: n.status, done_on: n.done == null ? null : iso(n.done) }
+        patch = { status: n.status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}) }
+        linkRef.current.fromTask(n, n.status)
+      } else if (f === 'service') {
+        n.service = v
+        n.stage = stageOf({ service: v, status: n.status })
+        patch = { service: v, ...(api.tasksHaveStage ? { stage: n.stage || null } : {}) }
       } else if (f === 'time') {
         n.time = v
         patch = { due_time: v || null }
@@ -374,15 +390,44 @@ function useStoreValue(me: Profile) {
   }, [ui.taskEdit, canEditT, queueT, PEOPLE])
 
   /** Change a task's status from the list. */
-  const setStatus = useCallback((id: number, status: string) => {
+  const setStatus = useCallback((id: number, status: string, quiet = false) => {
     setTasks((list) => list.map((t) => {
       if (t.id !== id || !canEditT(t)) return t
       const n = { ...t, status }
+      n.stage = stageOf(n)
       n.done = isDone(n) ? 0 : null
-      queueT(id, { status, done_on: n.done == null ? null : iso(n.done) })
+      queueT(id, { status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}) })
+      if (!quiet) linkRef.current.fromTask(n, status)
       return n
     }))
   }, [canEditT, queueT])
+
+  // A "Write copy" task and its copy always show the same stage (lib.COPY_TO_TASK): changing one changes the other.
+  tasksRef.current = rawTasks
+  linkRef.current = {
+    fromTask: (t, status) => {
+      const cp = copyFor(t, contentRef.current)
+      const want = TASK_TO_COPY[status]
+      if (cp && want && cp.status !== want && canEditC) patchC(cp.id, { status: want }, true)
+    },
+    fromCopy: (copyId, status) => {
+      const want = COPY_TO_TASK[status]
+      if (!want) return
+      tasksRef.current.filter((t) => t.status !== want && copyFor(t, contentRef.current)?.id === copyId && canEditT(t)).forEach((t) => setStatus(t.id, want, true))
+    },
+  }
+  // Older pairs that disagree (e.g. task Approved, copy still To write): once, the one further along wins.
+  const reconciled = useRef(false)
+  useEffect(() => {
+    if (reconciled.current || ui.viewer !== 'Owner' || !rawTasks.length || !content.length) return
+    reconciled.current = true
+    for (const t of rawTasks) {
+      const cp = copyFor(t, content)
+      if (!cp || COPY_TO_TASK[cp.status] === t.status) continue
+      if (STAT.indexOf(t.status) > CSTAT.indexOf(cp.status)) { if (TASK_TO_COPY[t.status]) patchC(cp.id, { status: TASK_TO_COPY[t.status] }, true) }
+      else if (COPY_TO_TASK[cp.status]) setStatus(t.id, COPY_TO_TASK[cp.status], true)
+    }
+  }, [rawTasks, content, ui.viewer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Start a new task. From a client folder: for that client, and closing it returns to the folder. */
   const newTask = useCallback(async (folderClient?: string) => {
@@ -405,14 +450,15 @@ function useStoreValue(me: Profile) {
   }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
 
   /** A task given to one person from elsewhere in the app (e.g. "write the copy" when an idea moves to copywriting). */
-  const assignTask = useCallback(async (t: { title: string; client: string; person: string; due: string; notes: string }) => {
+  const assignTask = useCallback(async (t: { title: string; client: string; person: string; due: string; notes: string; contentId?: number }) => {
     const id = namesRef.current.idByName[t.person] || (t.person === me.full_name ? me.id : null)
     const row = await api.createTask({
       title: t.title, client: t.client, service: 'Content', owner_id: id,
       assignee_role: api.ROLES.includes(PEOPLE[t.person]) ? PEOPLE[t.person] : null,
       status: 'To do', cadence: 'Weekly', due: t.due || iso(3), notes: t.notes,
+      ...(api.tasksHaveStage && t.contentId ? { content_id: t.contentId } : {}),
     })
-    const nt = fromRow(row)
+    const nt = { ...fromRow(row), contentId: t.contentId ?? null }
     setTasks((l) => [nt, ...l])
     return nt
   }, [me, PEOPLE, fromRow])
@@ -475,6 +521,25 @@ function useStoreValue(me: Profile) {
   const setCField = useCallback((f: keyof ContentEntry, v: unknown) => {
     if (ui.editId !== null) patchC(ui.editId, { [f]: v } as Partial<ContentEntry>)
   }, [ui.editId, patchC])
+
+  // Live: when anyone changes a task or content (on any device), reload them here. Needs the tables in
+  // Supabase's realtime publication (24_workflow.sql); until then the Overview reloads every minute.
+  useEffect(() => {
+    let t: number | undefined
+    const kick = () => {
+      clearTimeout(t)
+      t = window.setTimeout(() => {
+        if (hasPending() || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return
+        if (uiRef.current.taskEdit === null) loadTasks()
+        if (uiRef.current.editId === null && cModeRef.current === 'db') loadContent()
+      }, 1200)
+    }
+    const ch = api.sb.channel('live-work')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'content_entries' }, kick)
+      .subscribe()
+    return () => { clearTimeout(t); api.sb.removeChannel(ch) }
+  }, [loadTasks, loadContent]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Before the tab closes or hides, send unsaved edits.
   useEffect(() => {

@@ -7,7 +7,8 @@ import { TaskTable } from './Tasks'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
 import { clientKey, listClientNames } from './clientData'
 import { codeMonth, isAutoTitle, nextCode } from './contentCode'
-import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, isDone, ISTAT, labelColor, LABELS, PLAT, TEMPLATE, toast, words } from './lib'
+import * as api from '../supa'
+import { burstAt, cheer, COPY_DONE, CSTAT, fmtD, FORMATS, IDEA_DONE, iso, isDone, ISTAT, labelColor, LABELS, PLAT, TEMPLATE, toast, words } from './lib'
 import { ClientDrive, DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
@@ -29,8 +30,9 @@ const inFolder = (x: { client: string }, folder: string) => (folder === NO_CLIEN
 
 /** One card for an entry (used in a client's folder and in search results). */
 function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean }) {
-  const { set } = useStore()
-  const past = !!x.date && x.date < iso(0) && !['Sent to client', 'Approved', 'Moved to copywriting'].includes(x.status)
+  const { set, content } = useStore()
+  const copy = x.kind === 'ideation' && x.status === IDEA_DONE ? content.find((y) => y.ideaId === x.id) : undefined
+  const past = !!x.date && x.date < iso(0) && x.status !== IDEA_DONE && x.status !== COPY_DONE
   return (
     <button className={'card' + (x.label ? ' labelled' : '')} style={x.label ? { '--lbl': labelColor(x.label) } as React.CSSProperties : undefined}
       onClick={() => { set({ editId: x.id, cDiv: x.kind, delArm: false }, true); window.scrollTo(0, 0) }}>
@@ -38,7 +40,7 @@ function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean })
       <div className="top"><span className="sub"><b>{x.format}</b> · {x.platform}</span><CPill s={x.status} /></div>
       <h3>{x.title || 'Untitled entry'}</h3>
       <div className="sub">{showClient ? (x.client || 'No client') + ' · ' : ''}{x.author} · <span className={'num' + (past ? ' late' : '')}>{fmtD(x.date)}{past ? ' (date passed)' : ''}</span>
-        {x.kind === 'ideation' && x.status === 'Finalized' && <span className="tag st3" style={{ marginLeft: 6 }}>Ready for copywriting</span>}
+        {x.kind === 'ideation' && x.status === IDEA_DONE && <span className="tag st2" style={{ marginLeft: 6 }}>{copy ? 'Copywriting: ' + copy.status : 'Copywriting not opened'}</span>}
       </div>
       {x.body && <p>{x.body.replace(/\s+/g, ' ').slice(0, 120)}{x.body.length > 120 ? '…' : ''}</p>}
     </button>
@@ -58,7 +60,7 @@ function ClientFolders() {
   const card = (name: string, label: string, list: ContentEntry[]) => {
     const ideas = list.filter((x) => x.kind === 'ideation')
     const copy = list.filter((x) => x.kind === 'copy')
-    const ready = ideas.filter((x) => x.status === 'Finalized').length
+    const ready = ideas.filter((x) => x.status === IDEA_DONE && !copy.some((y) => y.ideaId === x.id)).length
     const openTasks = tasks.filter((t) => !isDone(t) && inFolder(t, name))
     const late = openTasks.filter((t) => t.due < 0).length
     const next = list.map((x) => x.date).filter((d) => d && d >= iso(0)).sort()[0]
@@ -203,7 +205,9 @@ function ContentList() {
 }
 
 function ContentEditor({ c }: { c: ContentEntry }) {
-  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor, assignTask, assigner } = useStore()
+  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor, assignTask, assigner, names } = useStore()
+  const [hist, setHist] = useState<api.HistoryRow[]>([])
+  useEffect(() => { api.statusHistory('content', c.id).then(setHist).catch(() => {}) }, [c.id, c.status])
   const isNew = ui.fresh === 'c' + c.id
   const [finishing, setFinishing] = useState(false)
   const [link, setLink] = useState('')
@@ -228,18 +232,19 @@ function ContentEditor({ c }: { c: ContentEntry }) {
       status: CSTAT[0], body: TEMPLATE[c.format] + (c.body ? '\n\n--- Finalized ideas ---\n' + c.body : ''), links: c.links.slice(), ideaId: c.id, label: '',
     }
     const cp = await createC(draft)
-    patchC(c.id, { status: 'Moved to copywriting' })
+    patchC(c.id, { status: IDEA_DONE })
     return cp
   }
 
   /** Finalizing an idea moves it to copywriting straight away; then the editor asks who writes it. */
   async function finalize(el: HTMLElement) {
-    if (copyOf) { setCField('status', 'Moved to copywriting'); toast('Already in copywriting.'); return }
-    setCField('status', 'Finalized')
-    try { await makeCopy('') } catch { toast('Finalized, but it could not be moved to copywriting. Check your connection and try again.'); return }
+    if (copyOf) { setCField('status', IDEA_DONE); toast('Finalized. Its copywriting is already open.'); return }
+    setCField('status', IDEA_DONE)
+    // Copywriting opens straight away, with the person who ideated it until someone else is assigned below.
+    try { await makeCopy(c.author) } catch { toast('Finalized, but copywriting could not be opened. Check your connection and try again.'); return }
     burstAt(el)
     window.scrollTo(0, 0)
-    toast(assigner ? 'Finalized and moved to copywriting. Now choose who writes the copy.' : 'Finalized and moved to copywriting.')
+    toast('Ideation finalized. Copywriting is open' + (c.author ? ' for ' + c.author : '') + (assigner ? '. You can assign someone else below.' : '.'))
   }
 
   async function toCopy(btn: HTMLElement) {
@@ -248,7 +253,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     let cp: ContentEntry
     try { cp = await makeCopy(writer) } catch { toast('Could not move it. Check your connection and try again.'); return }
     // The writer gets a task too, so it shows up in their Tasks and on the calendar.
-    const tasked = await giveTask(c, writer)
+    const tasked = await giveTask(c, writer, cp.id)
     set({ cDiv: 'copy', editId: cp.id }, true)
     window.scrollTo(0, 0)
     toast(tasked ? 'Moved to copywriting and assigned to ' + writer + '.' : 'Moved to copywriting, but the task for ' + writer + ' could not be added. Add it in Tasks.')
@@ -256,10 +261,10 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   }
 
   /** "Write copy" task for the writer of an idea (idea = the ideation entry). */
-  async function giveTask(idea: ContentEntry, person: string) {
+  async function giveTask(idea: ContentEntry, person: string, copyId?: number) {
     try {
       await assignTask({
-        title: 'Write copy: ' + (idea.title || 'Untitled idea'), client: idea.client, person, due: copyDue,
+        title: 'Write copy: ' + (idea.title || 'Untitled idea'), client: idea.client, person, due: copyDue, contentId: copyId,
         notes: 'Idea moved to copywriting' + (idea.author ? ' (ideated by ' + idea.author + ')' : '') + '. Open Tasks & Content › Content › ' + (idea.client || 'No client') + ' › Copywriting to write it.' + (idea.date ? ' Publish date: ' + fmtD(idea.date) + '.' : ''),
       })
       return true
@@ -270,7 +275,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   async function reassign(copy: ContentEntry, idea: ContentEntry, btn: HTMLElement) {
     if (!writer) { toast('Choose who will write the copy first.'); return }
     patchC(copy.id, { author: writer })
-    const ok = await giveTask(idea, writer)
+    const ok = await giveTask(idea, writer, copy.id)
     toast(ok ? 'Assigned to ' + writer + '. They have a task for it now.' : 'Copy assigned to ' + writer + ', but the task could not be added. Add it in Tasks.')
     if (ok) burstAt(btn)
     setWriter('')
@@ -353,12 +358,12 @@ function ContentEditor({ c }: { c: ContentEntry }) {
       </div>
       {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator and the content interns can edit content. You can read and copy it.</p>}
       <div className="editor">
-        {isI && c.status === 'Finalized' && (
-          <div className="callout"><div><b>This idea is finalized.</b><div className="sub">{canEditC && assigner ? 'Send it to copywriting to write the final copy.' : 'The Content & Social Media Coordinator will send it to copywriting.'}</div></div>
-            {canEditC && assigner && picker('Move to copywriting →', toCopy)}</div>
+        {isI && c.status === IDEA_DONE && !copyOf && (
+          <div className="callout"><div><b>Ideation finalized. Copywriting is not open yet.</b><div className="sub">{canEditC && assigner ? 'Choose who writes the copy to open it.' : 'The Content & Social Media Coordinator will open copywriting.'}</div></div>
+            {canEditC && assigner && picker('Open copywriting →', toCopy)}</div>
         )}
-        {isI && c.status === 'Moved to copywriting' && copyOf && (
-          <div className="callout"><div><b>Moved to copywriting.</b><div className="sub">{copyOf.author ? 'Assigned to ' + copyOf.author : assigner ? 'Choose who writes the copy below.' : 'Nobody assigned yet.'} · {copyOf.status}</div></div>
+        {isI && c.status === IDEA_DONE && copyOf && (
+          <div className="callout"><div><b>Ideation finalized · copywriting open.</b><div className="sub">{copyOf.author ? 'Assigned to ' + copyOf.author : assigner ? 'Choose who writes the copy below.' : 'Nobody assigned yet.'} · {copyOf.status}</div></div>
             <button className="btn" onClick={() => open(copyOf.id)}>Open copy →</button>
             {canEditC && assigner && picker(copyOf.author ? 'Reassign' : 'Assign', (b) => reassign(copyOf, c, b))}</div>
         )}
@@ -385,12 +390,14 @@ function ContentEditor({ c }: { c: ContentEntry }) {
                 {LABELS.map((l) => <option key={l.name} value={l.name}>{l.name}</option>)}
               </select>
             </span></label>
-          <label>Status{sel('status', isI ? ISTAT : CSTAT, (v, el) => {
-            if (isI && v === 'Finalized') { finalize(el); return }
+          <label>Status<select value={c.status} onChange={(e) => {
+            const v = e.target.value, el = e.target
+            if (isI && v === IDEA_DONE) { finalize(el); return }
             setCField('status', v)
             toast(cheer(v, c.author))
-            if (v === 'Sent to client' || v === 'Finalized') burstAt(el)
-          })}</label>
+            // Its "Write copy" task follows this stage (store.tsx keeps the two in step).
+            if (v === COPY_DONE) burstAt(el)
+          }}>{(ISTAT.concat(CSTAT).includes(c.status) ? [] : [c.status]).concat(isI ? ISTAT : CSTAT).map((x) => <option key={x}>{x}</option>)}</select></label>
         </div>
         <label>{isI ? 'Ideas, hooks and angles' : 'Final copy'}
           <textarea value={c.body} placeholder={isI ? 'Write ideas, hooks, angles and notes here.' : 'Write the final copy here.'} onChange={(e) => setCField('body', e.target.value)} />
@@ -408,6 +415,11 @@ function ContentEditor({ c }: { c: ContentEntry }) {
         </div>
         </fieldset>
         <DriveAttachments kind="content" id={c.id} client={c.client} canEdit={canEditC} />
+        {hist.length > 0 && (
+          <details className="wf-hist"><summary>Stage history ({hist.length})</summary>
+            <ol>{hist.map((h, i) => <li key={i}><b>{h.from_status ? h.from_status + ' → ' : ''}{h.to_status}</b> <span className="sub">{(h.changed_by && names.nameById[h.changed_by]) || 'Someone'} · {new Date(h.changed_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span></li>)}</ol>
+          </details>
+        )}
       </div>
       {canEditC && (
         <div className="confirm-bar on-dark">

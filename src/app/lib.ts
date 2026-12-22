@@ -1,12 +1,85 @@
 // Fixed lists, date maths and small effects used across the tracker.
-import type { Task } from '../types'
+import type { ContentEntry, Task } from '../types'
 
 export const STAT = ['To do', 'In progress', 'In review', 'Approved', 'Shared with client']
-export const SERV = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
+/** Services new tasks can use (SERV_NEW once 25_workflow.sql has run; see supa.tasksHaveStage). */
+export let SERV = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
+export const useNewServices = () => { SERV = SERV_NEW }
 /** How often the work is delivered to the client. */
 export const CAD = ['Daily', 'Weekly', 'Monthly']
-export const ISTAT = ['Brainstorm', 'Under review', 'Revisions', 'Finalized', 'Moved to copywriting']
+// Content has two divisions. Ideation: Brainstorm -> Under review -> Revisions -> Finalized (done).
+// Finalizing an idea opens its copy (linked by ideaId). Copywriting: To write -> ... -> Sent to client (done).
+export const ISTAT = ['Brainstorm', 'Under review', 'Revisions', 'Finalized']
 export const CSTAT = ['To write', 'Writing', 'In review', 'Approved', 'Sent to client']
+export const IDEA_DONE = 'Finalized'
+export const COPY_DONE = 'Sent to client'
+
+/** Older statuses mapped onto the lists above (the database keeps whatever it has until edited). */
+export function normStatus(kind: 'ideation' | 'copy', s: string): string {
+  if (kind === 'copy') {
+    if (!s || s === 'Open') return 'To write'
+    if (s === 'In progress') return 'Writing'
+    if (s === 'Completed') return 'Sent to client'
+    return s
+  }
+  if (!s) return 'Brainstorm'
+  if (s === 'Moved to copywriting') return 'Finalized'
+  return s
+}
+/** "Write copy: ..." tasks are made for a copy; Team load counts the copy instead, so nothing is counted twice. */
+export const isCopyTask = (t: Task) => t.service === 'Content' && t.title.startsWith('Write copy: ')
+
+/** A copy's stage and its "Write copy" task's status always match, one to one. */
+export const COPY_TO_TASK: Record<string, string> = { 'To write': 'To do', Writing: 'In progress', 'In review': 'In review', Approved: 'Approved', 'Sent to client': 'Shared with client' }
+export const TASK_TO_COPY: Record<string, string> = Object.fromEntries(Object.entries(COPY_TO_TASK).map(([c, t]) => [t, c]))
+
+const squash = (x: string) => x.replace(/[^a-z0-9]/gi, '').toLowerCase()
+/** The copy a "Write copy" task is for: by its link (25_workflow.sql), else by the idea's title and client. */
+export function copyFor(t: Task, content: ContentEntry[]): ContentEntry | null {
+  if (t.contentId) return content.find((c) => c.id === t.contentId && c.kind === 'copy') || null
+  if (!isCopyTask(t)) return null
+  const name = t.title.slice('Write copy: '.length)
+  const idea = content.find((c) => c.kind === 'ideation' && (c.title || 'Untitled idea') === name && squash(c.client) === squash(t.client))
+  return idea ? content.find((c) => c.kind === 'copy' && c.ideaId === idea.id) || null : null
+}
+/** A copy that shares its content code with another task (e.g. the edit of that reel): shown as a warning, never changed. */
+export function codeCopy(t: Task, content: ContentEntry[]): ContentEntry | null {
+  if (isCopyTask(t) || t.contentId) return null
+  const tt = squash(t.title)
+  if (tt.length < 8) return null
+  return content.find((c) => c.kind === 'copy' && squash(c.title).length >= 8 && tt.includes(squash(c.title))) || null
+}
+
+// Services. The database (02_tasks.sql) allows the first list; 25_workflow.sql adds the rest and a stage per task.
+export const SERV_OLD = ['Content', 'Design', 'Video', 'Website', 'Meta Ads', 'Google Ads & SEO']
+export const SERV_NEW = ['Content', 'Design', 'Video', 'Website', 'SEO', 'Meta Ads', 'Google Ads', 'Animation', 'Technical graphics']
+
+/** One service's stages, each tied to one overall status, so a task's stage and status never disagree. */
+export interface Pipe { key: string; name: string; service: string; stages: Array<[string, string]> }
+const T = 'To do', P = 'In progress', R = 'In review', A = 'Approved', S = 'Shared with client'
+export const PIPES: Pipe[] = [
+  { key: 'web', name: 'Website design and development', service: 'Website', stages: [['Brief', T], ['Sitemap and content', P], ['Design', P], ['Development', P], ['Testing', R], ['Client review', A], ['Live', S]] },
+  { key: 'gfx', name: 'Graphic design', service: 'Design', stages: [['Brief', T], ['Concept', P], ['Designing', P], ['In review', R], ['Revisions', P], ['Delivered', S]] },
+  { key: 'vid', name: 'Video editing', service: 'Video', stages: [['To edit', T], ['Editing', P], ['In review', R], ['Revisions', P], ['Approved', A], ['Delivered', S]] },
+  { key: 'seo', name: 'SEO', service: 'SEO', stages: [['Audit', T], ['Keywords', P], ['On-page', P], ['Off-page', P], ['Reporting', S]] },
+  { key: 'meta', name: 'Meta Ads', service: 'Meta Ads', stages: [['Planning', T], ['Creatives', P], ['Setup', P], ['Live', A], ['Optimising', A], ['Reporting', S]] },
+  { key: 'gads', name: 'Google Ads', service: 'Google Ads', stages: [['Keywords', T], ['Ad copy', P], ['Setup', P], ['Live', A], ['Optimising', A], ['Reporting', S]] },
+  { key: 'anim', name: 'Animation', service: 'Animation', stages: [['Script', T], ['Storyboard', P], ['Animating', P], ['Sound', P], ['In review', R], ['Delivered', S]] },
+  { key: 'tech', name: 'Technical graphics', service: 'Technical graphics', stages: [['Requirements', T], ['Drafting', P], ['Detailing', P], ['Accuracy check', R], ['In review', R], ['Delivered', S]] },
+]
+export const pipeFor = (service: string) => PIPES.find((p) => p.service === service) || null
+/** Overall status for a stage. */
+export const statusOfStage = (service: string, stage: string) => pipeFor(service)?.stages.find(([x]) => x === stage)?.[1] || null
+/** The task's stage: the saved one if it still fits its status, else the first stage with that status. */
+export function stageOf(t: { service: string; status: string; stage?: string }): string {
+  const p = pipeFor(t.service)
+  if (!p) return ''
+  if (t.stage && statusOfStage(t.service, t.stage) === t.status) return t.stage
+  const hit = p.stages.find(([, st]) => st === t.status)
+  if (hit) return hit[0]
+  // No stage has this status (e.g. Approved for SEO): the last stage before delivery.
+  return t.status === S ? p.stages[p.stages.length - 1][0] : p.stages[Math.max(0, p.stages.length - 2)][0]
+}
 export const FORMATS = ['Reel', 'Carousel', 'Static', 'Story']
 /** Colour labels for ideas and copy (separate from Status), as in the team's content sheet. */
 export const LABELS: Array<{ name: string; color: string }> = [
@@ -111,7 +184,9 @@ export function ago(ts: number): string {
 
 export function cheer(st: string, who: string): string {
   if (st === 'Shared with client' || st === 'Sent to client') return 'Shared with the client. Great work' + (who ? ', ' + who : '') + '!'
-  if (st === 'Finalized') return 'Idea finalized. Ready for copywriting!'
+  if (st === 'Finalized') return 'Idea finalized. Copywriting is open now!'
+  if (st === 'Completed') return 'Copy completed. Great work' + (who ? ', ' + who : '') + '!'
+  if (st === 'Under review') return 'Sent for review. Nice one.'
   if (st === 'Revisions') return 'Back for revisions. Almost there.'
   if (st === 'To write') return 'Added to the writing queue.'
   if (st === 'Approved') return 'Approved. Ready to go to the client.'

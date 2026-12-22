@@ -132,14 +132,17 @@ export async function teamDirectory(): Promise<DirectoryEntry[]> {
 // Tasks and comments. The database decides what each person can see.
 /** False until supabase/09_calendar.sql adds a time and reminder to tasks. */
 export let tasksHaveTime = true
+/** False until supabase/25_workflow.sql adds a stage and a copy link to tasks (and the new services). */
+export let tasksHaveStage = true
 export async function listTasks(): Promise<TaskRow[]> {
-  if (tasksHaveTime) {
-    const r = await sb.from('tasks').select(TASK_FIELDS + ', due_time, reminder_minutes').order('created_at', { ascending: false })
+  for (;;) {
+    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '')
+    const r = await sb.from('tasks').select(TASK_FIELDS + extra).order('created_at', { ascending: false })
     if (!r.error) return (r.data as unknown as TaskRow[]) || []
-    if (!/due_time|reminder_minutes|column/i.test(r.error.message)) throw r.error
-    tasksHaveTime = false
+    if (tasksHaveStage && /stage|content_id/i.test(r.error.message)) { tasksHaveStage = false; continue }
+    if (tasksHaveTime && /due_time|reminder_minutes|column/i.test(r.error.message)) { tasksHaveTime = false; continue }
+    throw r.error
   }
-  return (must(await sb.from('tasks').select(TASK_FIELDS).order('created_at', { ascending: false })) as TaskRow[]) || []
 }
 
 export async function listComments(): Promise<CommentRow[]> {
@@ -279,9 +282,9 @@ export async function myOpenPunch(userId: string) {
 // Content tab (supabase/07_content.sql). Everyone approved reads; Content Manager + full access edit.
 export interface ContentRow {
   id: number; kind: 'ideation' | 'copy'; title: string; client: string; format: string; platform: string; author: string
-  publish_date: string | null; status: string; body: string; links: string[]; idea_id: number | null; label?: string
+  publish_date: string | null; status: string; body: string; links: string[]; idea_id: number | null; label?: string; created_at?: string
 }
-const CONTENT_FIELDS = 'id, kind, title, client, format, platform, author, publish_date, status, body, links, idea_id'
+const CONTENT_FIELDS = 'id, kind, title, client, format, platform, author, publish_date, status, body, links, idea_id, created_at'
 export async function listContent(): Promise<ContentRow[]> {
   // With the colour label once 21_content_label.sql has added it; without it until then.
   const r = await sb.from('content_entries').select(CONTENT_FIELDS + ', label').order('created_at', { ascending: false })
@@ -295,6 +298,13 @@ export async function createContent(row: Omit<ContentRow, 'id'>): Promise<Conten
 export async function updateContent(id: number, patch: Partial<ContentRow>) {
   const d = must(await sb.from('content_entries').update(patch).eq('id', id).select('id'))
   if (!d || !d.length) throw new Error('Not allowed')
+}
+/** One status change (24_workflow.sql). */
+export interface HistoryRow { from_status: string | null; to_status: string; changed_by: string | null; changed_at: string }
+/** Status changes of a task or content entry, oldest first; [] until 24_workflow.sql has been run. */
+export async function statusHistory(kind: 'task' | 'content', id: number): Promise<HistoryRow[]> {
+  const r = await sb.from('status_history').select('from_status, to_status, changed_by, changed_at').eq('kind', kind).eq('item_id', id).order('changed_at')
+  return r.error ? [] : ((r.data as HistoryRow[]) || [])
 }
 export async function deleteContent(id: number) {
   must(await sb.from('content_entries').delete().eq('id', id))

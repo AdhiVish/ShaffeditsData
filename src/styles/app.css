@@ -1806,3 +1806,25 @@ a.tl-chip:hover, button.tl-chip:hover { background: var(--lime); }
 .tl-note { margin: 0; font-size: 11.5px; }
 .tl-facts .go { text-decoration: none; }
 .tl-facts .go:hover { text-decoration: underline; }
+
+/* Team load: Ideation / Copywriting / Tasks lines per person, stage strips, capacity box */
+.tl-flow { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
+.tl-flow > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.tl-flow > div > b { min-width: 88px; }
+.tl-stages { margin: 0; }
+.tl-sum { margin: 2px 0 0; }
+.tl-sum b { color: var(--ink); }
+.tl-div { display: grid; grid-template-columns: 92px 1fr; gap: 2px 10px; align-items: center; }
+.tl-div .tl-doing { grid-column: 2; }
+.tl-div .tl-doing:empty { display: none; }
+.tl-div-k { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.tl-div-k::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
+.tl-div-k.ideation::before { background: var(--lime); box-shadow: inset 0 0 0 1px #000; }
+.tl-div-k.copy::before { background: var(--blue); }
+.tl-div-k.tasks::before { background: #9aa0ad; }
+.tl-cap { width: 52px; padding: 2px 6px; border-radius: 6px; border: 1.5px solid var(--line); background: var(--white); color: var(--ink); font: inherit; font-size: 12px; }
+@media (max-width: 480px) { .tl-div { grid-template-columns: 1fr; } .tl-div .tl-doing { grid-column: 1; } }
+/* Content editor: stage history */
+.wf-hist { font-size: 13px; }
+.wf-hist summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+.wf-hist ol { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }

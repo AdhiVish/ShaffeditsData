@@ -1,10 +1,10 @@
 // Tasks: filters and table, the task editor, and comments.
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useRef, useState } from 'react'
-import { FOUNDER, ROLES, tasksHaveTime } from '../supa'
+import { FOUNDER, ROLES, tasksHaveStage, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
 import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
-import { ago, burstAt, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
+import { ago, burstAt, cheer, iso, isDone, pipeFor, SERV, SERV_NEW, SERV_OLD, stageOf, STAT, statusMatch, toast } from './lib'
 import { DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
@@ -85,7 +85,7 @@ function TaskList() {
       <div className="filters wk-filters">
         <button className="btn" onClick={add} disabled={adding}>+ New task</button>
         <input id="q" type="search" placeholder="Search task or client" value={ui.q} aria-label="Search" onChange={(e) => set({ q: e.target.value })} />
-        <select id="fService" aria-label="Service" {...f('fService')}><Opts list={SERV} all="All services" /></select>
+        <select id="fService" aria-label="Service" {...f('fService')}><Opts list={[...new Set([...SERV_NEW, ...SERV_OLD])]} all="All services" /></select>
         {assigner && <>
           <select id="fRole" aria-label="Role" {...f('fRole')}><Opts list={ROLES} all="All roles" /></select>
           <select id="fPerson" aria-label="Person" {...f('fPerson')}><Opts list={Object.keys(PEOPLE)} all="Everyone" /></select>
@@ -211,6 +211,7 @@ function TaskEditor({ t }: { t: Task }) {
       burstAt(el)
     } finally { setMarking(false) }
   }
+  const pipe = pipeFor(t.service)
   const field = (f: 'service' | 'status', list: string[]) => (
     <select value={t[f]} disabled={!ed} onChange={(e) => {
       const el = e.target
@@ -219,7 +220,7 @@ function TaskEditor({ t }: { t: Task }) {
         toast(cheer(el.value, t.owner))
         if (el.value === STAT[4]) burstAt(el)
       }
-    }}>{list.map((x) => <option key={x}>{x}</option>)}</select>
+    }}>{(list.includes(t[f]) ? list : [t[f], ...list]).map((x) => <option key={x}>{x}</option>)}</select>
   )
   /** Confirm: save and go back. New tasks are assigned; edits are saved. */
   async function finish(el: HTMLElement) {
@@ -289,6 +290,12 @@ function TaskEditor({ t }: { t: Task }) {
           {tasksHaveTime && <label>Reminder<select value={t.reminder} disabled={!ed} onChange={(e) => setTField('reminder', e.target.value)}>
             {REMINDERS.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
           </select></label>}
+          {tasksHaveStage && pipe && <label>Stage<select value={stageOf(t)} disabled={!ed} onChange={(e) => {
+            const el = e.target
+            setTField('stage', el.value)
+            toast(el.value + ' · ' + (pipe.stages.find(([x]) => x === el.value)?.[1] || ''))
+            if (el.value === pipe.stages[pipe.stages.length - 1][0]) burstAt(el)
+          }}>{pipe.stages.map(([x]) => <option key={x}>{x}</option>)}</select></label>}
           <label>Status{field('status', STAT)}</label>
         </div>
         {tasksHaveTime && cal.ready && t.owner_id && (

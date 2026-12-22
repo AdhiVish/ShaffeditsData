@@ -7,9 +7,19 @@
 --   * Task approved: the person doing it, "Approved: <task>".
 --   * Task done (Shared with client): the person doing it, whoever gave it, and the owner accounts.
 --   * Task overdue: once, from 9:30 am the day after it was due, to the person doing it and whoever gave it.
---   * Content: idea finalized / needs revisions, copy approved / sent to client go to the writer;
---     copy ready for review goes to the owner accounts.
+--   * Content: the ideator hears when their idea needs revisions or is finalized, the writer when copywriting
+--     opens for them, and the ideator again when the copy is completed.
 -- Nobody is told about their own change.
+
+-- Safety check: stop at once if this is not the live Shaff-tracker project (cpotplthflijyiewjdii).
+do $guard$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'tasks' and column_name = 'assignee_role') then
+    raise exception 'WRONG SUPABASE PROJECT: this database is not the live Shaff tracker (it has no tasks.assignee_role). Nothing was changed. Open https://supabase.com/dashboard/project/cpotplthflijyiewjdii/sql/new and run this file there.';
+  end if;
+end
+$guard$;
 
 /* ---------- Tasks: assigned, finished, approved, done, other status changes ---------- */
 
@@ -68,7 +78,11 @@ drop trigger if exists tasks_notify on public.tasks;
 create trigger tasks_notify after insert or update of owner_id, assignee_role, status on public.tasks
   for each row execute function public.tasks_notify();
 
-/* ---------- Content: approvals and reviews ---------- */
+/* ---------- Content: ideation stages and copywriting ---------- */
+-- Ideation: Brainstorm, Under review, Revisions, Finalized. Copywriting: Open, In progress, Completed.
+-- The ideator hears when their idea is sent back for revisions or finalized (by someone else); the writer
+-- hears when copywriting opens for them (new copy, or the copy is reassigned to them); the ideator hears
+-- when the copy is completed. Older status names (Sent to client ...) count the same.
 
 create or replace function public.content_notify()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -77,27 +91,32 @@ declare
   who text := coalesce(public.person_name(me), 'Someone');
   url text := 'content/' || case when new.kind = 'copy' then 'copy' else 'ideas' end || '/' || new.id;
   name text := coalesce(nullif(new.title, ''), 'Untitled entry');
-  ttl text; to_owners boolean := false; u uuid;
+  ttl text; target text; u uuid;
 begin
-  if new.status is not distinct from old.status then return null; end if;
-  if new.kind = 'ideation' and new.status = 'Finalized' then ttl := 'Idea finalized: ';
-  elsif new.kind = 'ideation' and new.status = 'Revisions' then ttl := 'Idea needs revisions: ';
-  elsif new.kind = 'copy' and new.status = 'In review' then ttl := 'Copy ready for review: '; to_owners := true;
-  elsif new.kind = 'copy' and new.status = 'Approved' then ttl := 'Copy approved: ';
-  elsif new.kind = 'copy' and new.status = 'Sent to client' then ttl := 'Copy sent to client: ';
+  if new.kind = 'ideation' then
+    if tg_op = 'UPDATE' and new.status is distinct from old.status and new.status in ('Revisions', 'Finalized') then
+      ttl := case new.status when 'Revisions' then 'Idea needs revisions: ' else 'Idea finalized: ' end;
+      target := new.author;
+    end if;
+  else
+    if new.author <> '' and (tg_op = 'INSERT' or new.author is distinct from old.author) then
+      ttl := 'Copywriting for you: '; target := new.author;
+    elsif tg_op = 'UPDATE' and new.status is distinct from old.status and new.status in ('Completed', 'Sent to client') then
+      ttl := 'Copy completed: ';
+      select i.author into target from public.content_entries i where i.id = new.idea_id;
+    end if;
   end if;
-  if ttl is null then return null; end if;
+  if ttl is null or coalesce(target, '') = '' then return null; end if;
   for u in
     select p.id from public.profiles p
-    where p.status = 'approved' and p.id is distinct from me
-      and case when to_owners then p.is_owner else lower(trim(p.full_name)) = lower(trim(new.author)) end
+    where p.status = 'approved' and p.id is distinct from me and lower(trim(p.full_name)) = lower(trim(target))
   loop
-    perform public.notify(u, ttl || name, coalesce(nullif(new.client, ''), new.format) || ' · ' || who || ' moved it to ' || new.status || '.', url, 'content-' || new.id);
+    perform public.notify(u, ttl || name, coalesce(nullif(new.client, ''), new.format) || ' · ' || who || case when tg_op = 'INSERT' then ' opened it.' else ' moved it to ' || new.status || '.' end, url, 'content-' || new.id);
   end loop;
   return null;
 end $$;
 drop trigger if exists content_notify on public.content_entries;
-create trigger content_notify after update of status on public.content_entries
+create trigger content_notify after insert or update of status, author on public.content_entries
   for each row execute function public.content_notify();
 
 /* ---------- Every 5 minutes: due soon, overdue, meeting soon, retry unsent ---------- */

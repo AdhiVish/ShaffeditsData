@@ -46,6 +46,10 @@ export interface TaskRow {
   /** hh:mm:ss, or null (09_calendar.sql) */
   due_time?: string | null
   reminder_minutes?: number
+  /** Service stage, e.g. Editing (25_workflow.sql) */
+  stage?: string | null
+  /** The copy a "Write copy" task is for (25_workflow.sql) */
+  content_id?: number | null
 }
 
 export interface CommentRow {
@@ -90,6 +94,10 @@ export interface Task {
   /** hh:mm or '' */
   time: string
   reminder: number
+  /** Service stage ('' = worked out from the status, see lib.stageOf). */
+  stage: string
+  /** The copy this task is for, or null. */
+  contentId: number | null
 }
 
 export type ContentKind = 'ideation' | 'copy'
@@ -109,4 +117,6 @@ export interface ContentEntry {
   ideaId: number | null
   /** Colour label (lib.LABELS name) or '' (21_content_label.sql). */
   label: string
+  /** yyyy-mm-dd it was added ('' if not known). */
+  created?: string
 }

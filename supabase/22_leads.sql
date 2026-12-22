@@ -6,6 +6,16 @@
 -- they are at and when to follow up. "Make client" on a won lead copies it into public.clients.
 -- Access uses public.is_owner() (04_roles_access.sql): owner accounts, Founder and Developer.
 
+-- Safety check: stop at once if this is not the live Shaff-tracker project (cpotplthflijyiewjdii).
+do $guard$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'tasks' and column_name = 'assignee_role') then
+    raise exception 'WRONG SUPABASE PROJECT: this database is not the live Shaff tracker (it has no tasks.assignee_role). Nothing was changed. Open https://supabase.com/dashboard/project/cpotplthflijyiewjdii/sql/new and run this file there.';
+  end if;
+end
+$guard$;
+
 create table if not exists public.leads (
   id bigint generated always as identity primary key,
   name text not null check (length(trim(name)) between 1 and 160),

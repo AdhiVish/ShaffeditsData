@@ -1,27 +1,21 @@
-// Team load (Overview, Founder / Developer): content division numbers and each person's workload.
-// Everything is counted from the tasks and content already loaded, so it changes the moment a
-// task is added, edited, reassigned or finished; teammates' changes are picked up every minute.
+// Team load (Overview, Founder / Developer): Ideation and Copywriting counted separately, per person and overall.
 //
-// The six stages map onto the data the tracker already keeps (no new task statuses):
-//   Assigned         = tasks with this person as owner (To do = not started yet)
-//   Ideating         = their ideation entries not yet finalized
-//   Writing          = their copywriting entries not yet sent to the client
-//   In progress      = tasks "In progress"
-//   Pending approval = tasks "In review"
-//   Completed        = tasks "Shared with client"
+// One piece of content is one idea plus, once the idea is Finalized, its copy (linked by ideaId):
+//   Ideation:    Brainstorm, Under review, Revisions = open · Finalized = ideation completed
+//   Copywriting: Open, In progress = open · Completed = copywriting completed (the piece is done)
+// An idea is counted for whoever ideated it, its copy for whoever writes it, so reassigning the copy
+// moves only the copywriting count. "Write copy" tasks are not counted again under Tasks.
+// Counted from what the app has loaded: it changes as soon as anything is edited here, and picks up
+// teammates' changes live (24_workflow.sql) or at least every minute.
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ContentEntry, Task } from '../types'
 import { Empty, Go } from './bits'
-import { CSTAT, ISTAT, isDone, isLate, isoToOff, now } from './lib'
+import { COPY_DONE, CSTAT, IDEA_DONE, isCopyTask, isDone, isLate, ISTAT, isoToOff, now } from './lib'
 import { useStore, type GoParams } from './store'
 
-/** Open items (tasks + ideas + copy) that count as a full plate: 100% load. */
-const CAPACITY = 8
 type Period = 'all' | 'today' | 'week' | 'month' | 'custom'
 const PERIODS: Array<[Period, string]> = [['all', 'All time'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['custom', 'Custom']]
-
-const ideaOpen = (c: ContentEntry) => c.kind === 'ideation' && c.status !== ISTAT[3] && c.status !== ISTAT[4] // not Finalized / Moved to copywriting
-const copyOpen = (c: ContentEntry) => c.kind === 'copy' && c.status !== CSTAT[4] // not Sent to client
+const CAP_KEY = 'shaff-team-capacity'
 
 /** The period as day offsets from today [from, to], or null for all time. */
 function range(p: Period, from: string, to: string): [number, number] | null {
@@ -36,17 +30,15 @@ const I = ({ d }: { d: string }) => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 )
 const ICON = {
-  total: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  idea: 'M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z',
   open: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z',
-  prog: 'M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8',
   done: 'M20 6 9 17l-5-5',
-  wait: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',
-  late: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
+  copy: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
 }
 
-function Stat({ k, n, icon, p, tone }: { k: string; n: number; icon: string; p: GoParams; tone?: string }) {
+function Stat({ k, n, icon, tone, tab, p }: { k: string; n: number; icon: string; tone?: string; tab: 'content' | 'tasks'; p?: GoParams }) {
   return (
-    <Go tab="tasks" p={p} className={'tl-stat' + (tone ? ' ' + tone : '')}>
+    <Go tab={tab} p={p} className={'tl-stat' + (tone ? ' ' + tone : '')}>
       <span className="tl-stat-i"><I d={icon} /></span>
       <span className="tl-stat-v num">{n}</span>
       <span className="tl-stat-k">{k}</span>
@@ -54,14 +46,26 @@ function Stat({ k, n, icon, p, tone }: { k: string; n: number; icon: string; p: 
   )
 }
 
+/** A strip of stage counts: Brainstorm 2 · Under review 1 ... */
+function Stages({ list, counts, div }: { list: string[]; counts: Record<string, number>; div: 'ideation' | 'copy' }) {
+  return (
+    <div className="legend tl-stages">
+      {list.map((s, i) => <Go key={s} tab="content" p={{ cDiv: div, cStatus: s }}><i style={{ background: 'var(--s' + (div === 'copy' ? [0, 1, 3][i] : [0, 1, 2, 3][i]) + ')' }} />{s} <b className="num">{counts[s] || 0}</b></Go>)}
+    </div>
+  )
+}
+
+const count = (list: ContentEntry[], stages: string[]) => Object.fromEntries(stages.map((s) => [s, list.filter((c) => c.status === s).length]))
+
 export default function TeamLoad({ L, people }: { L: Task[]; people: string[] }) {
-  const { content, names, loadTasks, loadContent, hasPending } = useStore()
+  const { content, loadTasks, loadContent, hasPending } = useStore()
   const [period, setPeriod] = useState<Period>('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [who, setWho] = useState('')
+  const [cap, setCap] = useState(() => Math.max(1, Number(localStorage.getItem(CAP_KEY)) || 8))
 
-  // Pick up teammates' changes every minute while the Overview is open and nothing is being typed.
+  // Fallback for teammates' changes when live updates are not set up: reload every minute while open.
   useEffect(() => {
     const iv = setInterval(() => {
       if (document.hidden || hasPending() || (document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return
@@ -70,57 +74,89 @@ export default function TeamLoad({ L, people }: { L: Task[]; people: string[] })
     return () => clearInterval(iv)
   }, [loadTasks, loadContent, hasPending])
 
+  // One date rule for everything: a task by its due or completed date; ideas and copy by their
+  // publish date, or the day they were added when they have none.
   const r = range(period, from, to)
-  const inT = (t: Task) => !r || (t.due >= r[0] && t.due <= r[1]) || (t.done !== null && t.done >= r[0] && t.done <= r[1])
-  const inC = (c: ContentEntry) => !r || (!!c.date && isoToOff(c.date) >= r[0] && isoToOff(c.date) <= r[1])
-  const T = L.filter((t) => inT(t) && (!who || t.owner === who))
-  const per = r ? ' (' + PERIODS.find((x) => x[0] === period)![1].toLowerCase() + ')' : ''
-  const base: GoParams = who ? { fPerson: who } : {}
+  const inR = (o: number) => !r || (o >= r[0] && o <= r[1])
+  const inT = (t: Task) => !r || inR(t.due) || (t.done !== null && inR(t.done))
+  const inC = (c: ContentEntry) => !r || (c.date ? inR(isoToOff(c.date)) : !!c.created && inR(isoToOff(c.created)))
+  const mineC = (c: ContentEntry) => !who || c.author === who
 
-  const shownPeople = who ? [who] : people
-  const rows = shownPeople.map((name) => {
-    const mine = T.filter((t) => t.owner === name)
-    const open = mine.filter((t) => !isDone(t))
-    const ideating = content.filter((c) => c.author === name && ideaOpen(c) && inC(c)).length
-    const writing = content.filter((c) => c.author === name && copyOpen(c) && inC(c)).length
-    const gave = L.filter((t) => inT(t) && !isDone(t) && t.created_by && names.nameById[t.created_by] === name && t.owner !== name).length
-    // Load is about right now: every open task, idea and copy, whatever the period.
-    const nowBusy = L.filter((t) => t.owner === name && !isDone(t)).length + content.filter((c) => c.author === name && (ideaOpen(c) || copyOpen(c))).length
-    const pct = Math.round(nowBusy / CAPACITY * 100)
-    return { name, total: mine.length, open: open.length, done: mine.length - open.length, late: mine.filter(isLate).length, todo: open.filter((t) => t.status === 'To do').length, ideating, writing, gave, pct }
-  }).filter((x) => who || x.total || x.ideating || x.writing || x.gave || x.pct)
+  const ideas = content.filter((c) => c.kind === 'ideation' && inC(c) && mineC(c))
+  const copies = content.filter((c) => c.kind === 'copy' && inC(c) && mineC(c))
+  const tasks = L.filter((t) => !isCopyTask(t) && inT(t) && (!who || t.owner === who))
+  const iOpen = ideas.filter((c) => c.status !== IDEA_DONE)
+  const cOpen = copies.filter((c) => c.status !== COPY_DONE)
+
+  // Pieces of content (each counted once): still in ideation, in copywriting, or completed.
+  const allCopies = content.filter((c) => c.kind === 'copy')
+  const copyFor = (id: number) => allCopies.find((c) => c.ideaId === id)
+  const pieceIdeas = content.filter((c) => c.kind === 'ideation' && inC(c) && (!who || c.author === who || copyFor(c.id)?.author === who))
+  const orphanCopies = allCopies.filter((c) => (c.ideaId === null || !content.some((x) => x.id === c.ideaId)) && inC(c) && mineC(c))
+  const inIdeation = pieceIdeas.filter((c) => c.status !== IDEA_DONE).length
+  const piecesDone = pieceIdeas.filter((c) => c.status === IDEA_DONE && copyFor(c.id)?.status === COPY_DONE).length + orphanCopies.filter((c) => c.status === COPY_DONE).length
+  const pieces = pieceIdeas.length + orphanCopies.length
+  const inCopy = pieces - inIdeation - piecesDone
+
+  // Everyone with work in view: the team, plus anyone else credited on content (e.g. the Founder).
+  const names = who ? [who] : [...new Set([...people, ...content.map((c) => c.author).filter(Boolean)])]
+  const rows = names.map((name) => {
+    const myI = ideas.filter((c) => c.author === name)
+    const myC = copies.filter((c) => c.author === name)
+    const myT = tasks.filter((t) => t.owner === name)
+    // Load is right now, whatever the period: open ideation + open copywriting + open other tasks.
+    const nowOpen = content.filter((c) => c.author === name && (c.kind === 'ideation' ? c.status !== IDEA_DONE : c.status !== COPY_DONE)).length
+      + L.filter((t) => !isCopyTask(t) && t.owner === name && !isDone(t)).length
+    return {
+      name, pct: Math.round(nowOpen / cap * 100),
+      i: { total: myI.length, open: myI.filter((c) => c.status !== IDEA_DONE).length, done: myI.filter((c) => c.status === IDEA_DONE).length, st: count(myI, ISTAT) },
+      c: { total: myC.length, open: myC.filter((c) => c.status !== COPY_DONE).length, done: myC.filter((c) => c.status === COPY_DONE).length, st: count(myC, CSTAT) },
+      t: { total: myT.length, open: myT.filter((t) => !isDone(t)).length, done: myT.filter(isDone).length, late: myT.filter(isLate).length },
+    }
+  }).filter((x) => who || x.i.total || x.c.total || x.t.total || x.pct)
     .sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name))
 
-  let body: ReactNode
-  if (!people.length) body = <Empty>No approved team members yet. Approve sign-ups in the Team tab.</Empty>
-  else if (!rows.length) body = <Empty>{r ? 'No work for the team in this period.' : 'No work assigned yet.'}</Empty>
-  else body = rows.map((x) => {
-    const p: GoParams = { fPerson: x.name }
-    return (
-      <div className="tl-person" key={x.name}>
-        <div className="tl-head">
-          <Go tab="tasks" p={p} className="go tl-name">{x.name}</Go>
-          <div className={'meter load' + (x.pct > 100 ? ' over' : '')} role="img" aria-label={x.pct + '% workload'}><b style={{ width: Math.min(100, x.pct) + '%' }} /></div>
-          <span className={'tl-pct num' + (x.pct > 100 ? ' late' : '')}>{x.pct}%</span>
-        </div>
-        <div className="tl-facts sub">
-          <Go tab="tasks" p={p}>Assigned <b className="num">{x.total}</b></Go>
-          <Go tab="tasks" p={{ ...p, fStatus: 'Open' }}>Open <b className="num">{x.open}</b></Go>
-          <Go tab="tasks" p={{ ...p, fStatus: 'Shared with client' }}>Completed <b className="num">{x.done}</b></Go>
-          <Go tab="tasks" p={{ ...p, fStatus: 'Overdue' }} className={'go' + (x.late ? ' late' : '')}>Overdue <b className="num">{x.late}</b></Go>
-        </div>
-        {(x.todo > 0 || x.ideating > 0 || x.writing > 0 || x.gave > 0) && (
-          <div className="tl-doing">
-            {x.todo > 0 && <Go tab="tasks" p={{ ...p, fStatus: 'To do' }} className="tl-chip">Not started {x.todo}</Go>}
-            {x.ideating > 0 && <Go tab="content" p={{ cDiv: 'ideation' }} className="tl-chip">Ideating {x.ideating} idea{x.ideating === 1 ? '' : 's'}</Go>}
-            {x.writing > 0 && <Go tab="content" p={{ cDiv: 'copy' }} className="tl-chip">Writing {x.writing} cop{x.writing === 1 ? 'y' : 'ies'}</Go>}
-            {x.gave > 0 && <span className="tl-chip">Gave out {x.gave} task{x.gave === 1 ? '' : 's'}</span>}
-          </div>
-        )}
-      </div>
-    )
-  })
+  const line = (label: string, x: { total: number; open: number; done: number }, div: 'ideation' | 'copy', extra: ReactNode) => (
+    <div className="tl-div">
+      <span className={'tl-div-k ' + div}>{label}</span>
+      <span className="tl-facts sub">
+        <span>Assigned <b className="num">{x.total}</b></span>
+        <span>Open <b className="num">{x.open}</b></span>
+        <span>Completed <b className="num">{x.done}</b></span>
+      </span>
+      <span className="tl-doing">{extra}</span>
+    </div>
+  )
+  const chip = (n: number, label: string, div: 'ideation' | 'copy', status: string) =>
+    n > 0 ? <Go key={label} tab="content" p={{ cDiv: div, cStatus: status }} className="tl-chip">{label} {n}</Go> : null
 
+  let body: ReactNode
+  if (!names.length) body = <Empty>No approved team members yet. Approve sign-ups in the Team tab.</Empty>
+  else if (!rows.length) body = <Empty>{r ? 'No work for the team in this period.' : 'No work assigned yet.'}</Empty>
+  else body = rows.map((x) => (
+    <div className="tl-person" key={x.name}>
+      <div className="tl-head">
+        <Go tab="tasks" p={{ fPerson: x.name }} className="go tl-name">{x.name}</Go>
+        <div className={'meter load' + (x.pct > 100 ? ' over' : '')} role="img" aria-label={x.pct + '% workload'}><b style={{ width: Math.min(100, x.pct) + '%' }} /></div>
+        <span className={'tl-pct num' + (x.pct > 100 ? ' late' : '')}>{x.pct}%</span>
+      </div>
+      {x.i.total > 0 && line('Ideation', x.i, 'ideation', ISTAT.map((s) => chip(x.i.st[s], s, 'ideation', s)))}
+      {x.c.total > 0 && line('Copywriting', x.c, 'copy', CSTAT.slice(0, -1).map((s) => chip(x.c.st[s], s, 'copy', s)))}
+      {x.t.total > 0 && (
+        <div className="tl-div">
+          <span className="tl-div-k tasks">Tasks</span>
+          <span className="tl-facts sub">
+            <Go tab="tasks" p={{ fPerson: x.name }}>Assigned <b className="num">{x.t.total}</b></Go>
+            <Go tab="tasks" p={{ fPerson: x.name, fStatus: 'Open' }}>Open <b className="num">{x.t.open}</b></Go>
+            <Go tab="tasks" p={{ fPerson: x.name, fStatus: 'Shared with client' }}>Completed <b className="num">{x.t.done}</b></Go>
+            {x.t.late > 0 && <Go tab="tasks" p={{ fPerson: x.name, fStatus: 'Overdue' }} className="go late">Overdue <b className="num">{x.t.late}</b></Go>}
+          </span>
+        </div>
+      )}
+    </div>
+  ))
+
+  const tOpen = tasks.filter((t) => !isDone(t)).length, tLate = tasks.filter(isLate).length
   return (
     <section className="panel wide tl-panel">
       <div className="tl-top">
@@ -130,7 +166,7 @@ export default function TeamLoad({ L, people }: { L: Task[]; people: string[] })
             {PERIODS.map(([k, label]) => <button key={k} aria-pressed={period === k} onClick={() => setPeriod(k)}>{label}</button>)}
           </div>
           <select aria-label="Team member" value={who} onChange={(e) => setWho(e.target.value)}>
-            <option value="">Everyone</option>{people.map((n) => <option key={n}>{n}</option>)}
+            <option value="">Everyone</option>{[...new Set([...people, ...content.map((c) => c.author).filter(Boolean)])].map((n) => <option key={n}>{n}</option>)}
           </select>
         </div>
       </div>
@@ -142,17 +178,30 @@ export default function TeamLoad({ L, people }: { L: Task[]; people: string[] })
         </div>
       )}
 
-      <div className="tl-stats" aria-label={'Task numbers' + per}>
-        <Stat k="Total tasks" n={T.length} icon={ICON.total} p={base} />
-        <Stat k="Open" n={T.filter((t) => !isDone(t)).length} icon={ICON.open} p={{ ...base, fStatus: 'Open' }} tone="lime" />
-        <Stat k="In progress" n={T.filter((t) => t.status === 'In progress').length} icon={ICON.prog} p={{ ...base, fStatus: 'In progress' }} tone="blue" />
-        <Stat k="Pending approval" n={T.filter((t) => t.status === 'In review').length} icon={ICON.wait} p={{ ...base, fStatus: 'In review' }} />
-        <Stat k="Completed" n={T.filter(isDone).length} icon={ICON.done} p={{ ...base, fStatus: 'Shared with client' }} />
-        <Stat k="Overdue" n={T.filter(isLate).length} icon={ICON.late} p={{ ...base, fStatus: 'Overdue' }} tone={T.some(isLate) ? 'bad' : ''} />
+      <div className="tl-stats">
+        <Stat k="Ideation tasks" n={ideas.length} icon={ICON.idea} tab="content" p={{ cDiv: 'ideation' }} />
+        <Stat k="Ideation open" n={iOpen.length} icon={ICON.open} tone="lime" tab="content" p={{ cDiv: 'ideation' }} />
+        <Stat k="Ideation completed" n={ideas.length - iOpen.length} icon={ICON.done} tab="content" p={{ cDiv: 'ideation', cStatus: IDEA_DONE }} />
+        <Stat k="Copywriting tasks" n={copies.length} icon={ICON.copy} tab="content" p={{ cDiv: 'copy' }} />
+        <Stat k="Copywriting open" n={cOpen.length} icon={ICON.open} tone="blue" tab="content" p={{ cDiv: 'copy' }} />
+        <Stat k="Copywriting completed" n={copies.length - cOpen.length} icon={ICON.done} tab="content" p={{ cDiv: 'copy', cStatus: COPY_DONE }} />
+      </div>
+
+      <div className="tl-flow">
+        <div><b>Ideation</b><Stages list={ISTAT} counts={count(ideas, ISTAT)} div="ideation" /></div>
+        <div><b>Copywriting</b><Stages list={CSTAT} counts={count(copies, CSTAT)} div="copy" /></div>
+        <p className="sub tl-sum">
+          <b className="num">{pieces}</b> piece{pieces === 1 ? '' : 's'} of content: <b className="num">{inIdeation}</b> in ideation · <b className="num">{inCopy}</b> in copywriting · <b className="num">{piecesDone}</b> completed
+          {tasks.length > 0 && <> · Other tasks: <b className="num">{tOpen}</b> open of {tasks.length}{tLate > 0 && <>, <Go tab="tasks" p={{ fStatus: 'Overdue', ...(who ? { fPerson: who } : {}) }} className="go late">{tLate} overdue</Go></>}</>}
+        </p>
       </div>
 
       <div className="tl-people">{body}</div>
-      <p className="sub tl-note">Tasks count in a period when they are due or completed in it; ideas and copy by their publish date. Load is open tasks, ideas and copy right now: {CAPACITY} = 100%.</p>
+      <p className="sub tl-note">
+        In a period: ideas and copy by publish date (or the day added), tasks by due or completed date. Load is everything open right now; 100% =
+        {' '}<input className="tl-cap" type="number" min={1} max={50} value={cap} aria-label="Open items that make 100% load"
+          onChange={(e) => { const v = Math.max(1, Math.min(50, Number(e.target.value) || 1)); setCap(v); localStorage.setItem(CAP_KEY, String(v)) }} /> open items.
+      </p>
     </section>
   )
 }

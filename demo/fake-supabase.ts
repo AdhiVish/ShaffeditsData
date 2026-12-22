@@ -225,6 +225,9 @@ function from(name: string) {
 export function createClient() {
   return {
     from,
+    // Live updates: nothing changes behind your back in the demo.
+    channel: () => { const c: any = { on: () => c, subscribe: () => c }; return c },
+    removeChannel: async () => 'ok',
     functions: {
       invoke: async (_n: string, { body }: any) => {
         const p = me()
