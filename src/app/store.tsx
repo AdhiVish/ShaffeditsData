@@ -6,7 +6,7 @@ import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { iso, isDone, isoToOff, SERV, toast, tsToOff } from './lib'
 import { canSeeProposals } from './proposalData'
-import { parsePath, pathFor, type AttSub, type DocSub, type Tab, type TaskSub, type TeamSub } from './nav'
+import { parsePath, pathFor, type AttSub, type ClientView, type DocSub, type Tab, type TaskSub, type TeamSub } from './nav'
 
 export type { AttSub, Tab, TaskSub, TeamSub }
 
@@ -20,6 +20,7 @@ export interface UI {
   taskEdit: number | null
   delArm: boolean
   cDiv: ContentKind
+  cView: ClientView
   teamSub: TeamSub
   attSub: AttSub
   taskSub: TaskSub
@@ -37,7 +38,7 @@ export interface UI {
 
 const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
 export type Filters = typeof FILTERS_OFF
-export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub; attSub?: AttSub; taskSub?: TaskSub }
+export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; cView?: ClientView; teamSub?: TeamSub; attSub?: AttSub; taskSub?: TaskSub }
 
 const CKEY = 'shaff-content-v4'
 function loadC(): ContentEntry[] {
@@ -77,7 +78,7 @@ function useStoreValue(me: Profile) {
   useEffect(() => {
     const path = pathFor(ui)
     if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
-  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.cView, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setUI((s) => {
       const p = parsePath()
@@ -85,7 +86,8 @@ function useStoreValue(me: Profile) {
       if ((p.tab === 'proposals' || p.tab === 'clientList' || p.tab === 'leads' || p.tab === 'documents') && !canSeeProposals(me)) p.tab = 'overview'
       p.attSub = fixAtt(p.attSub, me.is_owner)
       if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
-      return { ...s, ...p, delArm: false, anim: s.anim + 1 }
+      // Back from a task opened in a client folder: the folder is no longer "behind" anything.
+      return { ...s, ...p, from: s.from === 'content' ? null : s.from, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
@@ -318,6 +320,7 @@ function useStoreValue(me: Profile) {
     const { open, edit, ...rest } = p
     setUI((s) => ({
       ...s, ...FILTERS_OFF, ...rest, tab: tab === 'clients' && !calOwner ? 'overview' : tab,
+      cView: rest.cView ?? 'content',
       taskSub: rest.taskSub ?? (tab === 'tasks' ? 'list' : s.taskSub),
       taskEdit: open ?? null, editId: edit ?? null, delArm: false,
       from: keepFrom && (s.tab === 'overview' || s.tab === 'team') ? s.tab : null,
@@ -381,10 +384,11 @@ function useStoreValue(me: Profile) {
     }))
   }, [canEditT, queueT])
 
-  const newTask = useCallback(async () => {
+  /** Start a new task. From a client folder: for that client, and closing it returns to the folder. */
+  const newTask = useCallback(async (folderClient?: string) => {
     const { idByName } = namesRef.current
     const row = await api.createTask({
-      title: '', client: ui.fClient || '', service: SERV[0],
+      title: '', client: folderClient ?? ui.fClient, service: SERV[0],
       owner_id: assigner ? (idByName[ui.fPerson] || null) : me.id,
       assignee_role: assigner
         ? (ui.fRole || (ui.fPerson && api.ROLES.includes(PEOPLE[ui.fPerson]) ? PEOPLE[ui.fPerson] : null))
@@ -393,7 +397,7 @@ function useStoreValue(me: Profile) {
     })
     const nt = fromRow(row)
     setTasks((l) => [nt, ...l])
-    set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id }, true)
+    set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id, ...(folderClient !== undefined ? { tab: 'tasks' as const, taskSub: 'list' as const, from: 'content' as const } : {}) }, true)
     window.scrollTo(0, 0)
   }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
 
@@ -448,7 +452,8 @@ function useStoreValue(me: Profile) {
     await api.deleteTask(id)
     syncSoon('task', id, 0)
     setTasks((l) => l.filter((x) => x.id !== id))
-    set({ taskEdit: null, delArm: false, fresh: null }, true)
+    const inFolder = uiRef.current.from === 'content' // opened from a client folder: go back there
+    set({ taskEdit: null, delArm: false, fresh: null, ...(inFolder ? { tab: 'content' as const, from: null } : {}) }, true)
     if (msg) toast(msg)
   }, [set])
 

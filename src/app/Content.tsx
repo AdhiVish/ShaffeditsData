@@ -1,12 +1,13 @@
-// Content: ideation and copywriting, shared with the team, in one folder per client.
-// The Content page opens on the client cards; tap a client to see and add its ideas and copy.
+// Content (a tab of Tasks & Content): one folder per client, holding all of that client's work.
+// It opens on the client cards; tap a client to see and add its tasks, ideas and copy.
 // The Content & Social Media Coordinator (and full access) edit; others read.
 import { useEffect, useMemo, useState } from 'react'
-import type { ContentEntry } from '../types'
+import type { ContentEntry, Task } from '../types'
+import { TaskTable } from './Tasks'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
 import { clientKey, listClientNames } from './clientData'
 import { codeMonth, isAutoTitle, nextCode } from './contentCode'
-import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, ISTAT, labelColor, LABELS, PLAT, TEMPLATE, toast, words } from './lib'
+import { burstAt, cheer, CSTAT, fmtD, FORMATS, iso, isDone, ISTAT, labelColor, LABELS, PLAT, TEMPLATE, toast, words } from './lib'
 import { ClientDrive, DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
@@ -24,7 +25,7 @@ function useClientFolders(): string[] {
   }, [saved, named])
 }
 
-const inFolder = (x: ContentEntry, folder: string) => (folder === NO_CLIENT ? !x.client.trim() : clientKey(x.client) === clientKey(folder))
+const inFolder = (x: { client: string }, folder: string) => (folder === NO_CLIENT ? !x.client.trim() : clientKey(x.client) === clientKey(folder))
 
 /** One card for an entry (used in a client's folder and in search results). */
 function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean }) {
@@ -46,17 +47,20 @@ function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean })
 
 /** The Content page's first screen: one card per client. */
 function ClientFolders() {
-  const { ui, set, go, content, canEditC } = useStore()
+  const { ui, set, go, content, tasks, canEditC } = useStore()
   const folders = useClientFolders()
   const q = ui.cq.trim().toLowerCase()
   const noClient = content.filter((x) => !x.client.trim())
-  const open = (name: string) => { set({ cClient: name, cStatus: '', cFormat: '', cq: '' }, true); window.scrollTo(0, 0) }
+  const looseTasks = tasks.some((t) => !isDone(t) && !t.client.trim())
+  const open = (name: string) => { set({ cClient: name, cView: 'content', cStatus: '', cFormat: '', cq: '' }, true); window.scrollTo(0, 0) }
   const hits = q ? content.filter((x) => (x.title + ' ' + x.body + ' ' + x.client).toLowerCase().includes(q)) : []
 
   const card = (name: string, label: string, list: ContentEntry[]) => {
     const ideas = list.filter((x) => x.kind === 'ideation')
     const copy = list.filter((x) => x.kind === 'copy')
     const ready = ideas.filter((x) => x.status === 'Finalized').length
+    const openTasks = tasks.filter((t) => !isDone(t) && inFolder(t, name))
+    const late = openTasks.filter((t) => t.due < 0).length
     const next = list.map((x) => x.date).filter((d) => d && d >= iso(0)).sort()[0]
     return (
       <button key={name} className="card cl-card ct-folder" onClick={() => open(name)} aria-label={'Open ' + label}>
@@ -64,6 +68,7 @@ function ClientFolders() {
         <h3>{label}</h3>
         <div className="sub">{next ? 'Next publish ' + fmtD(next) : list.length ? 'Nothing scheduled' : (canEditC ? 'No content yet. Tap to add the first idea.' : 'No content yet.')}</div>
         <div className="cl-counts">
+          <span><b className="num">{openTasks.length}</b> open task{openTasks.length === 1 ? '' : 's'}{late > 0 && <em className="late"> · {late} late</em>}</span>
           <span><b className="num">{ideas.length}</b> idea{ideas.length === 1 ? '' : 's'}</span>
           <span><b className="num">{copy.length}</b> cop{copy.length === 1 ? 'y' : 'ies'}</span>
         </div>
@@ -74,9 +79,9 @@ function ClientFolders() {
   return (
     <>
       {ui.from && <div className="acts" style={{ marginBottom: 12 }}><button className="btn ghost" onClick={() => go(ui.from!, {}, false)}>← Back to overview</button></div>}
-      <p className="flow">Pick a client to see their ideas and copy, or to add a new idea for them.</p>
+      <p className="flow">Pick a client to see all their work in one place: tasks, ideas and copy.</p>
       <div className="filters">
-        <input id="cq" type="search" placeholder="Search all content" value={ui.cq} aria-label="Search all content" onChange={(e) => set({ cq: e.target.value })} />
+        <input id="cq" type="search" placeholder="Search all ideas and copy" value={ui.cq} aria-label="Search all ideas and copy" onChange={(e) => set({ cq: e.target.value })} />
       </div>
       {q ? (
         <div className="cards">
@@ -85,21 +90,50 @@ function ClientFolders() {
       ) : (
         <div className="cl-cards">
           {folders.map((n) => card(n, n, content.filter((x) => inFolder(x, n))))}
-          {noClient.length > 0 && card(NO_CLIENT, 'No client', noClient)}
-          {!folders.length && !noClient.length && <p className="empty" style={{ color: 'var(--mute-inv)' }}>No clients yet. Clients added on the Clients page show up here.</p>}
+          {(noClient.length > 0 || looseTasks) && card(NO_CLIENT, 'No client', noClient)}
+          {!folders.length && !noClient.length && !looseTasks && <p className="empty" style={{ color: 'var(--mute-inv)' }}>No clients yet. Clients added on the Clients page show up here.</p>}
         </div>
       )}
     </>
   )
 }
 
-/** One client's folder: their ideation and copywriting. */
+/** A client's tasks, inside their folder: open ones first, finished ones on request. */
+function FolderTasks({ list, client, label }: { list: Task[]; client: string; label: string }) {
+  const { ui, set, newTask } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [showDone, setShowDone] = useState(false)
+  const q = ui.cq.trim().toLowerCase()
+  const hit = list.filter((t) => !q || (t.title + t.service + t.owner + t.role + t.notes).toLowerCase().includes(q))
+  const open = hit.filter((t) => !isDone(t)).sort((a, b) => a.due - b.due)
+  const done = hit.filter(isDone).sort((a, b) => (b.done ?? 0) - (a.done ?? 0))
+  async function add() {
+    if (busy) return
+    setBusy(true)
+    try { await newTask(client) } catch { toast('Could not add the task. Check your connection and try again.') } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <p className="flow">{ui.viewer === 'Owner' ? 'Open tasks' : 'Open tasks you are part of'} for {label}, most urgent first.</p>
+      <div className="filters wk-filters">
+        <button className="btn" onClick={add} disabled={busy}>+ New task</button>
+        <input id="cq" type="search" placeholder="Search" value={ui.cq} aria-label={'Search tasks for ' + label} onChange={(e) => set({ cq: e.target.value })} />
+        {done.length > 0 && <button className="btn ghost" aria-pressed={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'} finished ({done.length})</button>}
+      </div>
+      <TaskTable inFolder list={showDone ? [...open, ...done] : open} empty={q ? 'No tasks match this search.' : 'No open tasks for ' + label + '. Tap + New task to add one.'} />
+    </>
+  )
+}
+
+/** One client's folder: their tasks, ideation and copywriting. */
 function ContentList() {
-  const { ui, set, go, content, createC, canEditC, ownerName } = useStore()
+  const { ui, set, go, content, tasks, createC, canEditC, ownerName } = useStore()
   const [busy, setBusy] = useState(false)
   const folder = ui.cClient
   const label = folder === NO_CLIENT ? 'No client' : folder
+  const isT = ui.cView === 'tasks'
   const isI = ui.cDiv === 'ideation'
+  const myTasks = tasks.filter((t) => inFolder(t, folder))
   const on = !!(ui.cStatus || ui.cFormat || ui.cq)
   const mine = content.filter((x) => inFolder(x, folder))
   const ofKind = (k: string) => mine.filter((c) => c.kind === k)
@@ -130,18 +164,20 @@ function ContentList() {
       <div className="acts" style={{ marginBottom: 12 }}>
         {ui.from
           ? <button className="btn ghost" onClick={() => go(ui.from!, {}, false)}>← Back to overview</button>
-          : <button className="btn ghost" onClick={() => { set({ cClient: '', cStatus: '', cFormat: '', cq: '' }, true); window.scrollTo(0, 0) }}>← All clients</button>}
+          : <button className="btn ghost" onClick={() => { set({ cClient: '', cView: 'content', cStatus: '', cFormat: '', cq: '' }, true); window.scrollTo(0, 0) }}>← All clients</button>}
         {on && <button className="btn ghost" onClick={() => set({ cStatus: '', cFormat: '', cq: '' })}>Clear filters</button>}
       </div>
       <div className="ct-head"><span className="cl-av" aria-hidden="true">{label.charAt(0).toUpperCase()}</span><h2>{label}</h2></div>
-      {folder !== NO_CLIENT && <ClientDrive clientKey={clientKey(folder)} clientName={label} canEdit={canEditC} />}
-      <div className="seg" role="group" aria-label="Content division">
-        <button aria-pressed={isI} onClick={() => set({ cDiv: 'ideation', cStatus: '' }, true)}>1 · Ideation <b>{ofKind('ideation').length}</b></button>
+      <div className="seg wk-seg" role="group" aria-label="Work for this client">
+        <button aria-pressed={isT} onClick={() => set({ cView: 'tasks', cStatus: '', cFormat: '' }, true)}>Tasks <b>{myTasks.filter((t) => !isDone(t)).length}</b></button>
+        <span className="seg-div" aria-hidden="true" />
+        <button aria-pressed={!isT && isI} onClick={() => set({ cView: 'content', cDiv: 'ideation', cStatus: '' }, true)}>1 · Ideation <b>{ofKind('ideation').length}</b></button>
         <span className="arrow" aria-hidden="true">→</span>
-        <button aria-pressed={!isI} onClick={() => set({ cDiv: 'copy', cStatus: '' }, true)}>2 · Copywriting <b>{ofKind('copy').length}</b></button>
+        <button aria-pressed={!isT && !isI} onClick={() => set({ cView: 'content', cDiv: 'copy', cStatus: '' }, true)}>2 · Copywriting <b>{ofKind('copy').length}</b></button>
       </div>
+      {isT ? <FolderTasks list={myTasks} client={folder === NO_CLIENT ? '' : folder} label={label} /> : <>
       <p className="flow">{isI ? 'Collect and refine ideas for reels, carousels, statics and stories. Finalize an idea to send it to copywriting.' : 'Write the final copy for finalized ideas. Each format opens with its own template.'}</p>
-      <div className="filters">
+      <div className="filters wk-filters">
         {canEditC && <button className="btn" onClick={add} disabled={busy}>+ New {isI ? 'idea' : 'copy'}</button>}
         <input id="cq" type="search" placeholder="Search" value={ui.cq} aria-label="Search content" onChange={(e) => set({ cq: e.target.value })} />
         <select aria-label="Format" value={ui.cFormat} onChange={(e) => set({ cFormat: e.target.value })}><Opts list={FORMATS} all="All formats" /></select>
@@ -160,6 +196,8 @@ function ContentList() {
         {list.length ? list.map((x) => <EntryCard key={x.id} x={x} />)
           : <p className="empty" style={{ color: 'var(--mute-inv)' }}>{canEditC ? <>Nothing for {label} yet. Tap + New {isI ? 'idea' : 'copy'} to add one.</> : 'Nothing here yet. The Content & Social Media Coordinator adds ideas and copy here.'}</p>}
       </div></div>
+      </>}
+      {folder !== NO_CLIENT && <div className="ct-drive"><ClientDrive clientKey={clientKey(folder)} clientName={label} canEdit={canEditC} /></div>}
     </>
   )
 }
@@ -222,7 +260,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     try {
       await assignTask({
         title: 'Write copy: ' + (idea.title || 'Untitled idea'), client: idea.client, person, due: copyDue,
-        notes: 'Idea moved to copywriting' + (idea.author ? ' (ideated by ' + idea.author + ')' : '') + '. Open Content › ' + (idea.client || 'No client') + ' › Copywriting to write it.' + (idea.date ? ' Publish date: ' + fmtD(idea.date) + '.' : ''),
+        notes: 'Idea moved to copywriting' + (idea.author ? ' (ideated by ' + idea.author + ')' : '') + '. Open Tasks & Content › Content › ' + (idea.client || 'No client') + ' › Copywriting to write it.' + (idea.date ? ' Publish date: ' + fmtD(idea.date) + '.' : ''),
       })
       return true
     } catch { return false }

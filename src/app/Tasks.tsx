@@ -6,6 +6,7 @@ import type { Comment, Task } from '../types'
 import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
 import { ago, burstAt, cheer, iso, isDone, SERV, STAT, statusMatch, toast } from './lib'
 import { DriveAttachments } from './Drive'
+import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
 import { stopVoice, toggleVoice } from './voice'
 
@@ -30,10 +31,11 @@ function CommentCount({ t }: { t: Task }) {
   return <span className="cc" title={n + ' comment' + (n === 1 ? '' : 's')}><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H8l-5 4z" fill="currentColor" /></svg>{n}</span>
 }
 
-function TaskTable({ list }: { list: Task[] }) {
+/** The task table. inFolder = shown inside a client folder: no client column, and closing a task returns there. */
+export function TaskTable({ list, inFolder, empty }: { list: Task[]; inFolder?: boolean; empty?: string }) {
   const { tasks, canEditT, set, setStatus } = useStore()
   return (
-    <div className="tbl"><table>
+    <div className={'tbl tbl-tasks' + (inFolder ? ' tbl-folder' : '')}><table>
       <thead><tr><th>Task</th><th>Client</th><th>Service</th><th>Assigned to</th><th>Due</th><th>Status</th></tr></thead>
       <tbody>
         <AnimatePresence initial={false}>
@@ -42,7 +44,7 @@ function TaskTable({ list }: { list: Task[] }) {
           // Rows glide to their new place when filters or statuses change the order.
           return (
             <motion.tr key={t.id} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, layout: { type: 'spring', stiffness: 500, damping: 42 } }}>
-              <td><button className="lnk" onClick={() => { set({ taskEdit: t.id, delArm: false }, true); window.scrollTo(0, 0) }}>{t.title || 'Untitled task'}<span className="ed">{can ? 'Edit' : 'View'}</span><CommentCount t={t} /></button></td>
+              <td><button className="lnk" onClick={() => { set({ taskEdit: t.id, delArm: false, ...(inFolder ? { tab: 'tasks' as const, taskSub: 'list' as const, from: 'content' as const } : {}) }, true); window.scrollTo(0, 0) }}>{t.title || 'Untitled task'}<span className="ed">{can ? 'Edit' : 'View'}</span><CommentCount t={t} /></button></td>
               <td>{t.client}</td>
               <td>{t.service}</td>
               <td><AssignedText t={t} /></td>
@@ -58,7 +60,7 @@ function TaskTable({ list }: { list: Task[] }) {
               ) : <Pill s={t.status} />}</td>
             </motion.tr>
           )
-        }) : <motion.tr key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><td colSpan={6} className="empty">{tasks.length ? 'No tasks match these filters.' : 'No tasks yet. Tap + New task to add one.'}</td></motion.tr>}
+        }) : <motion.tr key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><td colSpan={6} className="empty">{empty ? empty : tasks.length ? 'No tasks match these filters.' : 'No tasks yet. Tap + New task to add one.'}</td></motion.tr>}
         </AnimatePresence>
       </tbody>
     </table></div>
@@ -80,7 +82,7 @@ function TaskList() {
   return (
     <>
       <TopBar on={on} count={list.length} />
-      <div className="filters">
+      <div className="filters wk-filters">
         <button className="btn" onClick={add} disabled={adding}>+ New task</button>
         <input id="q" type="search" placeholder="Search task or client" value={ui.q} aria-label="Search" onChange={(e) => set({ q: e.target.value })} />
         <select id="fService" aria-label="Service" {...f('fService')}><Opts list={SERV} all="All services" /></select>
@@ -251,7 +253,7 @@ function TaskEditor({ t }: { t: Task }) {
   return (
     <>
       <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={back}>{ui.from ? '← Back' : '← All tasks'}</button>
+        <button className="btn ghost" onClick={back}>{ui.from === 'content' ? '← ' + (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient || 'Content') : ui.from ? '← Back' : '← All tasks'}</button>
         <SavedFlash />
       </div>
       <div className="editor">

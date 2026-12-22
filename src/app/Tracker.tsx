@@ -18,7 +18,7 @@ import Content from './Content'
 import ContentCalendar from './ContentCalendar'
 import { PhoneAppButtons } from './PhoneApp'
 import { Logo } from '../brand'
-import { IconCalendar, IconChart, IconClientCal, IconClients, IconLeads, IconContent, IconDocs, IconHome, IconMoon, IconOut, IconProposal, IconSun, IconTasks, IconTeam } from './icons'
+import { IconCalendar, IconChart, IconClientCal, IconClients, IconLeads, IconDocs, IconHome, IconMoon, IconOut, IconProposal, IconSun, IconTasks, IconTeam } from './icons'
 import { canSeeProposals } from './proposalData'
 import Proposals from './Proposals'
 import Clients from './Clients'
@@ -40,8 +40,7 @@ import { initVoice, stopVoice } from './voice'
 const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'overview', label: 'Overview', icon: <IconHome /> },
   { tab: 'business', label: 'Business', icon: <IconChart /> },
-  { tab: 'tasks', label: 'Tasks', icon: <IconTasks /> },
-  { tab: 'content', label: 'Content', icon: <IconContent /> },
+  { tab: 'tasks', label: 'Tasks & Content', icon: <IconTasks /> }, // also covers the 'content' tab
   { tab: 'leads', label: 'Leads', icon: <IconLeads /> },
   { tab: 'clientList', label: 'Clients', icon: <IconClients /> },
   { tab: 'clients', label: 'Client calendar', icon: <IconClientCal /> },
@@ -50,6 +49,9 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'proposals', label: 'Proposals', icon: <IconProposal /> },
   { tab: 'documents', label: 'Documents', icon: <IconDocs /> },
 ]
+/** Tasks, Content and Meetings are one section with three tabs. */
+const isWork = (t: Tab) => t === 'tasks' || t === 'content'
+const WORK_SUBS = [['list', 'Tasks'], ['content', 'Content'], ['meetings', 'Meetings']] as const
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
 const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
 const ATT_TEAM: Array<[AttSub, string]> = [['me', 'My attendance'], ['leave', 'Leave']]
@@ -78,7 +80,7 @@ function NavItems({ kind, onPick }: { kind: 'rail' | 'drawer'; onPick: (t: Tab) 
   return (
     <>
       {list.map((s) => {
-        const on = ui.tab === s.tab
+        const on = ui.tab === s.tab || (s.tab === 'tasks' && ui.tab === 'content')
         return (
           <button key={s.tab} className={'ni' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={() => onPick(s.tab)}>
             {on && <motion.span layoutId={kind + '-pill'} className="ni-pill" transition={SPRING} />}
@@ -199,8 +201,8 @@ function App() {
   function pick(tab: Tab) {
     setMenu(false)
     setDrawer(false)
-    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null && ui.cliId === null && ui.leadId === null && ui.docId === null && (tab !== 'documents' || ui.docSub === 'home')) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
-    set({ tab, editId: null, taskEdit: null, propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', delArm: false, from: null }, true)
+    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null && ui.cliId === null && ui.leadId === null && ui.docId === null && (tab !== 'tasks' || ui.taskSub === 'list') && (tab !== 'documents' || ui.docSub === 'home')) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
+    set({ tab, taskSub: 'list', editId: null, taskEdit: null, propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', delArm: false, from: null }, true)
     window.scrollTo(0, 0)
   }
 
@@ -208,10 +210,11 @@ function App() {
   const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
   useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
   const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null) || (ui.tab === 'proposals' && ui.propId !== null) || (ui.tab === 'clientList' && ui.cliId !== null) || (ui.tab === 'leads' && ui.leadId !== null) || (ui.tab === 'documents' && ui.docId !== null)
-  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
+  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? (ui.cClient && ui.cView === 'tasks' ? 'tasks' : ui.cDiv) : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
+  const workSub = ui.tab === 'content' ? 'content' : ui.taskSub
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : ui.tab === 'tasks' ? (ui.taskSub === 'meetings' ? 'Meetings' : 'Tasks') : ui.tab === 'content' ? 'Content' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : isWork(ui.tab) ? 'Tasks & Content' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
@@ -249,7 +252,7 @@ function App() {
             <div className="top-l">
               <div className="top-brand"><Logo className="tb-logo" /></div>
               <AnimatePresence mode="popLayout" initial={false}>
-                <motion.h1 key={title} className="top-title" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22 }}>{title}</motion.h1>
+                <motion.h1 key={title} className={'top-title' + (isWork(ui.tab) ? ' long' : '')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22 }}>{title}</motion.h1>
               </AnimatePresence>
               <p className="top-date">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
             </div>
@@ -282,11 +285,13 @@ function App() {
             </div>
           )}
 
-          {ui.tab === 'tasks' && ready && ui.taskEdit === null && (
-            <div className="subnav" role="tablist" aria-label="Tasks pages">
-              {([['list', 'Tasks'], ['meetings', 'Meetings']] as const).map(([k, label]) => (
-                <button key={k} role="tab" aria-selected={ui.taskSub === k} onClick={() => set({ taskSub: k, from: null }, true)}>
-                  {ui.taskSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
+          {isWork(ui.tab) && ready && !detail && (
+            <div className="subnav" role="tablist" aria-label="Tasks and content pages">
+              {WORK_SUBS.map(([k, label]) => (
+                <button key={k} role="tab" aria-selected={workSub === k} onClick={() => set(k === 'content'
+                  ? { tab: 'content', cClient: '', cView: 'content', cStatus: '', cFormat: '', cq: '', from: null }
+                  : { tab: 'tasks', taskSub: k, from: null }, true)}>
+                  {workSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
                   <span className="sub-l">{label}</span>
                 </button>
               ))}

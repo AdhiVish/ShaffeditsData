@@ -146,7 +146,7 @@ Tasks, meetings and approved leave go straight into each person's own Google Cal
 
 - **Connect:** each teammate taps **Connect Google Calendar** (Overview banner, side rail, or account menu) once and allows access with their @shaffedits.com account.
 - **Tasks:** due date + optional time (empty = 10:00 am) + reminder. The assignee gets a 30-minute calendar event; changes and deletes follow.
-- **Meetings:** Tasks › Meetings (`/tasks/meetings`). The Founder, Developer and Content Manager schedule them; attendees get a Google invite with a Meet link (switch off for in-person).
+- **Meetings:** Tasks & Content › Meetings (`/tasks/meetings`). The Founder, Developer and Content Manager schedule them; attendees get a Google invite with a Meet link (switch off for in-person).
 - **Leave:** approved leave shows as an all-day "On leave" block.
 
 Setup (once):
