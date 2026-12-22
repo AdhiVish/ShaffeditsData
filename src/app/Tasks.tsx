@@ -1,5 +1,5 @@
 // Tasks: filters and table, the task editor, and comments.
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useRef, useState } from 'react'
 import { FOUNDER, ROLES, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
@@ -318,7 +318,12 @@ function TaskEditor({ t }: { t: Task }) {
 export default function Tasks() {
   const { tasks, ui } = useStore()
   const t = ui.taskEdit !== null ? tasks.find((x) => x.id === ui.taskEdit) : undefined
-  return t ? <TaskEditor t={t} /> : <TaskList />
+  // While this page slides away, keep showing the task that was open (not a flash of the full list).
+  const here = useIsPresent()
+  const last = useRef(t)
+  if (here) last.current = t
+  const show = here ? t : last.current
+  return show ? <TaskEditor t={show} /> : <TaskList />
 }
 
 export { ArmedButton }

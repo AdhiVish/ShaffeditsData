@@ -68,7 +68,7 @@ function ClientFolders() {
         <h3>{label}</h3>
         <div className="sub">{next ? 'Next publish ' + fmtD(next) : list.length ? 'Nothing scheduled' : (canEditC ? 'No content yet. Tap to add the first idea.' : 'No content yet.')}</div>
         <div className="cl-counts">
-          <span><b className="num">{openTasks.length}</b> open task{openTasks.length === 1 ? '' : 's'}{late > 0 && <em className="late"> · {late} late</em>}</span>
+          <span><b className="num">{openTasks.length}</b> open task{openTasks.length === 1 ? '' : 's'}{ui.viewer === 'Owner' ? '' : ' for you'}{late > 0 && <em className="late"> · {late} late</em>}</span>
           <span><b className="num">{ideas.length}</b> idea{ideas.length === 1 ? '' : 's'}</span>
           <span><b className="num">{copy.length}</b> cop{copy.length === 1 ? 'y' : 'ies'}</span>
         </div>
@@ -120,7 +120,7 @@ function FolderTasks({ list, client, label }: { list: Task[]; client: string; la
         <input id="cq" type="search" placeholder="Search" value={ui.cq} aria-label={'Search tasks for ' + label} onChange={(e) => set({ cq: e.target.value })} />
         {done.length > 0 && <button className="btn ghost" aria-pressed={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'} finished ({done.length})</button>}
       </div>
-      <TaskTable inFolder list={showDone ? [...open, ...done] : open} empty={q ? 'No tasks match this search.' : 'No open tasks for ' + label + '. Tap + New task to add one.'} />
+      <TaskTable inFolder list={showDone ? [...open, ...done] : open} empty={q ? 'No tasks match this search.' : (ui.viewer === 'Owner' ? 'No open tasks for ' : 'No open tasks for you on ') + label + '. Tap + New task to add one.'} />
     </>
   )
 }

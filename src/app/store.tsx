@@ -387,11 +387,14 @@ function useStoreValue(me: Profile) {
   /** Start a new task. From a client folder: for that client, and closing it returns to the folder. */
   const newTask = useCallback(async (folderClient?: string) => {
     const { idByName } = namesRef.current
+    // Filters on the Tasks tab are out of sight in a client folder, so they don't fill in the new task there.
+    const person = folderClient === undefined ? ui.fPerson : ''
+    const role = folderClient === undefined ? ui.fRole : ''
     const row = await api.createTask({
       title: '', client: folderClient ?? ui.fClient, service: SERV[0],
-      owner_id: assigner ? (idByName[ui.fPerson] || null) : me.id,
+      owner_id: assigner ? (idByName[person] || null) : me.id,
       assignee_role: assigner
-        ? (ui.fRole || (ui.fPerson && api.ROLES.includes(PEOPLE[ui.fPerson]) ? PEOPLE[ui.fPerson] : null))
+        ? (role || (person && api.ROLES.includes(PEOPLE[person]) ? PEOPLE[person] : null))
         : (api.ROLES.includes(me.role_title) ? me.role_title : null),
       status: 'To do', cadence: 'Weekly', due: iso(3),
     })

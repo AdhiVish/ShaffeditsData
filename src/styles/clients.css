@@ -82,7 +82,7 @@
 .ld-editor .fields label .sub { font-weight: 500; }
 
 /* Tasks & Content: one toolbar for tasks, ideas and copy, and a client folder with all three */
-@media (min-width: 900px) {
+@media (min-width: 720px) {
   .wk-filters select { flex: 0 1 146px; width: 146px; text-overflow: ellipsis; }
 }
 .seg-div { width: 1px; height: 26px; background: #2b2f37; margin: 0 4px; }
