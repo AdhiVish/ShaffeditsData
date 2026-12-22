@@ -1,6 +1,6 @@
 // Shaff Edits Tracker service worker: makes the app installable, opens instantly
 // (cached app files), and shows push notifications even when the app is closed.
-const CACHE = 'shaff-v2'
+const CACHE = 'shaff-v3'
 const BASE = new URL(self.registration.scope).pathname // e.g. /Shaff-tracker/
 
 self.addEventListener('install', (e) => {
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (e) => {
     }).catch(() => caches.match(BASE)))
     return
   }
-  // Built files have a hash in their name, so a cached copy is always right.
+  // Built files have a hash in their name, and icons a version (icon-192-v3.png): rename icons when they change.
   if (url.pathname.startsWith(BASE + 'assets/') || url.pathname.startsWith(BASE + 'icons/')) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) }
@@ -45,8 +45,8 @@ self.addEventListener('push', (e) => {
   e.waitUntil(self.registration.showNotification(d.title || 'Shaff Edits Tracker', {
     body: d.body || '',
     tag: d.tag || undefined,
-    icon: BASE + 'icons/icon-192.png',
-    badge: BASE + 'icons/favicon-64.png',
+    icon: BASE + 'icons/icon-192-v3.png',
+    badge: BASE + 'icons/favicon-64-v3.png',
     data: { url: d.url || BASE },
   }))
 })
