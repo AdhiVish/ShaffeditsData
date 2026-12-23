@@ -94,7 +94,8 @@ function useStoreValue(me: Profile) {
       if ((p.taskSub === 'load' || p.taskSub === 'perf') && !full) p.taskSub = 'list'
       if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
       // Back from a task opened in a client folder: the folder is no longer "behind" anything.
-      return { ...s, ...p, from: s.from === 'content' || s.from === 'tasks' ? null : s.from, delArm: false, anim: s.anim + 1 }
+      const moved = p.tab !== 'tasks' || p.fClient !== s.fClient || p.taskSub !== s.taskSub
+      return { ...s, ...(moved && p.taskEdit === null ? FILTERS_OFF : {}), ...p, from: s.from === 'content' || s.from === 'tasks' ? null : s.from, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
@@ -403,9 +404,12 @@ function useStoreValue(me: Profile) {
     setTasks((list) => list.map((t) => {
       if (t.id !== id || !canEditT(t)) return t
       const n = { ...t, status }
+      // A new status replaces the old label, as in setTField.
+      const clear = api.tasksHaveLabel && !!t.label && t.status !== status
+      if (clear) n.label = ''
       n.stage = stageOf(n)
       n.done = isDone(n) ? 0 : null
-      queueT(id, { status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}) })
+      queueT(id, { status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}), ...(clear ? { label: '' } : {}) })
       if (!quiet) linkRef.current.fromTask(n, status)
       return n
     }))

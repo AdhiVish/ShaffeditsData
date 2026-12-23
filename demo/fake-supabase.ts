@@ -65,6 +65,7 @@ const history: any[] = []
 tasks.forEach((t) => { if (t.done_on) history.push({ id: nextId++, kind: 'task', item_id: t.id, from_status: null, to_status: 'To do', changed_by: null, changed_at: t.created_at }, { id: nextId++, kind: 'task', item_id: t.id, from_status: 'To do', to_status: 'Shared with client', changed_by: null, changed_at: new Date(t.done_on + 'T12:00').toISOString() }) })
 // ?demo-old: the database before 26_task_board.sql (no labels, logos or history).
 const OLD = new URLSearchParams(location.search).has('demo-old')
+contentRows.push({ ...C('copy', 'Mislabelled caption', 'Sample client B', 'Static', 'Writing', -4, 'x'), label: 'Completed' })
 const invites: any[] = []
 // Client calendars (11_client_calendar.sql).
 const calendars: any[] = []
@@ -230,6 +231,7 @@ function from(name: string) {
         const rows = table(name).filter((x) => filt.every(([k, v]) => x[k] === v) && cmp.every((f) => f(x)))
         // Like the database trigger: every status change is kept.
         if (op === 'update' && patch.status && (name === 'tasks' || name === 'content_entries')) rows.forEach((x) => { if (x.status !== patch.status) history.push({ id: nextId++, kind: name === 'tasks' ? 'task' : 'content', item_id: x.id, from_status: x.status, to_status: patch.status, changed_by: meId(), changed_at: new Date().toISOString() }) })
+        if (op === 'update' && name === 'tasks') ((window as any).demoWrites ||= []).push(patch) // for checks
         if (op === 'update') rows.forEach((x) => Object.assign(x, patch, name === 'proposals' || name === 'clients' || name === 'leads' || name === 'hr_documents' ? { updated_at: new Date().toISOString() } : {}))
         if (op === 'delete') { const s = store(name); rows.forEach((x) => s.splice(s.indexOf(x), 1)) }
         data = one ? rows[0] || null : part ? rows.slice(part[0], part[1] + 1) : rows

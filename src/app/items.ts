@@ -47,6 +47,8 @@ const IDEA_STD: Record<string, string> = { Brainstorm: 'To do', 'Under review': 
 export function labelFor(stored: string, done: boolean, std: string): string {
   if (stored === DROP) return DROP
   if (done) return stored === 'To be uploaded' || stored === DELIVERED ? stored : 'Completed'
+  // Still open: a saved label that says otherwise (e.g. Completed picked on a copy still being written) is ignored.
+  if (stored === 'Completed' || stored === DELIVERED || stored === 'Work in progress') stored = ''
   return stored || (std === 'In progress' ? 'Work in progress' : '')
 }
 
@@ -112,13 +114,14 @@ function finishItem(x: Omit<Item, 'open' | 'late' | 'dropped'>): Item {
   return { ...x, dropped, open, late: open && x.due !== null && x.due < 0 }
 }
 
+const lastComment = (t: Task) => t.comments.reduce<Task['comments'][number] | null>((a, c) => (!a || c.ts > a.ts ? c : a), null)?.text || ''
+
 export function fromTask(t: Task, roleOf: (n: string) => string, hist: Hist): Item {
   const done = isDone(t)
-  const notes = t.comments.reduce<Task['comments'][number] | null>((a, c) => (!a || c.ts > a.ts ? c : a), null)
   return finishItem({
     key: 't' + t.id, kind: 'task', id: t.id, title: t.title || 'Untitled task', client: t.client, service: t.service, type: t.service,
     person: t.owner, role: t.role || roleOf(t.owner), status: t.status, std: t.status, label: labelFor(t.label, done, t.status),
-    due: t.due, done, ...times(t.createdAt, done, t.done, hist.get('t' + t.id) || [], (s) => s === 'Shared with client'), comment: notes?.text || '',
+    due: t.due, done, ...times(t.createdAt, done, t.done, hist.get('t' + t.id) || [], (s) => s === 'Shared with client'), comment: lastComment(t),
   })
 }
 
@@ -134,7 +137,7 @@ function fromEntry(c: ContentEntry, task: Task | undefined, roleOf: (n: string) 
     status: c.status, std, label: labelFor(c.label, done, std),
     // A copy is due when its writing task is due; otherwise the publish date counts.
     due: task ? task.due : c.date ? isoToOff(c.date) : null, done,
-    ...times(c.createdAt, done, null, hist.get('c' + c.id) || [], (s) => s === end || (idea && s === 'Moved to copywriting')), comment: '',
+    ...times(c.createdAt, done, null, hist.get('c' + c.id) || [], (s) => s === end || (idea && s === 'Moved to copywriting')), comment: task ? lastComment(task) : '',
   })
 }
 
