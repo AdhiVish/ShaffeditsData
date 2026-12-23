@@ -81,17 +81,20 @@ export function stageOf(t: { service: string; status: string; stage?: string }):
   return t.status === S ? p.stages[p.stages.length - 1][0] : p.stages[Math.max(0, p.stages.length - 2)][0]
 }
 export const FORMATS = ['Reel', 'Carousel', 'Static', 'Story']
-/** Colour labels for ideas and copy (separate from Status), as in the team's content sheet. */
+/** Colour labels for tasks, ideas and copy (separate from Status). */
 export const LABELS: Array<{ name: string; color: string }> = [
-  { name: "Let's drop this", color: '#a6a6a6' },
-  { name: 'Completed', color: '#34a853' },
-  { name: 'Work in progress', color: '#4a86e8' },
-  { name: 'Needs attention', color: '#ff9900' },
-  { name: 'Carried forward', color: '#ead1dc' },
-  { name: 'Next in line', color: '#ffd966' },
-  { name: 'To be uploaded', color: '#e06666' },
-  { name: 'Deliverables', color: '#46bdc6' },
+  { name: "Let's drop this", color: '#b4bccb' },
+  { name: 'Completed', color: '#adfe04' },
+  { name: 'Work in progress', color: '#2641ff' },
+  { name: 'Needs attention', color: '#ffe000' },
+  { name: 'Carried forward', color: '#ff7ad9' },
+  { name: 'Next in line', color: '#b58cff' },
+  { name: 'To be uploaded', color: '#3ff0c0' },
+  { name: 'Deliverables', color: '#00dcf5' }, // shown as "Delivered" (labelText); saved entries keep this name
 ]
+export const labelText = (name: string) => (name === 'Deliverables' ? 'Delivered' : name)
+/** Text colour that reads on a label's colour. */
+export const labelInk = (name: string) => (name === 'Work in progress' ? '#fff' : '#0a0a0a')
 export const labelColor = (name: string) => LABELS.find((l) => l.name === name)?.color || ''
 export const PLAT = ['Instagram', 'YouTube', 'Facebook', 'LinkedIn', 'Website', 'Meta Ads', 'Google Ads', 'SEO']
 export const TEMPLATE: Record<string, string> = {
@@ -142,7 +145,8 @@ export function fmtD(x: string): string {
 }
 
 export const isDone = (t: Task) => t.status === STAT[4]
-export const isLate = (t: Task) => !isDone(t) && t.due < 0
+/** Past due and still wanted (a task labelled Let's drop this is never overdue). */
+export const isLate = (t: Task) => t.label !== "Let's drop this" && !isDone(t) && t.due < 0
 
 export function stats(list: Task[]) {
   const done = list.filter(isDone)

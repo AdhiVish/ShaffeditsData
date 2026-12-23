@@ -1750,14 +1750,14 @@ a.tl-chip:hover, button.tl-chip:hover { background: var(--lime); }
 .finish-callout { border-color: var(--lime); }
 
 /* Content colour labels (Content.tsx; lib.LABELS) */
-.card.labelled { background: var(--lbl); border-color: var(--lbl); color: #0a0a0a; position: relative; }
-.card.labelled .sub, .card.labelled p { color: rgba(0, 0, 0, .72); }
+.card.labelled { background: var(--lbl); border-color: var(--lbl); color: var(--lbli, #0a0a0a); position: relative; }
+.card.labelled .sub, .card.labelled p { color: var(--lbli, #0a0a0a); opacity: .8; }
 .lbl-chip { justify-self: start; display: inline-block; margin-bottom: 4px; padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, .75); color: #0a0a0a; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
 .lbl-pick { display: flex; align-items: center; gap: 8px; }
 .lbl-pick i { flex: none; width: 18px; height: 18px; border-radius: 6px; border: 1px solid var(--line); }
 .lbl-pick select { flex: 1; min-width: 0; }
 .lbl-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
-.lbl-key { border: 2px solid transparent; border-radius: 999px; padding: 3px 10px; background: var(--lbl); color: #0a0a0a; font: 600 12px var(--body); cursor: pointer; }
+.lbl-key { border: 2px solid transparent; border-radius: 999px; padding: 3px 10px; background: var(--lbl); color: var(--lbli, #0a0a0a); font: 600 12px var(--body); cursor: pointer; }
 .lbl-key.on { border-color: #fff; box-shadow: 0 0 0 2px var(--lbl); }
 
 /* Team load (Overview, TeamLoad.tsx): filters, task numbers, each person's workload */

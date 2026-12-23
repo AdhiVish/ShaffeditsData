@@ -134,12 +134,16 @@ export async function teamDirectory(): Promise<DirectoryEntry[]> {
 export let tasksHaveTime = true
 /** False until supabase/25_workflow.sql adds a stage and a copy link to tasks (and the new services). */
 export let tasksHaveStage = true
+/** False until supabase/26_task_board.sql adds a colour label to tasks. */
+export let tasksHaveLabel = true
 export async function listTasks(): Promise<TaskRow[]> {
   for (;;) {
-    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '')
+    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '') + (tasksHaveLabel ? ', label' : '')
     const r = await sb.from('tasks').select(TASK_FIELDS + extra).order('created_at', { ascending: false })
     if (!r.error) return (r.data as unknown as TaskRow[]) || []
-    if (tasksHaveStage && /stage|content_id/i.test(r.error.message)) { tasksHaveStage = false; continue }
+    // Judge by what this request asked for: another load running at the same time may already have switched the flag off.
+    if (extra.includes('label') && /label/i.test(r.error.message)) { tasksHaveLabel = false; continue } // first: the time check below matches any missing column
+    if (extra.includes('stage') && /stage|content_id/i.test(r.error.message)) { tasksHaveStage = false; continue }
     if (tasksHaveTime && /due_time|reminder_minutes|column/i.test(r.error.message)) { tasksHaveTime = false; continue }
     throw r.error
   }
@@ -305,6 +309,25 @@ export interface HistoryRow { from_status: string | null; to_status: string; cha
 export async function statusHistory(kind: 'task' | 'content', id: number): Promise<HistoryRow[]> {
   const r = await sb.from('status_history').select('from_status, to_status, changed_by, changed_at').eq('kind', kind).eq('item_id', id).order('changed_at')
   return r.error ? [] : ((r.data as HistoryRow[]) || [])
+}
+/** Every status change, by 't12' (task) or 'c34' (content), oldest first; empty until 25_workflow.sql has been run. */
+export async function allHistory(): Promise<Map<string, HistoryRow[]>> {
+  const out = new Map<string, HistoryRow[]>()
+  for (let at = 0; ; at += 1000) {
+    const r = await sb.from('status_history').select('id, kind, item_id, from_status, to_status, changed_by, changed_at').order('id').range(at, at + 999)
+    const rows = r.error ? [] : ((r.data as Array<HistoryRow & { kind: string; item_id: number }>) || [])
+    for (const x of rows) { const k = (x.kind === 'task' ? 't' : 'c') + x.item_id; const l = out.get(k); if (l) l.push(x); else out.set(k, [x]) }
+    if (rows.length < 1000) return out
+  }
+}
+/** Client logos by client key; {} until 26_task_board.sql has been run. */
+export async function listLogos(): Promise<Record<string, string>> {
+  const r = await sb.from('client_logos').select('client_key, logo')
+  return r.error ? {} : Object.fromEntries(((r.data as Array<{ client_key: string; logo: string }>) || []).map((x) => [x.client_key, x.logo]))
+}
+export async function saveLogo(client_key: string, logo: string) {
+  const r = await sb.from('client_logos').upsert({ client_key, logo, updated_at: new Date().toISOString() })
+  if (r.error) throw r.error
 }
 export async function deleteContent(id: number) {
   must(await sb.from('content_entries').delete().eq('id', id))

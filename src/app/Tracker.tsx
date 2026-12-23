@@ -8,6 +8,7 @@ import type { Profile } from '../types'
 import '../styles/app.css'
 import '../styles/shell.css'
 import '../styles/light.css'
+import '../styles/board.css'
 import Activity from './Activity'
 import { MyAttendance, TeamCalendars, TeamToday } from './Attendance'
 import { ApplyLeave, LeaveRequests } from './Leave'
@@ -32,8 +33,9 @@ import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
 import Overview from './Overview'
 import Reminders, { remGroups } from './Reminders'
 import { endVisit, useVisitLog } from './visits'
-import { StoreProvider, useStore } from './store'
+import { FILTERS_OFF, StoreProvider, useStore } from './store'
 import Tasks from './Tasks'
+import Performance, { WorkLoad } from './Performance'
 import { People, Approvals } from './Team'
 import { initVoice, stopVoice } from './voice'
 
@@ -51,7 +53,7 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
 ]
 /** Tasks, Content and Meetings are one section with three tabs. */
 const isWork = (t: Tab) => t === 'tasks' || t === 'content'
-const WORK_SUBS = [['list', 'Tasks'], ['content', 'Content'], ['meetings', 'Meetings']] as const
+const WORK_SUBS = [['list', 'Tasks'], ['load', 'Team load'], ['perf', 'Performance'], ['content', 'Content'], ['meetings', 'Meetings']] as const
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
 const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
 const ATT_TEAM: Array<[AttSub, string]> = [['me', 'My attendance'], ['leave', 'Leave']]
@@ -201,8 +203,8 @@ function App() {
   function pick(tab: Tab) {
     setMenu(false)
     setDrawer(false)
-    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null && ui.cliId === null && ui.leadId === null && ui.docId === null && (tab !== 'tasks' || ui.taskSub === 'list') && (tab !== 'documents' || ui.docSub === 'home')) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
-    set({ tab, taskSub: 'list', editId: null, taskEdit: null, propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', delArm: false, from: null }, true)
+    if (tab === ui.tab && ui.taskEdit === null && ui.editId === null && ui.propId === null && ui.cliId === null && ui.leadId === null && ui.docId === null && (tab !== 'tasks' || (ui.taskSub === 'list' && !ui.fClient)) && (tab !== 'documents' || ui.docSub === 'home')) { window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); return }
+    set({ ...FILTERS_OFF, tab, taskSub: 'list', editId: null, taskEdit: null, propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', delArm: false, from: null }, true)
     window.scrollTo(0, 0)
   }
 
@@ -210,7 +212,7 @@ function App() {
   const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
   useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
   const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null) || (ui.tab === 'proposals' && ui.propId !== null) || (ui.tab === 'clientList' && ui.cliId !== null) || (ui.tab === 'leads' && ui.leadId !== null) || (ui.tab === 'documents' && ui.docId !== null)
-  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? (ui.cClient && ui.cView === 'tasks' ? 'tasks' : ui.cDiv) : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
+  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub + (ui.taskEdit === null ? ui.fClient : '') : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? (ui.cClient && ui.cView === 'tasks' ? 'tasks' : ui.cDiv) : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
   const workSub = ui.tab === 'content' ? 'content' : ui.taskSub
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
@@ -218,7 +220,7 @@ function App() {
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
-  else if (ui.tab === 'tasks') page = ui.taskSub === 'meetings' ? <Meetings /> : <Tasks />
+  else if (ui.tab === 'tasks') page = ui.taskSub === 'meetings' ? <Meetings /> : ui.taskSub === 'load' && full ? <WorkLoad /> : ui.taskSub === 'perf' && full ? <Performance /> : <Tasks />
   else if (ui.tab === 'content') page = <Content />
   else if (ui.tab === 'clients') page = calOwner ? <ContentCalendar /> : <Overview />
   else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
@@ -287,10 +289,10 @@ function App() {
 
           {isWork(ui.tab) && ready && !detail && (
             <div className="subnav" role="tablist" aria-label="Tasks and content pages">
-              {WORK_SUBS.map(([k, label]) => (
+              {WORK_SUBS.filter(([k]) => full || (k !== 'load' && k !== 'perf')).map(([k, label]) => (
                 <button key={k} role="tab" aria-selected={workSub === k} onClick={() => set(k === 'content'
                   ? { tab: 'content', cClient: '', cView: 'content', cStatus: '', cFormat: '', cq: '', from: null }
-                  : { tab: 'tasks', taskSub: k, from: null }, true)}>
+                  : { ...FILTERS_OFF, tab: 'tasks', taskSub: k, from: null }, true)}>
                   {workSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
                   <span className="sub-l">{label}</span>
                 </button>

@@ -6,7 +6,7 @@ import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
 import { canSeeProposals } from './proposalData'
-import { parsePath, pathFor, type AttSub, type ClientView, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
+import { NO_CLIENT, parsePath, pathFor, type AttSub, type ClientView, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
 
 export type { AttSub, Tab, TaskSub, TeamSub }
 
@@ -14,7 +14,9 @@ export interface UI {
   tab: Tab
   /** 'Owner' for full access (Founder, Developer), else the person's name. */
   viewer: string
-  fService: string; fPerson: string; fStatus: string; fClient: string; fRole: string; q: string
+  fService: string; fPerson: string; fStatus: string; fClient: string; fRole: string; fLabel: string; q: string
+  /** Tasks: the role group that is open on a client board. */
+  grp: string
   cClient: string; cStatus: string; cFormat: string; cq: string
   editId: number | null
   taskEdit: number | null
@@ -37,7 +39,7 @@ export interface UI {
   anim: number
 }
 
-const FILTERS_OFF = { fService: '', fPerson: '', fStatus: '', fClient: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
+export const FILTERS_OFF = { fLabel: '', fService: '', fPerson: '', fStatus: '', fClient: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
 export type Filters = typeof FILTERS_OFF
 export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; cView?: ClientView; teamSub?: TeamSub; attSub?: AttSub; taskSub?: TaskSub }
 
@@ -71,16 +73,17 @@ function useStoreValue(me: Profile) {
   if ((start.tab === 'proposals' || start.tab === 'clientList' || start.tab === 'leads' || start.tab === 'documents') && !canSeeProposals(me)) start.tab = 'overview'
   start.attSub = fixAtt(start.attSub, me.is_owner)
   if (start.ovTab === 'team' && !full) start.ovTab = 'today'
+  if ((start.taskSub === 'load' || start.taskSub === 'perf') && !full) start.taskSub = 'list'
   if (start.tab === 'clients' && !calOwner) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
-    viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, delArm: false, from: null, fresh: null, anim: 1,
+    viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, grp: '', delArm: false, from: null, fresh: null, anim: 1,
   })
 
   // Keep the address bar in step with the screen, and follow Back/Forward.
   useEffect(() => {
     const path = pathFor(ui)
     if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
-  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.cView, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient, ui.ovTab]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.cView, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient, ui.fClient, ui.ovTab]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setUI((s) => {
       const p = parsePath()
@@ -88,9 +91,10 @@ function useStoreValue(me: Profile) {
       if ((p.tab === 'proposals' || p.tab === 'clientList' || p.tab === 'leads' || p.tab === 'documents') && !canSeeProposals(me)) p.tab = 'overview'
       p.attSub = fixAtt(p.attSub, me.is_owner)
       if (p.ovTab === 'team' && !full) p.ovTab = 'today'
+      if ((p.taskSub === 'load' || p.taskSub === 'perf') && !full) p.taskSub = 'list'
       if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
       // Back from a task opened in a client folder: the folder is no longer "behind" anything.
-      return { ...s, ...p, from: s.from === 'content' ? null : s.from, delArm: false, anim: s.anim + 1 }
+      return { ...s, ...p, from: s.from === 'content' || s.from === 'tasks' ? null : s.from, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
@@ -99,6 +103,8 @@ function useStoreValue(me: Profile) {
   const [rawTasks, setTasks] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')
   const [content, setContent] = useState<ContentEntry[]>([])
+  // Status changes of every task and entry (time tracking, Performance); loaded with the tasks.
+  const [statusLog, setStatusLog] = useState<Map<string, api.HistoryRow[]>>(new Map())
   // 'db' once content_entries exists (07_content.sql); 'local' keeps the old in-browser storage until then.
   const [cMode, setCMode] = useState<'loading' | 'db' | 'local'>('loading')
   const cModeRef = useRef(cMode)
@@ -152,7 +158,7 @@ function useStoreValue(me: Profile) {
     role: r.assignee_role || '', created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
     due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, created: tsToOff(r.created_at), cadence: r.cadence,
     time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
-    stage: r.stage || '', contentId: r.content_id ?? null,
+    stage: r.stage || '', contentId: r.content_id ?? null, label: r.label || '', createdAt: r.created_at,
   }), [])
 
   const loadTasks = useCallback(async () => {
@@ -164,6 +170,7 @@ function useStoreValue(me: Profile) {
       cms.forEach((c) => byId.get(c.task_id)?.comments.push(fromComment(c)))
       setTasks(list)
       setTasksErr('')
+      api.allHistory().then(setStatusLog).catch(() => {})
     } catch {
       setTasksErr('Could not load tasks. Check your connection and refresh the page.')
     }
@@ -257,13 +264,13 @@ function useStoreValue(me: Profile) {
 
   const fromCRow = (r: api.ContentRow): ContentEntry => ({
     id: r.id, kind: r.kind, title: r.title, client: r.client, format: r.format, platform: r.platform, author: r.author,
-    date: r.publish_date || '', status: normStatus(r.kind, r.status), body: r.body, links: r.links || [], ideaId: r.idea_id, label: r.label || '',
+    date: r.publish_date || '', status: normStatus(r.kind, r.status), body: r.body, links: r.links || [], ideaId: r.idea_id, label: r.label || '', createdAt: r.created_at,
     created: r.created_at ? iso(isoToOff(new Date(r.created_at).toLocaleDateString('en-CA'))) : '',
   })
   const toCRow = (c: Partial<ContentEntry>): Partial<api.ContentRow> => {
     const r: Partial<api.ContentRow> = {}
     for (const [k, v] of Object.entries(c)) {
-      if (k === 'id') continue
+      if (k === 'id' || k === 'created' || k === 'createdAt') continue
       if (k === 'date') r.publish_date = (v as string) || null
       else if (k === 'ideaId') r.idea_id = v as number | null
       else (r as Record<string, unknown>)[k] = v
@@ -357,6 +364,8 @@ function useStoreValue(me: Profile) {
         if (f === 'stage') { n.stage = v; n.status = statusOfStage(n.service, v) || n.status } else { n.status = v; n.stage = stageOf(n) }
         n.done = isDone(n) ? 0 : null
         patch = { status: n.status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}) }
+        // A new status replaces the old label (Needs attention, Next in line, ...).
+        if (api.tasksHaveLabel && n.label) { n.label = ''; patch.label = '' }
         linkRef.current.fromTask(n, n.status)
       } else if (f === 'service') {
         n.service = v
@@ -430,13 +439,13 @@ function useStoreValue(me: Profile) {
   }, [rawTasks, content, ui.viewer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Start a new task. From a client folder: for that client, and closing it returns to the folder. */
-  const newTask = useCallback(async (folderClient?: string) => {
+  const newTask = useCallback(async (folderClient?: string, back: 'content' | null = 'content') => {
     const { idByName } = namesRef.current
     // Filters on the Tasks tab are out of sight in a client folder, so they don't fill in the new task there.
     const person = folderClient === undefined ? ui.fPerson : ''
     const role = folderClient === undefined ? ui.fRole : ''
     const row = await api.createTask({
-      title: '', client: folderClient ?? ui.fClient, service: SERV[0],
+      title: '', client: folderClient ?? (ui.fClient === NO_CLIENT ? '' : ui.fClient), service: SERV[0],
       owner_id: assigner ? (idByName[person] || null) : me.id,
       assignee_role: assigner
         ? (role || (person && api.ROLES.includes(PEOPLE[person]) ? PEOPLE[person] : null))
@@ -445,8 +454,9 @@ function useStoreValue(me: Profile) {
     })
     const nt = fromRow(row)
     setTasks((l) => [nt, ...l])
-    set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id, ...(folderClient !== undefined ? { tab: 'tasks' as const, taskSub: 'list' as const, from: 'content' as const } : {}) }, true)
+    set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id, ...(folderClient !== undefined ? { tab: 'tasks' as const, taskSub: 'list' as const, from: back } : {}) }, true)
     window.scrollTo(0, 0)
+    return nt.id
   }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
 
   /** A task given to one person from elsewhere in the app (e.g. "write the copy" when an idea moves to copywriting). */
@@ -588,7 +598,7 @@ function useStoreValue(me: Profile) {
     me, full, assigner, calOwner, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
     tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
-    content, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
+    content, statusLog, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,
     punch, loadPunch, punchAction, attTick,

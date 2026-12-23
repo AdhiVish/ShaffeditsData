@@ -1,29 +1,18 @@
-// Tasks: filters and table, the task editor, and comments.
+// Tasks: the task editor and comments (the boards are in Board.tsx), and the table used in Content's client folders.
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { useRef, useState } from 'react'
-import { FOUNDER, ROLES, tasksHaveStage, tasksHaveTime } from '../supa'
+import { FOUNDER, ROLES, tasksHaveLabel, tasksHaveStage, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
-import { AssignedText, ClientInput, DueText, Opts, Pill, SavedFlash, TopBar } from './bits'
-import { ago, burstAt, cheer, iso, isDone, pipeFor, SERV, SERV_NEW, SERV_OLD, stageOf, STAT, statusMatch, toast } from './lib'
+import { dur, fromTask, labelFor } from './items'
+import Board from './Board'
+import { AssignedText, ClientInput, DueText, Pill, SavedFlash } from './bits'
+import { ago, burstAt, cheer, iso, isDone, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
 import { DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
 import { stopVoice, toggleVoice } from './voice'
 
 const MIC = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-
-function useFiltered() {
-  const { tasks, ui } = useStore()
-  const q = ui.q.toLowerCase()
-  return tasks.filter((t) =>
-    (!ui.fService || t.service === ui.fService) &&
-    (!ui.fPerson || t.owner === ui.fPerson) &&
-    (!ui.fRole || t.role === ui.fRole) &&
-    statusMatch(t, ui.fStatus) &&
-    (!ui.fClient || t.client === ui.fClient) &&
-    (!q || (t.title + t.client + t.service + t.owner + t.role + t.notes).toLowerCase().includes(q)),
-  ).sort((a, b) => (Number(isDone(a)) - Number(isDone(b))) || (a.due - b.due))
-}
 
 function CommentCount({ t }: { t: Task }) {
   const n = t.comments.length
@@ -64,37 +53,6 @@ export function TaskTable({ list, inFolder, empty }: { list: Task[]; inFolder?: 
         </AnimatePresence>
       </tbody>
     </table></div>
-  )
-}
-
-function TaskList() {
-  const { ui, set, assigner, PEOPLE, newTask } = useStore()
-  const clients = useClients()
-  const list = useFiltered()
-  const [adding, setAdding] = useState(false)
-  const on = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fClient || ui.fRole || ui.q)
-  const f = (k: 'fService' | 'fRole' | 'fPerson' | 'fClient' | 'fStatus') => ({ value: ui[k], onChange: (e: React.ChangeEvent<HTMLSelectElement>) => set({ [k]: e.target.value }) })
-  async function add() {
-    if (adding) return
-    setAdding(true)
-    try { await newTask() } catch { toast('Could not add the task. Check your connection and try again.') } finally { setAdding(false) }
-  }
-  return (
-    <>
-      <TopBar on={on} count={list.length} />
-      <div className="filters wk-filters">
-        <button className="btn" onClick={add} disabled={adding}>+ New task</button>
-        <input id="q" type="search" placeholder="Search task or client" value={ui.q} aria-label="Search" onChange={(e) => set({ q: e.target.value })} />
-        <select id="fService" aria-label="Service" {...f('fService')}><Opts list={[...new Set([...SERV_NEW, ...SERV_OLD])]} all="All services" /></select>
-        {assigner && <>
-          <select id="fRole" aria-label="Role" {...f('fRole')}><Opts list={ROLES} all="All roles" /></select>
-          <select id="fPerson" aria-label="Person" {...f('fPerson')}><Opts list={Object.keys(PEOPLE)} all="Everyone" /></select>
-        </>}
-        <select id="fClient" aria-label="Client" {...f('fClient')}><Opts list={clients} all="All clients" /></select>
-        <select id="fStatus" aria-label="Status" {...f('fStatus')}><Opts list={['Overdue', 'Open', 'Due today', 'Shared this week', ...STAT]} all="Any status" /></select>
-      </div>
-      <div id="tres"><TaskTable list={list} /></div>
-    </>
   )
 }
 
@@ -180,6 +138,45 @@ function Comments({ t }: { t: Task }) {
 export const REMINDERS: Array<[number, string]> = [[0, 'No reminder'], [10, '10 minutes before'], [30, '30 minutes before'], [60, '1 hour before'], [120, '2 hours before'], [1440, '1 day before']]
 export const fmtTime = (hm: string) => { const [h, m] = hm.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm') }
 
+/** Label picker. Completed, Delivered and Work in progress also move the status, so the two never disagree. */
+function LabelPick({ t, ed }: { t: Task; ed: boolean }) {
+  const { setTField } = useStore()
+  const [open, setOpen] = useState(false)
+  const now = labelFor(t.label, isDone(t), t.status)
+  function pick(name: string) {
+    setOpen(false)
+    if (name === now) return
+    const done = name === 'Completed' || name === 'Deliverables'
+    if (done && !isDone(t)) setTField('status', STAT[4])
+    else if (name === 'Work in progress' && t.status !== STAT[1]) setTField('status', STAT[1])
+    else if (!done && isDone(t) && name !== 'To be uploaded') setTField('status', STAT[0])
+    else if (!name && t.status === STAT[1]) setTField('status', STAT[0]) // In progress always shows as Work in progress
+    // The two labels that only repeat the status are not saved.
+    setTField('label', name === 'Completed' || name === 'Work in progress' ? '' : name)
+    if (done && !isDone(t)) toast(cheer(STAT[4], t.owner))
+  }
+  const dot = (n: string) => <i style={{ background: labelColor(n) || '#fff' }} aria-hidden="true" />
+  return (
+    <div className="tb-label">
+      <span className="tb-label-k" id="lblk">Label</span>
+      <button type="button" className="tb-opt" disabled={!ed} aria-expanded={open} aria-labelledby="lblk lblv" onClick={() => setOpen(!open)}>{dot(now)}<span id="lblv">{labelText(now) || 'No label'}</span><span aria-hidden="true">▾</span></button>
+      {open && <div className="tb-opts">{['', ...LABELS.map((l) => l.name)].map((n) => <button key={n} type="button" className="tb-opt" aria-pressed={n === now} onClick={(e) => { if ((n === 'Completed' || n === 'Deliverables') && !isDone(t)) burstAt(e.currentTarget); pick(n) }}>{dot(n)}{labelText(n) || 'No label'}{n === now ? ' ✓' : ''}</button>)}</div>}
+    </div>
+  )
+}
+
+/** How long the task has been open, when it was assigned and when it was finished. */
+function TimeTracking({ t }: { t: Task }) {
+  const { statusLog } = useStore()
+  const x = fromTask(t, () => '', statusLog)
+  const at = (ms: number) => new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+  return (
+    <div className="tb-track"><h3>Time tracking</h3>
+      <div className="tb-stats"><span><b>{dur(x.total)}</b>{x.done ? 'Total time' : 'Time so far'}</span><span><b>{at(x.from)}</b>Added</span><span><b>{x.end ? at(x.end) : 'Still open'}</b>Completed</span></div>
+    </div>
+  )
+}
+
 function TaskEditor({ t }: { t: Task }) {
   const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor, cal, postComment, names } = useStore()
   const [finishing, setFinishing] = useState(false)
@@ -254,7 +251,7 @@ function TaskEditor({ t }: { t: Task }) {
   return (
     <>
       <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={back}>{ui.from === 'content' ? '← ' + (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient || 'Content') : ui.from ? '← Back' : '← All tasks'}</button>
+        <button className="btn ghost" onClick={back}>{ui.from === 'content' ? '← ' + (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient || 'Content') : ui.from ? '← Back' : '← ' + (ui.fClient && ui.fClient !== NO_CLIENT ? ui.fClient : 'Tasks')}</button>
         <SavedFlash />
       </div>
       <div className="editor">
@@ -298,6 +295,7 @@ function TaskEditor({ t }: { t: Task }) {
           }}>{pipe.stages.map(([x]) => <option key={x}>{x}</option>)}</select></label>}
           <label>Status{field('status', STAT)}</label>
         </div>
+        {tasksHaveLabel && <LabelPick t={t} ed={ed} />}
         {tasksHaveTime && cal.ready && t.owner_id && (
           <p className={'cal-note' + (cal.ids.includes(t.owner_id) ? ' on' : '')}>
             {cal.ids.includes(t.owner_id)
@@ -315,6 +313,7 @@ function TaskEditor({ t }: { t: Task }) {
             </button>
           </div>
         )}
+        {!isNew && <TimeTracking t={t} />}
         <Comments t={t} />
         {canDelete && <div className="acts"><button className="btn ghost danger" disabled={deleting} onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete task'}</button></div>}
       </div>
@@ -330,7 +329,7 @@ export default function Tasks() {
   const last = useRef(t)
   if (here) last.current = t
   const show = here ? t : last.current
-  return show ? <TaskEditor t={show} /> : <TaskList />
+  return show ? <TaskEditor t={show} /> : <Board />
 }
 
 export { ArmedButton }

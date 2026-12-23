@@ -56,6 +56,15 @@ const contentRows: any[] = [
   C('ideation', 'Customer story carousel', 'Sample client B', 'Carousel', 'Brainstorm', 10, 'Before / after, three slides, quote at the end'),
   C('copy', 'Trainer spotlight reel script', 'Sample client A', 'Reel', 'Writing', 3, 'HOOK:\nMeet the coach who...'),
 ]
+// Colour labels, client logos and status history (25_workflow.sql, 26_task_board.sql).
+;['Needs attention', '', '', 'Next in line', '', 'Carried forward', 'To be uploaded'].forEach((l, i) => { tasks[i].label = l; tasks[i].created_at = new Date(Date.now() - (i + 2) * 30 * 36e5).toISOString() })
+tasks.forEach((t) => { t.label = t.label || ''; t.stage = null; t.content_id = null })
+tasks.unshift({ ...T('Write copy: Trainer spotlight reel script', 'Sample client A', 'Content', 'coordinator', 'Content & Social Media Coordinator', 'founder', 'In progress', 2), label: '', stage: 'Write copy', content_id: contentRows[2].id })
+const logos: any[] = []
+const history: any[] = []
+tasks.forEach((t) => { if (t.done_on) history.push({ id: nextId++, kind: 'task', item_id: t.id, from_status: null, to_status: 'To do', changed_by: null, changed_at: t.created_at }, { id: nextId++, kind: 'task', item_id: t.id, from_status: 'To do', to_status: 'Shared with client', changed_by: null, changed_at: new Date(t.done_on + 'T12:00').toISOString() }) })
+// ?demo-old: the database before 26_task_board.sql (no labels, logos or history).
+const OLD = new URLSearchParams(location.search).has('demo-old')
 const invites: any[] = []
 // Client calendars (11_client_calendar.sql).
 const calendars: any[] = []
@@ -158,6 +167,8 @@ function table(name: string): any[] {
   if (name === 'clients') return full(me()) ? clients : []
   if (name === 'profiles') return full(me()) ? people : people.filter((p) => p.id === meId())
   if (name === 'tasks') return tasks.filter(sees)
+  if (name === 'client_logos') return logos
+  if (name === 'status_history') return history
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
   if (name === 'content_entries') return contentRows
@@ -178,8 +189,9 @@ function from(name: string) {
   let one = false
   const filt: Array<[string, any]> = []
   const cmp: Array<(x: any) => boolean> = []
+  let cols = '', part: [number, number] | null = null
   const q: any = {
-    select: () => q, order: () => q, limit: () => q,
+    select: (c = '') => { cols = c; return q }, order: () => q, limit: () => q, range: (a: number, b: number) => { part = [a, b]; return q },
     eq: (k: string, v: any) => { filt.push([k, v]); return q },
     is: (k: string, v: any) => { filt.push([k, v]); return q },
     gte: (k: string, v: any) => { cmp.push((x) => x[k] >= v); return q },
@@ -188,6 +200,7 @@ function from(name: string) {
     maybeSingle: () => { one = true; return q }, single: () => { one = true; return q },
     upsert: (rows: any) => {
       if (name === 'client_drive') { const hit = clientDrive.find((x) => x.client_key === rows.client_key); if (hit) Object.assign(hit, rows); else clientDrive.push({ ...rows }); return q }
+      if (name === 'client_logos') { if (OLD) { op = 'denied'; return q } const hit = logos.find((x) => x.client_key === rows.client_key); if (hit) Object.assign(hit, rows); else logos.push({ ...rows }); return q }
       if (!calOwner()) { op = 'denied'; return q }
       for (const r of rows) {
         const hit = calItems.find((x) => x.calendar_id === r.calendar_id && x.month_no === r.month_no && x.week_no === r.week_no && x.slot === r.slot)
@@ -200,6 +213,7 @@ function from(name: string) {
     delete: () => { op = 'delete'; return q },
     then: (res: any, rej: any) => {
       let data: any
+      if (OLD && (name === 'client_logos' || name === 'status_history' || (name === 'tasks' && (/label/.test(cols) || (patch && 'label' in patch))))) return Promise.resolve({ data: null, error: { code: '42703', message: name === 'tasks' ? 'column tasks.label does not exist' : 'relation public.' + name + ' does not exist' } }).then(res, rej)
       if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {
         return Promise.resolve({ data: null, error: { message: 'new row violates row-level security policy' } }).then(res, rej)
       }
@@ -214,9 +228,11 @@ function from(name: string) {
         store(name).unshift(data)
       } else {
         const rows = table(name).filter((x) => filt.every(([k, v]) => x[k] === v) && cmp.every((f) => f(x)))
+        // Like the database trigger: every status change is kept.
+        if (op === 'update' && patch.status && (name === 'tasks' || name === 'content_entries')) rows.forEach((x) => { if (x.status !== patch.status) history.push({ id: nextId++, kind: name === 'tasks' ? 'task' : 'content', item_id: x.id, from_status: x.status, to_status: patch.status, changed_by: meId(), changed_at: new Date().toISOString() }) })
         if (op === 'update') rows.forEach((x) => Object.assign(x, patch, name === 'proposals' || name === 'clients' || name === 'leads' || name === 'hr_documents' ? { updated_at: new Date().toISOString() } : {}))
         if (op === 'delete') { const s = store(name); rows.forEach((x) => s.splice(s.indexOf(x), 1)) }
-        data = one ? rows[0] || null : rows
+        data = one ? rows[0] || null : part ? rows.slice(part[0], part[1] + 1) : rows
       }
       return Promise.resolve({ data, error: null }).then(res, rej)
     },

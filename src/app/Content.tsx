@@ -1,32 +1,19 @@
 // Content (a tab of Tasks & Content): one folder per client, holding all of that client's work.
 // It opens on the client cards; tap a client to see and add its tasks, ideas and copy.
 // The Content & Social Media Coordinator (and full access) edit; others read.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ContentEntry, Task } from '../types'
 import { TaskTable } from './Tasks'
 import { ClientInput, CPill, Opts, SavedFlash } from './bits'
-import { clientKey, listClientNames } from './clientData'
+import { inFolder, useClientFolders } from './items'
+import { clientKey } from './clientData'
 import { codeMonth, isAutoTitle, nextCode } from './contentCode'
 import * as api from '../supa'
-import { burstAt, cheer, COPY_DONE, CSTAT, fmtD, FORMATS, IDEA_DONE, iso, isDone, ISTAT, labelColor, LABELS, PLAT, TEMPLATE, toast, words } from './lib'
+import { burstAt, cheer, COPY_DONE, CSTAT, fmtD, FORMATS, IDEA_DONE, iso, isDone, ISTAT, labelColor, labelInk, LABELS, labelText, PLAT, TEMPLATE, toast, words } from './lib'
 import { ClientDrive, DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
 import '../styles/clients.css'
-
-/** Saved clients (Clients page) plus any client named in tasks or content, one per name. */
-function useClientFolders(): string[] {
-  const named = useClients()
-  const [saved, setSaved] = useState<string[]>([])
-  useEffect(() => { let on = true; listClientNames().then((n) => { if (on) setSaved(n) }); return () => { on = false } }, [])
-  return useMemo(() => {
-    const byKey = new Map<string, string>()
-    for (const n of [...saved, ...named]) { const k = clientKey(n); if (k && !byKey.has(k)) byKey.set(k, n.trim()) }
-    return [...byKey.values()].sort((a, b) => a.localeCompare(b))
-  }, [saved, named])
-}
-
-const inFolder = (x: { client: string }, folder: string) => (folder === NO_CLIENT ? !x.client.trim() : clientKey(x.client) === clientKey(folder))
 
 /** One card for an entry (used in a client's folder and in search results). */
 function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean }) {
@@ -34,9 +21,9 @@ function EntryCard({ x, showClient }: { x: ContentEntry; showClient?: boolean })
   const copy = x.kind === 'ideation' && x.status === IDEA_DONE ? content.find((y) => y.ideaId === x.id) : undefined
   const past = !!x.date && x.date < iso(0) && x.status !== IDEA_DONE && x.status !== COPY_DONE
   return (
-    <button className={'card' + (x.label ? ' labelled' : '')} style={x.label ? { '--lbl': labelColor(x.label) } as React.CSSProperties : undefined}
+    <button className={'card' + (x.label ? ' labelled' : '')} style={x.label ? { '--lbl': labelColor(x.label), '--lbli': labelInk(x.label) } as React.CSSProperties : undefined}
       onClick={() => { set({ editId: x.id, cDiv: x.kind, delArm: false }, true); window.scrollTo(0, 0) }}>
-      {x.label && <span className="lbl-chip">{x.label}</span>}
+      {x.label && <span className="lbl-chip">{labelText(x.label)}</span>}
       <div className="top"><span className="sub"><b>{x.format}</b> · {x.platform}</span><CPill s={x.status} /></div>
       <h3>{x.title || 'Untitled entry'}</h3>
       <div className="sub">{showClient ? (x.client || 'No client') + ' · ' : ''}{x.author} · <span className={'num' + (past ? ' late' : '')}>{fmtD(x.date)}{past ? ' (date passed)' : ''}</span>
@@ -186,12 +173,12 @@ function ContentList() {
         <select aria-label="Status" value={ui.cStatus} onChange={(e) => set({ cStatus: e.target.value })}><Opts list={isI ? ISTAT : CSTAT} all="Any status" /></select>
         <select aria-label="Label" value={lab} onChange={(e) => setLab(e.target.value)}>
           <option value="">Any label</option><option value="-">No label</option>
-          {LABELS.map((l) => <option key={l.name} value={l.name}>{l.name}</option>)}
+          {LABELS.map((l) => <option key={l.name} value={l.name}>{labelText(l.name)}</option>)}
         </select>
       </div>
       {mine.some((x) => x.label) && (
         <div className="lbl-legend">{LABELS.map((l) => (
-          <button key={l.name} className={'lbl-key' + (lab === l.name ? ' on' : '')} style={{ '--lbl': l.color } as React.CSSProperties} onClick={() => setLab(lab === l.name ? '' : l.name)}>{l.name}</button>
+          <button key={l.name} className={'lbl-key' + (lab === l.name ? ' on' : '')} style={{ '--lbl': l.color, '--lbli': labelInk(l.name) } as React.CSSProperties} onClick={() => setLab(lab === l.name ? '' : l.name)}>{labelText(l.name)}</button>
         ))}</div>
       )}
       <div id="cres"><div className="cards">
@@ -245,6 +232,16 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     burstAt(el)
     window.scrollTo(0, 0)
     toast('Ideation finalized. Copywriting is open' + (c.author ? ' for ' + c.author : '') + (assigner ? '. You can assign someone else below.' : '.'))
+  }
+
+  /** Convert to copywriting: the idea is finalized and its copy opens, ready to write. */
+  async function convert(btn: HTMLElement) {
+    let cp: ContentEntry
+    try { cp = await makeCopy(c.author) } catch { toast('Could not convert it. Check your connection and try again.'); return }
+    set({ cDiv: 'copy', editId: cp.id }, true)
+    window.scrollTo(0, 0)
+    toast('Idea finalized. This is its copywriting' + (c.author ? ', with ' + c.author + ' as the writer.' : '.'))
+    burstAt(btn)
   }
 
   async function toCopy(btn: HTMLElement) {
@@ -343,7 +340,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
 
   function del() {
     if (!ui.delArm) { set({ delArm: true }); return }
-    removeC(c.id).then(() => set({ editId: null, delArm: false }), () => toast('Could not delete it. Check your connection and try again.'))
+    removeC(c.id).then(closeEditor, () => toast('Could not delete it. Check your connection and try again.'))
   }
 
   const sel = (f: 'format' | 'platform' | 'author' | 'status', list: string[], onChange: (v: string, el: HTMLSelectElement) => void) => (
@@ -353,7 +350,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   return (
     <>
       <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={back}>← {ui.cClient ? (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient) : 'All clients'}</button>
+        <button className="btn ghost" onClick={back}>← {ui.from === 'tasks' ? (ui.fClient && ui.fClient !== NO_CLIENT ? ui.fClient : 'Tasks') : ui.cClient ? (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient) : 'All clients'}</button>
         <SavedFlash />
       </div>
       {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator and the content interns can edit content. You can read and copy it.</p>}
@@ -387,7 +384,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
               <i style={{ background: labelColor(c.label) || 'transparent' }} aria-hidden="true" />
               <select value={c.label} onChange={(e) => setCField('label', e.target.value)}>
                 <option value="">No label</option>
-                {LABELS.map((l) => <option key={l.name} value={l.name}>{l.name}</option>)}
+                {LABELS.map((l) => <option key={l.name} value={l.name}>{labelText(l.name)}</option>)}
               </select>
             </span></label>
           <label>Status<select value={c.status} onChange={(e) => {
@@ -424,6 +421,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
       {canEditC && (
         <div className="confirm-bar on-dark">
           {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
+          {isI && c.status !== IDEA_DONE && !copyOf && c.title.trim() && <button className="btn blue" disabled={finishing} onClick={(e) => { const b = e.currentTarget; setFinishing(true); convert(b).finally(() => setFinishing(false)) }}>✓ Convert to copywriting</button>}
           <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>{isNew ? (isI ? 'Add idea' : 'Add copy') : 'Save & close'}</button>
         </div>
       )}

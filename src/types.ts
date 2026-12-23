@@ -50,6 +50,8 @@ export interface TaskRow {
   stage?: string | null
   /** The copy a "Write copy" task is for (25_workflow.sql) */
   content_id?: number | null
+  /** Colour label (26_task_board.sql) */
+  label?: string
 }
 
 export interface CommentRow {
@@ -98,6 +100,10 @@ export interface Task {
   stage: string
   /** The copy this task is for, or null. */
   contentId: number | null
+  /** Colour label (lib.LABELS name) or ''. */
+  label: string
+  /** When it was added (timestamp). */
+  createdAt?: string
 }
 
 export type ContentKind = 'ideation' | 'copy'
@@ -119,4 +125,6 @@ export interface ContentEntry {
   label: string
   /** yyyy-mm-dd it was added ('' if not known). */
   created?: string
+  /** When it was added (timestamp). */
+  createdAt?: string
 }
