@@ -157,6 +157,16 @@ export const inFolder = (x: { client: string }, folder: string) => (folder === N
 
 // ---- client logos (26_task_board.sql): shared with the team; the first letter shows until one is added ----
 let logoCache: Record<string, string> = {}
+/** Logos that come with the app (public/brand/clients), by name without spaces; one uploaded by the team wins. */
+const BUILT_IN: Record<string, string> = { found47: 'found47', lspace: 'lspace', lspaceinteriors: 'lspace', shaffedits: 'shaffedits', nre: 'nre', newroyalenterprises: 'nre' }
+const builtIn = (client: string) => { const f = BUILT_IN[client.toLowerCase().replace(/[^a-z0-9]/g, '')]; return f ? import.meta.env.BASE_URL + 'brand/clients/' + f + '.png' : '' }
+/** True when what is drawn is mostly light, so it needs a black circle behind it. */
+function isLight(ctx: CanvasRenderingContext2D, size: number) {
+  const d = ctx.getImageData(0, 0, size, size).data
+  let sum = 0, n = 0
+  for (let i = 0; i < d.length; i += 4) { sum += (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) * d[i + 3]; n += d[i + 3] }
+  return n > 0 && sum / n > 150
+}
 export function useLogos() {
   const [logos, setLogos] = useState(logoCache)
   useEffect(() => { let on = true; api.listLogos().then((l) => { logoCache = l; if (on) setLogos(l) }).catch(() => {}); return () => { on = false } }, [])
@@ -167,14 +177,21 @@ export function useLogos() {
       const im = new Image()
       await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = url })
       const k = document.createElement('canvas'); k.width = k.height = 160
-      const q = Math.min(160 / im.width, 160 / im.height), w = im.width * q, h = im.height * q
       const ctx = k.getContext('2d')!
-      ctx.drawImage(im, (160 - w) / 2, (160 - h) / 2, w, h)
+      const fit = (q: number) => { const w = im.width * q, h = im.height * q; ctx.drawImage(im, (160 - w) / 2, (160 - h) / 2, w, h) }
+      fit(Math.min(160 / im.width, 160 / im.height))
+      const px = ctx.getImageData(0, 0, 160, 160).data, cx = Math.round(im.width * Math.min(160 / im.width, 160 / im.height) / 2) - 2, cy = Math.round(im.height * Math.min(160 / im.width, 160 / im.height) / 2) - 2
+      const solid = [[-cx, -cy], [cx, -cy], [-cx, cy], [cx, cy]].every(([x, y]) => px[((80 + y) * 160 + 80 + x) * 4 + 3] > 200)
+      if (!solid) { // a see-through logo: whole inside the circle, on whichever of black or white shows it
+        const light = isLight(ctx, 160)
+        ctx.fillStyle = light ? '#000' : '#fff'; ctx.fillRect(0, 0, 160, 160)
+        fit(140 / Math.hypot(im.width, im.height))
+      }
       const data = k.toDataURL('image/png')
       await api.saveLogo(clientKey(client), data)
       logoCache = { ...logoCache, [clientKey(client)]: data }
       setLogos(logoCache)
     } finally { URL.revokeObjectURL(url) }
   }
-  return { logoOf: (client: string) => logos[clientKey(client)] || '', setLogo }
+  return { logoOf: (client: string) => logos[clientKey(client)] || builtIn(client), setLogo }
 }
