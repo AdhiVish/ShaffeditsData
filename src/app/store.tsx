@@ -6,7 +6,7 @@ import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
 import { canSeeProposals } from './proposalData'
-import { NO_CLIENT, parsePath, pathFor, type AttSub, type ClientView, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
+import { NO_CLIENT, parsePath, pathFor, type AttSub, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
 
 export type { AttSub, Tab, TaskSub, TeamSub }
 
@@ -17,12 +17,13 @@ export interface UI {
   fService: string; fPerson: string; fStatus: string; fClient: string; fRole: string; fLabel: string; q: string
   /** Tasks: the role group that is open on a client board. */
   grp: string
-  cClient: string; cStatus: string; cFormat: string; cq: string
+  cClient: string
+  /** Tasks board: an exact idea or copy status (from an Overview or Team number). */
+  cStatus: string
   editId: number | null
   taskEdit: number | null
   delArm: boolean
   cDiv: ContentKind
-  cView: ClientView
   teamSub: TeamSub
   attSub: AttSub
   taskSub: TaskSub
@@ -39,9 +40,9 @@ export interface UI {
   anim: number
 }
 
-export const FILTERS_OFF = { fLabel: '', fService: '', fPerson: '', fStatus: '', fClient: '', fRole: '', q: '', cClient: '', cStatus: '', cFormat: '', cq: '' }
+export const FILTERS_OFF = { fLabel: '', fService: '', fPerson: '', fStatus: '', fClient: '', fRole: '', q: '', cClient: '', cStatus: '' }
 export type Filters = typeof FILTERS_OFF
-export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; cView?: ClientView; teamSub?: TeamSub; attSub?: AttSub; taskSub?: TaskSub }
+export type GoParams = Partial<Filters> & { open?: number; edit?: number; cDiv?: ContentKind; teamSub?: TeamSub; attSub?: AttSub; taskSub?: TaskSub }
 
 const CKEY = 'shaff-content-v4'
 function loadC(): ContentEntry[] {
@@ -83,7 +84,7 @@ function useStoreValue(me: Profile) {
   useEffect(() => {
     const path = pathFor(ui)
     if (path !== window.location.pathname) history.pushState(null, '', path + window.location.search)
-  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.cView, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient, ui.fClient, ui.ovTab]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.tab, ui.taskEdit, ui.editId, ui.cDiv, ui.teamSub, ui.attSub, ui.taskSub, ui.propId, ui.cliId, ui.leadId, ui.docId, ui.docSub, ui.cClient, ui.fClient, ui.ovTab]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setUI((s) => {
       const p = parsePath()
@@ -93,9 +94,8 @@ function useStoreValue(me: Profile) {
       if (p.ovTab === 'team' && !full) p.ovTab = 'today'
       if ((p.taskSub === 'load' || p.taskSub === 'perf') && !full) p.taskSub = 'list'
       if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
-      // Back from a task opened in a client folder: the folder is no longer "behind" anything.
       const moved = p.tab !== 'tasks' || p.fClient !== s.fClient || p.taskSub !== s.taskSub
-      return { ...s, ...(moved && p.taskEdit === null ? FILTERS_OFF : {}), ...p, from: s.from === 'content' || s.from === 'tasks' ? null : s.from, delArm: false, anim: s.anim + 1 }
+      return { ...s, ...(moved && p.taskEdit === null ? FILTERS_OFF : {}), ...p, from: s.from === 'tasks' ? null : s.from, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
@@ -336,9 +336,13 @@ function useStoreValue(me: Profile) {
   /** Drill down from a number or label to the matching list (or open one task/entry). */
   const go = useCallback((tab: Tab, p: GoParams = {}, keepFrom = true) => {
     const { open, edit, ...rest } = p
+    // Ideas and copy are listed on the Tasks board.
+    if (tab === 'content' && edit === undefined) {
+      tab = 'tasks'
+      if (rest.cDiv) rest.fService = rest.cDiv === 'copy' ? 'Copywriting' : 'Ideation'
+    }
     setUI((s) => ({
       ...s, ...FILTERS_OFF, ...rest, tab: tab === 'clients' && !calOwner ? 'overview' : tab,
-      cView: rest.cView ?? 'content',
       taskSub: rest.taskSub ?? (tab === 'tasks' ? 'list' : s.taskSub),
       taskEdit: open ?? null, editId: edit ?? null, delArm: false,
       from: keepFrom && (s.tab === 'overview' || s.tab === 'team') ? s.tab : null,
@@ -442,12 +446,11 @@ function useStoreValue(me: Profile) {
     }
   }, [rawTasks, content, ui.viewer]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** Start a new task. From a client folder: for that client, and closing it returns to the folder. */
-  const newTask = useCallback(async (folderClient?: string, back: 'content' | null = 'content') => {
+  /** Start a new task, for the given client or the one in the filters. */
+  const newTask = useCallback(async (folderClient?: string) => {
     const { idByName } = namesRef.current
-    // Filters on the Tasks tab are out of sight in a client folder, so they don't fill in the new task there.
-    const person = folderClient === undefined ? ui.fPerson : ''
-    const role = folderClient === undefined ? ui.fRole : ''
+    const person = ui.fPerson
+    const role = ui.fRole
     const row = await api.createTask({
       title: '', client: folderClient ?? (ui.fClient === NO_CLIENT ? '' : ui.fClient), service: SERV[0],
       owner_id: assigner ? (idByName[person] || null) : me.id,
@@ -458,7 +461,7 @@ function useStoreValue(me: Profile) {
     })
     const nt = fromRow(row)
     setTasks((l) => [nt, ...l])
-    set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id, ...(folderClient !== undefined ? { tab: 'tasks' as const, taskSub: 'list' as const, from: back } : {}) }, true)
+    set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id, ...(folderClient !== undefined ? { tab: 'tasks' as const, taskSub: 'list' as const, from: null } : {}) }, true)
     window.scrollTo(0, 0)
     return nt.id
   }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
@@ -481,7 +484,12 @@ function useStoreValue(me: Profile) {
   const closeEditor = useCallback(() => {
     const from = uiRef.current.from
     if (from) { setUI((s) => ({ ...s, tab: from, taskEdit: null, editId: null, delArm: false, fresh: null, from: null, anim: s.anim + 1 })); window.scrollTo(0, 0); return }
-    setUI((s) => ({ ...s, taskEdit: null, editId: null, delArm: false, fresh: null, anim: s.anim + 1 }))
+    setUI((s) => {
+      // An idea or copy opened from its own address: back to that client's board.
+      const c = s.tab === 'content' ? contentRef.current.find((x) => x.id === s.editId) : undefined
+      const board = s.tab === 'content' ? { tab: 'tasks' as const, taskSub: 'list' as const, fClient: s.cClient || (c ? c.client.trim() || NO_CLIENT : '') } : {}
+      return { ...s, ...board, taskEdit: null, editId: null, delArm: false, fresh: null, anim: s.anim + 1 }
+    })
     window.scrollTo(0, 0)
   }, [])
 
@@ -515,8 +523,7 @@ function useStoreValue(me: Profile) {
     await api.deleteTask(id)
     syncSoon('task', id, 0)
     setTasks((l) => l.filter((x) => x.id !== id))
-    const inFolder = uiRef.current.from === 'content' // opened from a client folder: go back there
-    set({ taskEdit: null, delArm: false, fresh: null, ...(inFolder ? { tab: 'content' as const, from: null } : {}) }, true)
+    set({ taskEdit: null, delArm: false, fresh: null }, true)
     if (msg) toast(msg)
   }, [set])
 

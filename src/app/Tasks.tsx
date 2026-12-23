@@ -1,11 +1,11 @@
-// Tasks: the task editor and comments (the boards are in Board.tsx), and the table used in Content's client folders.
-import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+// Tasks: the task editor and comments (the boards are in Board.tsx).
+import { useIsPresent } from 'motion/react'
 import { useRef, useState } from 'react'
 import { FOUNDER, ROLES, tasksHaveLabel, tasksHaveStage, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
 import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
-import { AssignedText, ClientInput, DueText, Pill, SavedFlash } from './bits'
+import { ClientInput, SavedFlash } from './bits'
 import { ago, burstAt, cheer, iso, isDone, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
 import { DriveAttachments } from './Drive'
 import { NO_CLIENT } from './nav'
@@ -13,48 +13,6 @@ import { useClients, useStore } from './store'
 import { stopVoice, toggleVoice } from './voice'
 
 const MIC = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-
-function CommentCount({ t }: { t: Task }) {
-  const n = t.comments.length
-  if (!n) return null
-  return <span className="cc" title={n + ' comment' + (n === 1 ? '' : 's')}><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H8l-5 4z" fill="currentColor" /></svg>{n}</span>
-}
-
-/** The task table. inFolder = shown inside a client folder: no client column, and closing a task returns there. */
-export function TaskTable({ list, inFolder, empty }: { list: Task[]; inFolder?: boolean; empty?: string }) {
-  const { tasks, canEditT, set, setStatus } = useStore()
-  return (
-    <div className={'tbl tbl-tasks' + (inFolder ? ' tbl-folder' : '')}><table>
-      <thead><tr><th>Task</th><th>Client</th><th>Service</th><th>Assigned to</th><th>Due</th><th>Status</th></tr></thead>
-      <tbody>
-        <AnimatePresence initial={false}>
-        {list.length ? list.map((t) => {
-          const can = canEditT(t)
-          // Rows glide to their new place when filters or statuses change the order.
-          return (
-            <motion.tr key={t.id} layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, layout: { type: 'spring', stiffness: 500, damping: 42 } }}>
-              <td><button className="lnk" onClick={() => { set({ taskEdit: t.id, delArm: false, ...(inFolder ? { tab: 'tasks' as const, taskSub: 'list' as const, from: 'content' as const } : {}) }, true); window.scrollTo(0, 0) }}>{t.title || 'Untitled task'}<span className="ed">{can ? 'Edit' : 'View'}</span><CommentCount t={t} /></button></td>
-              <td>{t.client}</td>
-              <td>{t.service}</td>
-              <td><AssignedText t={t} /></td>
-              <td className="num"><DueText t={t} /></td>
-              <td>{can ? (
-                <select className="st" value={t.status} aria-label={'Status of ' + t.title} onChange={(e) => {
-                  const el = e.target
-                  const was = t.status
-                  setStatus(t.id, el.value)
-                  toast(cheer(el.value, t.owner))
-                  if (el.value === STAT[4] && was !== el.value) burstAt(el)
-                }}>{STAT.map((x) => <option key={x}>{x}</option>)}</select>
-              ) : <Pill s={t.status} />}</td>
-            </motion.tr>
-          )
-        }) : <motion.tr key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }}><td colSpan={6} className="empty">{empty ? empty : tasks.length ? 'No tasks match these filters.' : 'No tasks yet. Tap + New task to add one.'}</td></motion.tr>}
-        </AnimatePresence>
-      </tbody>
-    </table></div>
-  )
-}
 
 /** Comment box with voice typing. Uncontrolled, so dictation can write into it. */
 function Composer({ id, ph, onPost }: { id: string; ph: string; onPost: (text: string) => Promise<void> }) {
@@ -251,7 +209,7 @@ function TaskEditor({ t }: { t: Task }) {
   return (
     <>
       <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={back}>{ui.from === 'content' ? '← ' + (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient || 'Content') : ui.from ? '← Back' : '← ' + (ui.fClient && ui.fClient !== NO_CLIENT ? ui.fClient : 'Tasks')}</button>
+        <button className="btn ghost" onClick={back}>{ui.from ? '← Back' : '← ' + (ui.fClient && ui.fClient !== NO_CLIENT ? ui.fClient : 'Tasks')}</button>
         <SavedFlash />
       </div>
       <div className="editor">

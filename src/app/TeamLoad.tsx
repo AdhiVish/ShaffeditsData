@@ -180,10 +180,10 @@ export default function TeamLoad({ L, people }: { L: Task[]; people: string[] })
 
       <div className="tl-stats">
         <Stat k="Ideation tasks" n={ideas.length} icon={ICON.idea} tab="content" p={{ cDiv: 'ideation' }} />
-        <Stat k="Ideation open" n={iOpen.length} icon={ICON.open} tone="lime" tab="content" p={{ cDiv: 'ideation' }} />
+        <Stat k="Ideation open" n={iOpen.length} icon={ICON.open} tone="lime" tab="content" p={{ cDiv: 'ideation', fStatus: 'Open' }} />
         <Stat k="Ideation completed" n={ideas.length - iOpen.length} icon={ICON.done} tab="content" p={{ cDiv: 'ideation', cStatus: IDEA_DONE }} />
         <Stat k="Copywriting tasks" n={copies.length} icon={ICON.copy} tab="content" p={{ cDiv: 'copy' }} />
-        <Stat k="Copywriting open" n={cOpen.length} icon={ICON.open} tone="blue" tab="content" p={{ cDiv: 'copy' }} />
+        <Stat k="Copywriting open" n={cOpen.length} icon={ICON.open} tone="blue" tab="content" p={{ cDiv: 'copy', fStatus: 'Open' }} />
         <Stat k="Copywriting completed" n={copies.length - cOpen.length} icon={ICON.done} tab="content" p={{ cDiv: 'copy', cStatus: COPY_DONE }} />
       </div>
 

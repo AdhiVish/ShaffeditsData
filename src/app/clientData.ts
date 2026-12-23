@@ -166,7 +166,7 @@ export async function hideClient(name: string, existing: Client | null): Promise
   return fix(r.data as unknown as Client)
 }
 
-// ---- client names for the Content page (everyone) ----
+// ---- client names for the Tasks page (everyone) ----
 /** Names of saved clients that are not deleted. Everyone approved can read them through
  *  client_names() (16_client_names.sql). Before that is run: full access reads the table itself,
  *  everyone else gets [] (Content then shows the clients named in tasks and content). */

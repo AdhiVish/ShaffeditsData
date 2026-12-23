@@ -11,8 +11,6 @@ const ATT_PAGES: AttSub[] = ['calendars', 'requests', 'me', 'leave']
 export type TeamSub = 'people' | 'approvals' | 'activity'
 /** Tasks tab: the client boards, team load, performance (full access) or meetings. */
 export type TaskSub = 'list' | 'load' | 'perf' | 'meetings'
-/** What a client folder shows: ideas and copy, or that client's tasks. */
-export type ClientView = 'content' | 'tasks'
 /** Documents (HR letters): dashboard, saved list, settings. */
 export type DocSub = 'home' | 'saved' | 'settings'
 /** Overview views: Today (default), Planner, Pipeline, Team. */
@@ -36,16 +34,14 @@ export interface Place {
   /** Open HR document (Documents page), or null. */
   docId: number | null
   docSub: DocSub
-  /** Inside a client folder: their tasks, or their ideas and copy (cDiv). */
-  cView: ClientView
-  /** Content: the client folder that is open ('' = the client cards, NO_CLIENT = entries without a client). */
+  /** The client of the idea or copy that is open ('content' is only its editor; the list is the Tasks board). */
   cClient: string
   /** Tasks: the client board that is open ('' = the client logos, NO_CLIENT = work without a client). */
   fClient: string
   ovTab: OvTab
 }
 
-/** Content folder for entries that have no client. */
+/** Stands for work that has no client. */
 export const NO_CLIENT = '-'
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
@@ -57,7 +53,7 @@ export function pathFor(p: Place): string {
   let s = ''
   if (p.tab === 'overview') s = p.ovTab === 'today' ? '' : 'overview/' + p.ovTab
   else if (p.tab === 'tasks') s = 'tasks' + (p.taskSub === 'meetings' ? '/meetings' : p.taskSub === 'load' ? '/team-load' : p.taskSub === 'perf' ? '/performance' : p.taskEdit !== null ? '/' + p.taskEdit : p.fClient ? '/client/' + encodeURIComponent(p.fClient) : '')
-  else if (p.tab === 'content') s = 'content/' + (p.cClient ? 'client/' + encodeURIComponent(p.cClient) + '/' : '') + (p.cClient && p.cView === 'tasks' && p.editId === null ? 'tasks' : p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
+  else if (p.tab === 'content') s = 'content/' + (p.cClient ? 'client/' + encodeURIComponent(p.cClient) + '/' : '') + (p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
   else if (p.tab === 'business') s = 'business'
   else if (p.tab === 'leads') s = 'leads' + (p.leadId !== null ? '/' + p.leadId : '')
   else if (p.tab === 'clientList') s = 'clients' + (p.cliId !== null ? '/' + p.cliId : '')
@@ -72,7 +68,7 @@ export function pathFor(p: Place): string {
 export function parsePath(path = window.location.pathname): Place {
   const parts = path.slice(BASE.length).replace(/^\/+|\/+$/g, '').split('/')
   const num = (x?: string) => (x && /^\d+$/.test(x) ? +x : null)
-  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list', propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', cView: 'content', cClient: '', fClient: '', ovTab: 'today' }
+  const place: Place = { tab: 'overview', taskEdit: null, editId: null, cDiv: 'ideation', teamSub: 'people', attSub: 'today', taskSub: 'list', propId: null, cliId: null, leadId: null, docId: null, docSub: 'home', cClient: '', fClient: '', ovTab: 'today' }
   if (parts[0] === 'overview') place.ovTab = OV_TABS.includes(parts[1] as OvTab) ? (parts[1] as OvTab) : 'today'
   else if (parts[0] === 'tasks') { place.tab = 'tasks'; if (parts[1] === 'meetings') place.taskSub = 'meetings'; else if (parts[1] === 'team-load') place.taskSub = 'load'; else if (parts[1] === 'performance') place.taskSub = 'perf'; else if (parts[1] === 'client' && parts[2]) { try { place.fClient = decodeURIComponent(parts[2]) } catch { /* bad address: the logos */ } } else place.taskEdit = num(parts[1]) }
   else if (parts[0] === 'meetings') { place.tab = 'tasks'; place.taskSub = 'meetings' }
@@ -82,12 +78,13 @@ export function parsePath(path = window.location.pathname): Place {
   else if (parts[0] === 'client-calendar' || (parts[0] === 'content' && parts[1] === 'calendar')) place.tab = 'clients' // old address too
   else if (parts[0] === 'content') {
     place.tab = 'content'
-    // content/client/<name>/ideas/12: inside one client's folder
+    // content/ideas/12 or content/client/<name>/ideas/12: one idea or copy, open for editing
     let i = 1
     if (parts[1] === 'client' && parts[2]) { try { place.cClient = decodeURIComponent(parts[2]) } catch { place.cClient = '' } i = 3 }
-    if (place.cClient && parts[i] === 'tasks') place.cView = 'tasks' // content/client/<name>/tasks
     place.cDiv = parts[i] === 'copy' ? 'copy' : 'ideation'
     place.editId = num(parts[i + 1])
+    // Old addresses of the Content page (removed): that client's Tasks board, or all clients.
+    if (place.editId === null) { place.tab = 'tasks'; place.fClient = place.cClient; place.cClient = '' }
   } else if (parts[0] === 'attendance') {
     place.tab = 'attendance'
     place.attSub = ATT_PAGES.includes(parts[1] as AttSub) ? (parts[1] as AttSub) : 'today'

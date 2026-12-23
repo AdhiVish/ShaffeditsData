@@ -43,7 +43,7 @@ export const sb = createClient(config.supabaseUrl, config.supabaseKey, {
 })
 
 // Agency roles: the same titles as the team on the website. Keep in sync with supabase/15_website_roles.sql.
-//   FULL: see and manage everything. ASSIGNERS: can give tasks to anyone. CONTENT_EDITORS: edit the Content tab.
+//   FULL: see and manage everything. ASSIGNERS: can give tasks to anyone. CONTENT_EDITORS: edit ideas and copy.
 //   SIGNUP_ROLES: what people can pick themselves on Create account (only roles that receive tasks).
 //   ROLES: what full access can give someone (the Founder title comes only from an owner email).
 // Whole titles only: "Web Developer & Paid Social Intern" must never count as the full-access title.
@@ -283,7 +283,7 @@ export async function myOpenPunch(userId: string) {
   return { open: a, status: s }
 }
 
-// Content tab (supabase/07_content.sql). Everyone approved reads; Content Manager + full access edit.
+// Ideas and copy (supabase/07_content.sql). Everyone approved reads; Content Manager + full access edit.
 export interface ContentRow {
   id: number; kind: 'ideation' | 'copy'; title: string; client: string; format: string; platform: string; author: string
   publish_date: string | null; status: string; body: string; links: string[]; idea_id: number | null; label?: string; created_at?: string

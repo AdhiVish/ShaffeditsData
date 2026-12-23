@@ -2,10 +2,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ROLES } from '../supa'
 import { byPriority, dur, inFolder, useClientFolders, useItems, useLogos, type Item } from './items'
+import { clientKey } from './clientData'
 import { nextCode } from './contentCode'
-import { ago, fmt, FORMATS, ISTAT, labelColor, labelInk, LABELS, labelText, RM, SERV_NEW, SERV_OLD, STAT, toast } from './lib'
+import { ClientDrive } from './Drive'
+import { ago, CSTAT, fmt, FORMATS, ISTAT, labelColor, labelInk, LABELS, labelText, RM, SERV_NEW, SERV_OLD, STAT, TEMPLATE, toast } from './lib'
 import { NO_CLIENT } from './nav'
 import { useStore } from './store'
+
+/** Ideas and copy can be picked in the service filter. */
+const KINDS = ['Ideation', 'Copywriting']
 
 // ---- the little badge in the corner of a note ----
 const ART: Record<string, string> = {
@@ -122,9 +127,9 @@ function Logo({ name, src }: { name: string; src: string }) {
 export default function Board() {
   const { ui, set, go, resetFilters, newTask, assigner, PEOPLE, content, canEditC, createC, ownerName } = useStore()
   const folder = ui.fClient
-  const filtering = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fRole || ui.fLabel || ui.q)
+  const filtering = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fRole || ui.fLabel || ui.cStatus || ui.q)
   // Opened from a number on Overview: show exactly the tasks that were counted there.
-  const items = useItems(!folder && ui.from === 'overview')
+  const items = useItems(!folder && ui.from === 'overview' && !KINDS.includes(ui.fService))
   const folders = useClientFolders()
   const { logoOf, setLogo } = useLogos()
   const [busy, setBusy] = useState(false)
@@ -135,7 +140,7 @@ export default function Board() {
 
   const q = ui.q.trim().toLowerCase()
   const list = items.filter((x) =>
-    (!folder || inFolder(x, folder)) && (!ui.fService || x.service === ui.fService) && (!ui.fRole || x.role === ui.fRole) && (!ui.fPerson || x.person === ui.fPerson) &&
+    (!folder || inFolder(x, folder)) && (!ui.fService || x.service === ui.fService || x.type === ui.fService) && (!ui.cStatus || (x.kind !== 'task' && x.status === ui.cStatus)) && (!ui.fRole || x.role === ui.fRole) && (!ui.fPerson || x.person === ui.fPerson) &&
     (!ui.fLabel || x.label === ui.fLabel) && (!q || (x.title + ' ' + x.client + ' ' + x.type + ' ' + x.person + ' ' + x.role).toLowerCase().includes(q)) &&
     (!ui.fStatus || (ui.fStatus === 'Overdue' ? x.late : ui.fStatus === 'Open' ? !x.done : ui.fStatus === 'Due today' ? !x.done && x.due === 0
       : ui.fStatus === 'Shared this week' ? x.done && !!x.end && Date.now() - x.end < 7 * 864e5 : x.std === ui.fStatus)),
@@ -152,7 +157,7 @@ export default function Board() {
     opened = { key: x.key, y: window.scrollY }
     if (!RM) flipOpen(el)
     if (x.kind === 'task') set({ taskEdit: x.id, delArm: false }, true)
-    else set({ tab: 'content', editId: x.id, cDiv: x.kind, cView: 'content', cClient: folder || x.client || NO_CLIENT, delArm: false, from: 'tasks' }, true)
+    else set({ tab: 'content', editId: x.id, cDiv: x.kind, cClient: folder || x.client || NO_CLIENT, delArm: false, from: 'tasks' }, true)
     window.scrollTo(0, 0)
   }
 
@@ -178,13 +183,13 @@ export default function Board() {
     setBusy(true)
     try { opened = { key: await f(), y: window.scrollY } } catch { toast('Could not add it. Check your connection and try again.') } finally { setBusy(false) }
   }
-  const addTask = () => run(async () => 't' + (await newTask(client, null)))
-  const addIdea = () => run(async () => {
+  const addTask = () => run(async () => 't' + (await newTask(client)))
+  const addEntry = (kind: 'ideation' | 'copy') => run(async () => {
     const e = await createC({
-      kind: 'ideation', title: nextCode(content, client, FORMATS[0]), client, format: FORMATS[0], platform: 'Instagram', author: ui.viewer === 'Owner' ? ownerName : ui.viewer,
-      date: '', status: ISTAT[0], body: '', links: [], ideaId: null, label: '',
+      kind, title: nextCode(content, client, FORMATS[0]), client, format: FORMATS[0], platform: 'Instagram', author: ui.viewer === 'Owner' ? ownerName : ui.viewer,
+      date: '', status: kind === 'copy' ? CSTAT[0] : ISTAT[0], body: kind === 'copy' ? TEMPLATE[FORMATS[0]] : '', links: [], ideaId: null, label: '',
     })
-    set({ tab: 'content', editId: e.id, cDiv: 'ideation', cView: 'content', cClient: folder, fresh: 'c' + e.id, from: 'tasks' }, true)
+    set({ tab: 'content', editId: e.id, cDiv: kind, cClient: folder, fresh: 'c' + e.id, from: 'tasks' }, true)
     window.scrollTo(0, 0)
     return 'c' + e.id
   })
@@ -193,9 +198,11 @@ export default function Board() {
     try { await setLogo(label, f); toast('Logo saved for the whole team.') }
     catch (e) { toast(/client_logos/.test(String((e as Error)?.message)) ? 'Logos need the database step 26_task_board.sql first.' : 'Could not save that logo. Try a PNG or JPG.') }
   }
+  // The status box also shows an idea or copy status picked from Overview or Team.
+  const val = (k: 'fService' | 'fRole' | 'fPerson' | 'fStatus') => (k === 'fStatus' && ui.cStatus) || ui[k]
   const pick = (k: 'fService' | 'fRole' | 'fPerson' | 'fStatus', name: string, first: string, opts: string[]) => (
-    <select aria-label={name} value={ui[k]} className={ui[k] ? 'set' : undefined} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setShut([]); set({ [k]: e.target.value }) }}>
-      <option value="">{first}</option>{[...new Set([...opts, ...(ui[k] ? [ui[k]] : [])])].map((o) => <option key={o}>{o}</option>)}
+    <select aria-label={name} value={val(k)} className={val(k) ? 'set' : undefined} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setShut([]); set({ [k]: e.target.value, ...(k === 'fStatus' ? { cStatus: '' } : {}) }) }}>
+      <option value="">{first}</option>{[...new Set([...opts, ...(val(k) ? [val(k)] : [])])].map((o) => <option key={o}>{o}</option>)}
     </select>
   )
   // The keys keep the cursor in the box when typing swaps the client logos for results.
@@ -204,7 +211,7 @@ export default function Board() {
   const board = (
     <>
       <div className={'tb-filters' + (assigner ? '' : ' two')}>
-        {pick('fService', 'Service', 'All services', [...SERV_NEW, ...SERV_OLD])}
+        {pick('fService', 'Service', 'All services', [...SERV_NEW, ...KINDS, ...SERV_OLD])}
         {assigner && pick('fRole', 'Role', 'All roles', ROLES)}
         {assigner && pick('fPerson', 'Person', 'Everyone', [...new Set([...Object.keys(PEOPLE), ...content.map((c) => c.author).filter(Boolean)])])}
         {pick('fStatus', 'Status', 'Any status', ['Open', 'Overdue', 'Due today', ...STAT])}
@@ -242,10 +249,11 @@ export default function Board() {
       </div>}
       <div key="add" className="tb-row tb-add">
         <button type="button" className="btn" disabled={busy} onClick={addTask}>+ New task</button>
-        {canEditC && folder && <button type="button" className="btn ghost" disabled={busy} onClick={addIdea}>+ New idea</button>}
+        {canEditC && folder && <><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('ideation')}>+ New idea</button><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('copy')}>+ New copy</button></>}
         {search}
       </div>
       {board}
+      {folder && folder !== NO_CLIENT && <div className="ct-drive"><ClientDrive clientKey={clientKey(label)} clientName={label} canEdit={canEditC} /></div>}
     </div>
   )
 

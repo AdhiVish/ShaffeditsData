@@ -42,7 +42,7 @@ import { initVoice, stopVoice } from './voice'
 const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'overview', label: 'Overview', icon: <IconHome /> },
   { tab: 'business', label: 'Business', icon: <IconChart /> },
-  { tab: 'tasks', label: 'Tasks & Content', icon: <IconTasks /> }, // also covers the 'content' tab
+  { tab: 'tasks', label: 'Tasks', icon: <IconTasks /> }, // also covers an open idea or copy ('content')
   { tab: 'leads', label: 'Leads', icon: <IconLeads /> },
   { tab: 'clientList', label: 'Clients', icon: <IconClients /> },
   { tab: 'clients', label: 'Client calendar', icon: <IconClientCal /> },
@@ -53,7 +53,7 @@ const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
 ]
 /** Tasks, Content and Meetings are one section with three tabs. */
 const isWork = (t: Tab) => t === 'tasks' || t === 'content'
-const WORK_SUBS = [['list', 'Tasks'], ['load', 'Team load'], ['perf', 'Performance'], ['content', 'Content'], ['meetings', 'Meetings']] as const
+const WORK_SUBS = [['list', 'Tasks'], ['load', 'Team load'], ['perf', 'Performance'], ['meetings', 'Meetings']] as const
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
 const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
 const ATT_TEAM: Array<[AttSub, string]> = [['me', 'My attendance'], ['leave', 'Leave']]
@@ -212,11 +212,10 @@ function App() {
   const dir = ORDER.indexOf(ui.tab) - ORDER.indexOf(prevTab.current)
   useEffect(() => { prevTab.current = ui.tab }, [ui.tab])
   const detail = (ui.tab === 'tasks' && ui.taskEdit !== null) || (ui.tab === 'content' && ui.editId !== null) || (ui.tab === 'proposals' && ui.propId !== null) || (ui.tab === 'clientList' && ui.cliId !== null) || (ui.tab === 'leads' && ui.leadId !== null) || (ui.tab === 'documents' && ui.docId !== null)
-  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub + (ui.taskEdit === null ? ui.fClient : '') : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? (ui.cClient && ui.cView === 'tasks' ? 'tasks' : ui.cDiv) : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
-  const workSub = ui.tab === 'content' ? 'content' : ui.taskSub
+  const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub + (ui.taskEdit === null ? ui.fClient : '') : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : isWork(ui.tab) ? 'Tasks & Content' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : isWork(ui.tab) ? 'Tasks' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
@@ -288,12 +287,10 @@ function App() {
           )}
 
           {isWork(ui.tab) && ready && !detail && (
-            <div className="subnav" role="tablist" aria-label="Tasks and content pages">
+            <div className="subnav" role="tablist" aria-label="Tasks pages">
               {WORK_SUBS.filter(([k]) => full || (k !== 'load' && k !== 'perf')).map(([k, label]) => (
-                <button key={k} role="tab" aria-selected={workSub === k} onClick={() => set(k === 'content'
-                  ? { tab: 'content', cClient: '', cView: 'content', cStatus: '', cFormat: '', cq: '', from: null }
-                  : { ...FILTERS_OFF, tab: 'tasks', taskSub: k, from: null }, true)}>
-                  {workSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
+                <button key={k} role="tab" aria-selected={ui.taskSub === k} onClick={() => set({ ...FILTERS_OFF, tab: 'tasks', taskSub: k, from: null }, true)}>
+                  {ui.taskSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
                   <span className="sub-l">{label}</span>
                 </button>
               ))}

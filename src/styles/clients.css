@@ -59,13 +59,6 @@
 }
 .cl-del:hover, .cl-del:focus-visible { color: var(--bad); border-color: currentColor; background: #fff3f2; }
 
-/* Content page: one folder card per client, and the open client's name above its ideas and copy */
-.ct-folder { text-align: left; cursor: pointer; }
-.ct-folder:active { transform: scale(.985); }
-.ct-head { display: flex; align-items: center; gap: 12px; margin: 2px 0 14px; }
-.ct-head h2 { margin: 0; font-size: clamp(22px, 3.4vw, 28px); overflow-wrap: anywhere; }
-.ct-head .cl-av { background: var(--lime); color: #000; }
-
 /* Leads: stage filter and closed leads */
 .ld-stages { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .ld-stages button {
@@ -81,22 +74,10 @@
 .ld-closed { opacity: .72; }
 .ld-editor .fields label .sub { font-weight: 500; }
 
-/* Tasks & Content: one toolbar for tasks, ideas and copy, and a client folder with all three */
-@media (min-width: 720px) {
-  .wk-filters select { flex: 0 1 146px; width: 146px; text-overflow: ellipsis; }
-}
-.seg-div { width: 1px; height: 26px; background: #2b2f37; margin: 0 4px; }
-[data-theme="light"] .seg-div { background: #cdd1db; }
+/* A client's Drive folder, under their board */
 .ct-drive { margin-top: 18px; }
 .cl-counts .late { font-weight: 700; }
-.tbl-folder th:nth-child(2), .tbl-folder td:nth-child(2) { display: none; }
 @media (max-width: 719px) {
-  .tbl-folder td:nth-child(3)::before { content: none; }
-  .seg-div, .wk-seg .arrow { display: none; }
-  .wk-seg { flex-wrap: nowrap; gap: 6px; }
-  .wk-seg button { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 10px 6px; font-size: 13px; white-space: nowrap; }
-  .wk-seg button b { padding: 1px 6px; }
-  .wk-filters select { flex: 1 1 calc(50% - 4px); width: 0; text-overflow: ellipsis; }
   .top-title.long { font-size: clamp(15px, calc(8vw - 11.2px), 24px); white-space: nowrap; }
   /* Task cards: details on one line, due date and status always on the next */
   .tbl-tasks td:nth-child(2), .tbl-tasks td:nth-child(3), .tbl-tasks td:nth-child(4) { align-self: flex-start; }
