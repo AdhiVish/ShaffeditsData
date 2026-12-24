@@ -11,6 +11,9 @@ import { addClient, blankClient, CLIENT_STATUS, clientKey, clientsMode, deleteCl
 import { whoText, isDone, SERV, toast } from './lib'
 import { listProposals, periodDate, type Proposal } from './proposalData'
 import { ClientDrive } from './Drive'
+import { LogoButton } from './ClientLogo'
+import { saveClientLogo, useLogos } from './items'
+import LogoCropper from './LogoCropper'
 import { useStore } from './store'
 
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 })
@@ -32,6 +35,9 @@ export default function Clients() {
   /** A new client being filled in, not saved yet. */
   const [draft, setDraft] = useState<ClientFields | null>(null)
   const [q, setQ] = useState('')
+  /** The client whose logo is being chosen from its card. */
+  const [logoFor, setLogoFor] = useState('')
+  const { logoOf } = useLogos()
   const [fStatus, setFStatus] = useState('')
   /** Names deleted in this browser only (until 14_clients_hidden.sql is run). */
   const [hid, setHid] = useState(hiddenHere)
@@ -131,6 +137,7 @@ export default function Clients() {
 
   return (
     <div className="cl-list">
+      {logoFor && <LogoCropper name={logoFor} onClose={() => setLogoFor('')} onSave={async (d) => { await saveClientLogo(logoFor, d); setLogoFor(''); toast('Logo saved for the whole team.') }} />}
       <div className="pp-list-head">
         <div>
           <h2>Clients</h2>
@@ -165,7 +172,7 @@ export default function Clients() {
               onClick={() => (c ? open(c.id) : setDraft(blankClient(r.name)))}
               onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) (c ? open(c.id) : setDraft(blankClient(r.name))) }}>
               <div className="top">
-                <span className="cl-av" aria-hidden="true">{r.name.charAt(0).toUpperCase()}</span>
+                <LogoButton name={r.name} size={56} has={!!logoOf(r.name)} onClick={() => setLogoFor(r.name)} />
                 <span className="cl-top-r">
                   {c ? <span className={'tag ' + (STATUS_TAG[c.status] || 'st0')}>{c.status}</span> : <span className="tag cl-new">Not saved</span>}
                   <button className="cl-del" aria-label={'Delete ' + r.name} title="Delete client" onClick={(e) => { e.stopPropagation(); remove(r) }}>
@@ -199,15 +206,25 @@ function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
   const { go, set } = useStore()
   const [f, setF] = useState<ClientFields>(() => ({ ...blankClient(), ...start }))
   const [busy, setBusy] = useState(false)
+  const [cropping, setCropping] = useState(false)
+  /** A new client's logo, saved together with the client. */
+  const [newLogo, setNewLogo] = useState('')
+  const { logoOf, savedLogo } = useLogos()
+  const logoName = isNew ? f.name : start.name
   const up = <K extends keyof ClientFields>(k: K, v: ClientFields[K]) => setF((x) => ({ ...x, [k]: v }))
-  const dirty = JSON.stringify(f) !== JSON.stringify({ ...blankClient(), ...start })
+  const dirty = JSON.stringify(f) !== JSON.stringify({ ...blankClient(), ...start }) || !!newLogo
   const work = row?.work || noWork()
   const renamed = !isNew && clientKey(f.name) !== clientKey(start.name)
 
   async function save() {
     if (!f.name.trim()) { toast('Give the client a name first.'); return }
     setBusy(true)
-    try { await onSave(f) } catch (e) { toast('Could not save: ' + ((e as Error)?.message || 'try again.')) } finally { setBusy(false) }
+    try {
+      await onSave(f)
+      // Logos go by name: a renamed client keeps its logo, and older tasks under the old name keep theirs.
+      const logo = newLogo || (renamed && !savedLogo(f.name) ? savedLogo(start.name) : '')
+      if (logo) await saveClientLogo(f.name, logo).catch(() => toast('The client is saved, but the logo is not. Add it again from its card.'))
+    } catch (e) { toast('Could not save: ' + ((e as Error)?.message || 'try again.')) } finally { setBusy(false) }
   }
   async function del() {
     setBusy(true)
@@ -232,6 +249,10 @@ function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
       </div>
       <div className="cl-detail">
         <div className="editor">
+          <div className="lg-head">
+            <LogoButton name={logoName} size={104} src={newLogo} has={!!(newLogo || logoOf(logoName))} onClick={() => setCropping(true)} />
+            <button type="button" className="lg-link" onClick={() => setCropping(true)}>{newLogo || logoOf(logoName) ? 'Change logo' : 'Add logo'}</button>
+          </div>
           <label>Client name<input className="ttl" value={f.name} placeholder="e.g. Brew & Co Café" onChange={(e) => up('name', e.target.value)} /></label>
           {renamed && !!(work.tasks.length || work.content.length) && <p className="sub" style={{ margin: '-6px 0 0' }}>Tasks and content are matched by name: after renaming, they stay under the old name until they are edited to the new one.</p>}
           <div className="fields">
@@ -312,6 +333,11 @@ function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
         </div>
       </div>
 
+      {cropping && <LogoCropper name={logoName} onClose={() => setCropping(false)} onSave={async (d) => {
+        if (isNew) setNewLogo(d)
+        else { await saveClientLogo(start.name, d); toast('Logo saved for the whole team.') }
+        setCropping(false)
+      }} />}
       <div className="confirm-bar on-dark">
         {isNew ? <button className="btn ghost" disabled={busy} onClick={onBack}>Cancel</button> : <span className="sub cb-hint">{dirty ? 'You have unsaved changes.' : 'All changes saved.'}</span>}
         <button className="btn cb-go" disabled={busy || (!isNew && !dirty)} onClick={save}>{isNew ? 'Add client' : 'Save changes'}</button>

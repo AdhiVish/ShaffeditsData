@@ -18,8 +18,6 @@
 .tb-client { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
 .tb-client .tb-av { width: 56px; height: 56px; font-size: 22px; }
 .tb-client h2 { font-size: 22px; min-width: 0; overflow-wrap: anywhere; }
-.tb-logo-b { display: grid; justify-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--mute-inv); cursor: pointer; }
-.tb-logo-b > span:last-child { font-size: 11px; text-decoration: underline; }
 
 /* Filters and label pills */
 .tb-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0; max-width: 760px; }
@@ -164,3 +162,35 @@ button.tb-p:hover { transform: translateY(-2px); }
 .mp-o small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
 .mp-done { position: sticky; bottom: 0; min-height: 44px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; cursor: pointer; }
 @media (max-width: 899px) { .mp-l.end { left: auto; right: 0; } .mp-b { min-height: 44px; font-size: 15px; } }
+
+/* Client logos: the round button on Clients, and the crop window */
+.lg-name { display: flex; align-items: center; gap: 8px; min-width: 0; text-align: left; }
+.lg-name > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.lg-btn { position: relative; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.lg-btn i { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid #fff; border-radius: 50%; background: var(--blue); color: #fff; }
+.lg-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.lg-btn .tb-av:has(img), .panel .tb-av:has(img), .card .tb-av:has(img) { box-shadow: 0 0 0 1px var(--line); }
+.lg-head { display: grid; justify-items: center; gap: 8px; }
+.lg-link { border: 0; padding: 4px 8px; background: none; color: var(--blue); font-weight: 600; font-size: 14px; cursor: pointer; }
+.lg-dlg { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 18px; border: 0; border-radius: 20px; background: #fff; color: var(--ink); color-scheme: light; overflow: auto; }
+.lg-dlg::backdrop { background: rgba(0, 0, 0, .75); }
+.lg-dlg h3 { margin: 0 0 14px; font-size: 17px; overflow-wrap: anywhere; }
+.lg-stage { position: relative; width: min(100%, 320px, 48dvh); aspect-ratio: 1; margin: 0 auto; border-radius: 14px; overflow: hidden; }
+.lg-stage canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.lg-stage canvas:active { cursor: grabbing; }
+.lg-stage canvas:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.lg-stage > span { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(20, 24, 36, .62), inset 0 0 0 2px #fff, inset 0 0 0 3px rgba(20, 24, 36, .35); pointer-events: none; }
+.lg-zoom { display: flex; align-items: center; gap: 12px; margin: 14px 4px 8px; font-size: 20px; }
+.lg-zoom input { flex: 1; min-width: 0; height: 32px; accent-color: var(--blue); }
+.lg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lg-row > button { min-height: 36px; padding: 6px 12px; border: 1px solid #c9ccd6; border-radius: 999px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.lg-bg { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); }
+.lg-bg button { width: 30px; height: 30px; border: 1px solid #b9bdca; border-radius: 50%; cursor: pointer; }
+.lg-bg button[aria-pressed="true"] { outline: 2px solid var(--blue); outline-offset: 2px; }
+.lg-pick { display: grid; place-content: center; justify-items: center; gap: 6px; width: 100%; min-height: 200px; border: 2px dashed #b9bdca; border-radius: 16px; background: var(--soft); color: var(--ink); cursor: pointer; }
+.lg-pick:hover, .lg-pick.on { border-color: var(--blue); background: #eef1ff; }
+.lg-pick b { font-size: 16px; }
+.lg-pick span { font-size: 13px; color: var(--muted); }
+.lg-err { margin: 12px 0 0; color: var(--bad); font-size: 14px; }
+.lg-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.lg-dlg .btn.ghost { color: var(--ink); border-color: #c9ccd6; }

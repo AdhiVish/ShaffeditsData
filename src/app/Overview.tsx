@@ -7,6 +7,7 @@ import { useLayoutEffect, useState, type ReactNode } from 'react'
 import type { ContentEntry, Task } from '../types'
 import { tasksHaveStage } from '../supa'
 import { CPill, Empty, Go } from './bits'
+import ClientLogo from './ClientLogo'
 import { AreaChart, buckets, Delta, downloadCsv, inPeriod, Num, PERIODS, Progress, rise, Seg, series, Spark, Words, type Period } from './charts'
 import { joinNames, whoText, ago, burstAt, codeCopy, copyFor, COPY_DONE, CSTAT, fmtD, IDEA_DONE, iso, isoToOff, ISTAT, isDone, isLate, now, PIPES, SERV_NEW, SERV_OLD, stageOf, STAT, stats, toast, type Pipe } from './lib'
 import type { OvTab, Tab } from './nav'
@@ -332,7 +333,7 @@ function Rows({ list, all, field }: { list: string[]; all: Task[]; field: 'servi
     const base: GoParams = { [key]: v }
     return (
       <div className="row" key={v}>
-        <Go tab="tasks" p={base}>{v}</Go>
+        <Go tab="tasks" p={base} className={field === 'client' ? 'go lg-name' : 'go'}>{field === 'client' && <ClientLogo name={v} size={24} />}<span>{v}</span></Go>
         <div className="meter"><b style={{ width: q.done / q.total * 100 + '%' }} /></div>
         <span className="sub num">
           <Go tab="tasks" p={{ ...base, fStatus: 'Shared with client' }}>{q.done}/{q.total}</Go>

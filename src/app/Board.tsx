@@ -1,7 +1,8 @@
 // Tasks page: client logos → one client's board, with a group per role and a sticky note per task, idea or copy.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ROLES } from '../supa'
-import { byPriority, dur, inFolder, useClientFolders, useItems, useLogos, type Item } from './items'
+import ClientLogo from './ClientLogo'
+import { byPriority, dur, inFolder, useClientFolders, useItems, type Item } from './items'
 import { clientKey } from './clientData'
 import { nextCode } from './contentCode'
 import { ClientDrive } from './Drive'
@@ -120,10 +121,6 @@ function Group({ role, list, on, toggle, children }: { role: string; list: Item[
   )
 }
 
-function Logo({ name, src }: { name: string; src: string }) {
-  return <span className="tb-av" aria-hidden="true">{src ? <img src={src} alt="" /> : name.charAt(0).toUpperCase()}</span>
-}
-
 export default function Board() {
   const { me, ui, set, go, resetFilters, newTask, assigner, PEOPLE, content, canEditC, createC, ownerName } = useStore()
   const folder = ui.fClient
@@ -131,10 +128,8 @@ export default function Board() {
   // Opened from a number on Overview: show exactly the tasks that were counted there.
   const items = useItems(!folder && ui.from === 'overview' && !KINDS.includes(ui.fService))
   const folders = useClientFolders()
-  const { logoOf, setLogo } = useLogos()
   const [busy, setBusy] = useState(false)
   const [shut, setShut] = useState<string[]>([])
-  const pickLogo = useRef<HTMLInputElement>(null)
   const label = folder === NO_CLIENT ? 'No client' : folders.find((n) => inFolder({ client: n }, folder)) || folder
   const across = !folder && (filtering || !!ui.from)
 
@@ -195,11 +190,6 @@ export default function Board() {
     window.scrollTo(0, 0)
     return 'c' + e.id
   })
-  async function changeLogo(f: File | undefined) {
-    if (!f) return
-    try { await setLogo(label, f); toast('Logo saved for the whole team.') }
-    catch (e) { toast(/client_logos/.test(String((e as Error)?.message)) ? 'Logos need the database step 26_task_board.sql first.' : 'Could not save that logo. Try a PNG or JPG.') }
-  }
   // The status box also shows an idea or copy status picked from Overview or Team.
   const val = (k: 'fService' | 'fRole' | 'fPerson' | 'fStatus') => (k === 'fStatus' && ui.cStatus) || ui[k]
   const pick = (k: 'fService' | 'fRole' | 'fPerson' | 'fStatus', name: string, first: string, opts: string[]) => (
@@ -243,11 +233,8 @@ export default function Board() {
         {filtering && <span className="tb-n">{list.length} shown</span>}
       </div>
       {folder && <div className="tb-client">
-        {canEditC && folder !== NO_CLIENT
-          ? <button type="button" className="tb-logo-b" aria-label={(logoOf(label) ? 'Change' : 'Add') + ' logo for ' + label} onClick={() => pickLogo.current?.click()}><Logo name={label} src={logoOf(label)} /><span>{logoOf(label) ? 'Change logo' : 'Add logo'}</span></button>
-          : <Logo name={label} src={logoOf(label)} />}
+        <ClientLogo name={label} />
         <h2>{label}</h2>
-        <input ref={pickLogo} type="file" accept="image/*" hidden onChange={(e) => { changeLogo(e.target.files?.[0]); e.target.value = '' }} />
       </div>}
       <div key="add" className="tb-row tb-add">
         <button type="button" className="btn" disabled={busy} onClick={addTask}>+ New task</button>
@@ -263,7 +250,7 @@ export default function Board() {
     const n = items.filter((x) => x.open && inFolder(x, name)), late = n.filter((x) => x.late).length
     return (
       <button key={name} type="button" className="tb-face" onClick={() => { set({ fClient: name, grp: '', from: null }, true); window.scrollTo(0, 0) }}>
-        <Logo name={text} src={logoOf(text)} /><b>{text}</b><small>{n.length} open{late > 0 && <em> · {late} late</em>}</small>
+        <ClientLogo name={text} /><b>{text}</b><small>{n.length} open{late > 0 && <em> · {late} late</em>}</small>
       </button>
     )
   }

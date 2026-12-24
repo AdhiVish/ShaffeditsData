@@ -340,10 +340,10 @@ export async function allHistory(): Promise<Map<string, HistoryRow[]>> {
     if (rows.length < 1000) return out
   }
 }
-/** Client logos by client key; {} until 26_task_board.sql has been run. */
+/** Client logos by client key. */
 export async function listLogos(): Promise<Record<string, string>> {
   const r = await sb.from('client_logos').select('client_key, logo')
-  return r.error ? {} : Object.fromEntries(((r.data as Array<{ client_key: string; logo: string }>) || []).map((x) => [x.client_key, x.logo]))
+  return Object.fromEntries(((must(r) as Array<{ client_key: string; logo: string }>) || []).map((x) => [x.client_key, x.logo]))
 }
 export async function saveLogo(client_key: string, logo: string) {
   const r = await sb.from('client_logos').upsert({ client_key, logo, updated_at: new Date().toISOString() })

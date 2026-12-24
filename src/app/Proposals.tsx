@@ -12,6 +12,7 @@ import {
   type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type PageMode, type ProcessPage, type Proposal, type ProposalData, type ScopePage,
 } from './proposalData'
 import { useStore } from './store'
+import ClientLogo from './ClientLogo'
 
 const BASE = import.meta.env.BASE_URL
 const LOGO_W = BASE + 'proposal/shaffedits-white.png'
@@ -90,7 +91,7 @@ export default function Proposals() {
           <div key={p.id} className="card pp-card" role="button" tabIndex={0} onClick={() => open(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(p.id) }}>
             <div className="pp-mini" aria-hidden="true"><span className="d" /><b>Monthly<br />Proposal<i>.</i></b></div>
             <div className="pp-card-b">
-              <h3>{p.client || 'Untitled proposal'}</h3>
+              <h3 className="lg-name">{p.client && <ClientLogo name={p.client} size={28} />}<span>{p.client || 'Untitled proposal'}</span></h3>
               <div className="sub">{p.data.periodFrom ? periodDate(p.data.periodFrom) + ' – ' + periodDate(p.data.periodTo) : 'No period set'}</div>
               <div className="sub">Edited {ago(p.updated_at)}</div>
               <div className="pp-card-acts">

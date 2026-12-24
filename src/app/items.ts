@@ -1,6 +1,6 @@
 // One list for the Tasks page: tasks, ideas and copy as the same kind of "work item",
 // used by the client boards (Board.tsx), Team load and Performance (Performance.tsx).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as api from '../supa'
 import type { ContentEntry, Task } from '../types'
 import { clientKey, listClientNames } from './clientData'
@@ -161,42 +161,41 @@ export function useClientFolders(): string[] {
 export const inFolder = (x: { client: string }, folder: string) => (folder === NO_CLIENT ? !x.client.trim() : clientKey(x.client) === clientKey(folder))
 
 // ---- client logos (26_task_board.sql): shared with the team; the first letter shows until one is added ----
+// One copy for the whole app: every logo on screen changes as soon as one is saved.
 let logoCache: Record<string, string> = {}
+let logosAt = 0
+const logoSubs = new Set<() => void>()
+const setLogos = (l: Record<string, string>) => { logoCache = l; logoSubs.forEach((f) => f()) }
+/** Reads the logos again when the last read is over a minute old. A failed read keeps what is shown. */
+function loadLogos() {
+  if (Date.now() - logosAt < 6e4) return
+  const began = logosAt = Date.now()
+  api.listLogos().then((l) => { if (logosAt === began) setLogos(l) }).catch(() => { if (logosAt === began) logosAt = 0 })
+}
 /** Logos that come with the app (public/brand/clients), by name without spaces; one uploaded by the team wins. */
 const BUILT_IN: Record<string, string> = { found47: 'found47', lspace: 'lspace', lspaceinteriors: 'lspace', shaffedits: 'shaffedits', nre: 'nre', newroyalenterprises: 'nre' }
 const builtIn = (client: string) => { const f = BUILT_IN[client.toLowerCase().replace(/[^a-z0-9]/g, '')]; return f ? import.meta.env.BASE_URL + 'brand/clients/' + f + '.png' : '' }
 /** True when what is drawn is mostly light, so it needs a black circle behind it. */
-function isLight(ctx: CanvasRenderingContext2D, size: number) {
+export function isLight(ctx: CanvasRenderingContext2D, size: number) {
   const d = ctx.getImageData(0, 0, size, size).data
   let sum = 0, n = 0
   for (let i = 0; i < d.length; i += 4) { sum += (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) * d[i + 3]; n += d[i + 3] }
   return n > 0 && sum / n > 150
 }
 export function useLogos() {
-  const [logos, setLogos] = useState(logoCache)
-  useEffect(() => { let on = true; api.listLogos().then((l) => { logoCache = l; if (on) setLogos(l) }).catch(() => {}); return () => { on = false } }, [])
-  /** Shrinks the picture to 160 px and saves it for everyone. */
-  async function setLogo(client: string, file: File) {
-    const url = URL.createObjectURL(file)
-    try {
-      const im = new Image()
-      await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = url })
-      const k = document.createElement('canvas'); k.width = k.height = 160
-      const ctx = k.getContext('2d')!
-      const fit = (q: number) => { const w = im.width * q, h = im.height * q; ctx.drawImage(im, (160 - w) / 2, (160 - h) / 2, w, h) }
-      fit(Math.min(160 / im.width, 160 / im.height))
-      const px = ctx.getImageData(0, 0, 160, 160).data, cx = Math.round(im.width * Math.min(160 / im.width, 160 / im.height) / 2) - 2, cy = Math.round(im.height * Math.min(160 / im.width, 160 / im.height) / 2) - 2
-      const solid = [[-cx, -cy], [cx, -cy], [-cx, cy], [cx, cy]].every(([x, y]) => px[((80 + y) * 160 + 80 + x) * 4 + 3] > 200)
-      if (!solid) { // a see-through logo: whole inside the circle, on whichever of black or white shows it
-        const light = isLight(ctx, 160)
-        ctx.fillStyle = light ? '#000' : '#fff'; ctx.fillRect(0, 0, 160, 160)
-        fit(140 / Math.hypot(im.width, im.height))
-      }
-      const data = k.toDataURL('image/png')
-      await api.saveLogo(clientKey(client), data)
-      logoCache = { ...logoCache, [clientKey(client)]: data }
-      setLogos(logoCache)
-    } finally { URL.revokeObjectURL(url) }
+  const logos = useSyncExternalStore((f) => { logoSubs.add(f); return () => { logoSubs.delete(f) } }, () => logoCache)
+  useEffect(loadLogos, [])
+  return {
+    logoOf: (client: string) => logos[clientKey(client)] || builtIn(client),
+    /** The picture the team saved for this exact name, without the ones that come with the app. */
+    savedLogo: (client: string) => logos[clientKey(client)] || '',
   }
-  return { logoOf: (client: string) => logos[clientKey(client)] || builtIn(client), setLogo }
+}
+/** Saves a client's logo (a square picture) for the whole team. */
+export async function saveClientLogo(client: string, data: string) {
+  try { await api.saveLogo(clientKey(client), data) } catch (e) {
+    throw new Error(/client_logos/.test(String((e as Error)?.message)) && /exist|find/.test(String((e as Error)?.message)) ? 'Logos need the database step 26_task_board.sql first.' : 'Could not save the logo. Check your connection and try again.')
+  }
+  logosAt = Date.now() // a read that started before this save is ignored
+  setLogos({ ...logoCache, [clientKey(client)]: data })
 }

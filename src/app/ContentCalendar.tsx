@@ -8,6 +8,7 @@ import { drawCalendarPages, pagesToPdf, savePdf } from '../calendarPdf'
 import { absUrl } from '../routes'
 import { CalendarHeading, ClientView, MonthGrid, PostCard } from './CalendarGrid'
 import { ClientInput } from './bits'
+import ClientLogo from './ClientLogo'
 import { SaveToDrive } from './Drive'
 import { iso, toast } from './lib'
 import { useClients, useStore } from './store'
@@ -278,9 +279,9 @@ function Calendars() {
       <p className="note clc-private">Private: only hi@shaffedits.com can see and edit client calendars.</p>
       <div className="filters">
         {list.length > 0 && (
-          <select aria-label="Client calendar" value={id ?? ''} onChange={(e) => { setId(+e.target.value); setMonth(1); setWeek(1) }}>
+          <>{c && <ClientLogo name={c.client_name} size={40} />}<select aria-label="Client calendar" value={id ?? ''} onChange={(e) => { setId(+e.target.value); setMonth(1); setWeek(1) }}>
             {list.map((x) => <option key={x.id} value={x.id}>{x.client_name} · {x.months || 3} months from {cal.monthName(x.start_month, 1)}</option>)}
-          </select>
+          </select></>
         )}
         {!err && <button className="btn ghost" onClick={() => setAdding(!adding)}>+ New calendar</button>}
       </div>
