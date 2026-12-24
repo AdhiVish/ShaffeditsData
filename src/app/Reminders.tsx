@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Task } from '../types'
 import { DueText } from './bits'
-import { iso, isDone, SOON_DAYS, toast } from './lib'
+import { iso, isDone, joinNames, SOON_DAYS, toast } from './lib'
 import { useStore } from './store'
 
 const BELL = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
@@ -94,7 +94,7 @@ export default function Reminders() {
         {list.slice(0, 12).map((t) => (
           <button key={t.id} className="ri" onClick={() => { setOpen(false); go('tasks', { open: t.id }, false) }}>
             <span className="rt">{t.title || 'Untitled task'}</span>
-            <span className="sub">{t.client || 'No client'}{owner && t.owner ? ' · ' + t.owner : ''} · <DueText t={t} /></span>
+            <span className="sub">{t.client || 'No client'}{owner && t.owners.length ? ' · ' + joinNames(t.owners) : ''} · <DueText t={t} /></span>
           </button>
         ))}
         {list.length > 12 && <p className="sub">and {list.length - 12} more</p>}

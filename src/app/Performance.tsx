@@ -9,7 +9,7 @@ import { useStore } from './store'
 function useTeam(items: Item[]): Array<{ name: string; role: string }> {
   const { PEOPLE, members } = useStore()
   return useMemo(() => {
-    const names = [...new Set([...Object.keys(PEOPLE), ...items.map((x) => x.person).filter((n) => n && n !== 'Former member')])]
+    const names = [...new Set([...Object.keys(PEOPLE), ...items.flatMap((x) => x.people).filter((n) => n && n !== 'Former member')])]
     return names.map((name) => ({ name, role: PEOPLE[name] || members.find((m) => m.full_name === name)?.role_title || '' }))
   }, [PEOPLE, members, items])
 }
@@ -19,7 +19,7 @@ export function WorkLoad() {
   const items = useItems()
   const team = useTeam(items)
   const rows = team.map((p) => {
-    const m = items.filter((x) => x.person === p.name && !x.dropped), timed = m.filter((x) => x.done && x.end)
+    const m = items.filter((x) => x.people.includes(p.name) && !x.dropped), timed = m.filter((x) => x.done && x.end)
     return { ...p, open: m.filter((x) => x.open).length, done: m.filter((x) => x.done).length, late: m.filter((x) => x.late).length, avg: timed.length ? timed.reduce((a, x) => a + x.total, 0) / timed.length : null }
   }).sort((a, b) => b.open - a.open || a.name.localeCompare(b.name))
   return (
@@ -55,7 +55,7 @@ const count = (n: number, w: string) => n + ' ' + w + (n === 1 ? '' : 's')
 function statsOf(items: Item[], person: string, R: Range) {
   const done: Array<{ x: Item; ok: boolean }> = [], open: Array<{ x: Item; age: number; late: boolean }> = []
   for (const x of items) {
-    if (x.person !== person || x.dropped || x.from >= R.b || (x.done && !x.end) || (x.end && x.end < R.a)) continue
+    if (!x.people.includes(person) || x.dropped || x.from >= R.b || (x.done && !x.end) || (x.end && x.end < R.a)) continue
     if (x.end && x.end < R.b) done.push({ x, ok: x.due === null || dayOf(x.end) <= x.due })
     else { const cut = Math.min(Date.now(), R.b - 1); open.push({ x, age: Math.min(cut, x.end ?? cut) - x.from, late: x.due !== null && x.due < dayOf(cut) }) }
   }

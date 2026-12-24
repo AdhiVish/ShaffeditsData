@@ -18,8 +18,9 @@ export interface Item {
   service: string
   /** What the note says it is: the service, or Ideation / Copywriting. */
   type: string
-  person: string
-  role: string
+  /** Everyone it is with (empty = nobody yet), and the roles it is filed under ('' = no role). */
+  people: string[]
+  roles: string[]
   status: string
   /** The matching task status (ideas and copy have their own names), so one status filter fits all. */
   std: string
@@ -116,11 +117,14 @@ function finishItem(x: Omit<Item, 'open' | 'late' | 'dropped'>): Item {
 
 const lastComment = (t: Task) => t.comments.reduce<Task['comments'][number] | null>((a, c) => (!a || c.ts > a.ts ? c : a), null)?.text || ''
 
+/** The roles of these people, or `none` when no role is known. */
+const rolesOf = (people: string[], roleOf: (n: string) => string, none: string) => { const l = [...new Set(people.map(roleOf).filter(Boolean))]; return l.length ? l : [none] }
+
 export function fromTask(t: Task, roleOf: (n: string) => string, hist: Hist): Item {
   const done = isDone(t)
   return finishItem({
     key: 't' + t.id, kind: 'task', id: t.id, title: t.title || 'Untitled task', client: t.client, service: t.service, type: t.service,
-    person: t.owner, role: t.role || roleOf(t.owner), status: t.status, std: t.status, label: labelFor(t.label, done, t.status),
+    people: t.owners, roles: t.roles.length ? t.roles : rolesOf(t.owners, roleOf, ''), status: t.status, std: t.status, label: labelFor(t.label, done, t.status),
     due: t.due, done, ...times(t.createdAt, done, t.done, hist.get('t' + t.id) || [], (s) => s === 'Shared with client'), comment: lastComment(t),
   })
 }
@@ -130,10 +134,11 @@ function fromEntry(c: ContentEntry, task: Task | undefined, roleOf: (n: string) 
   const end = idea ? IDEA_DONE : COPY_DONE
   const done = c.status === end
   const std = (idea ? IDEA_STD[c.status] : COPY_TO_TASK[c.status]) || 'To do'
-  const person = c.author || task?.owner || ''
+  // The author, plus anyone else sharing its writing task.
+  const people = [...new Set([c.author || task?.owners[0] || '', ...(task?.owners.slice(1) || [])].filter(Boolean))]
   return finishItem({
     key: 'c' + c.id, kind: c.kind, id: c.id, title: c.title || 'Untitled entry', client: c.client, service: 'Content', type: idea ? 'Ideation' : 'Copywriting',
-    person, role: roleOf(person) || task?.role || 'Content', // teammates cannot see other people's roles
+    people, roles: rolesOf(people, roleOf, task?.roles[0] || 'Content'), // teammates cannot see other people's roles
     status: c.status, std, label: labelFor(c.label, done, std),
     // A copy is due when its writing task is due; otherwise the publish date counts.
     due: task ? task.due : c.date ? isoToOff(c.date) : null, done,

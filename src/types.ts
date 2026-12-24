@@ -50,6 +50,9 @@ export interface TaskRow {
   stage?: string | null
   /** The copy a "Write copy" task is for (25_workflow.sql) */
   content_id?: number | null
+  /** Others on the task, after owner_id and assignee_role (28a_shared_tasks.sql) */
+  co_owner_ids?: string[]
+  co_roles?: string[]
   /** Colour label (26_task_board.sql) */
   label?: string
 }
@@ -79,11 +82,11 @@ export interface Task {
   title: string
   client: string
   service: string
-  owner_id: string | null
-  /** Name of the person it is assigned to ('' if nobody). */
-  owner: string
-  /** Role it is for ('' if none). */
-  role: string
+  /** Everyone it is assigned to (empty = nobody), and their names in the same order. */
+  owner_ids: string[]
+  owners: string[]
+  /** Roles it is for. A role with nobody picked from it is open to everyone in it. */
+  roles: string[]
   created_by: string | null
   status: string
   notes: string

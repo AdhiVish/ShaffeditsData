@@ -179,7 +179,7 @@ export function People() {
   )
   return (
     <div className="people">{people.map((p) => {
-      const l = tasks.filter((t) => t.owner === p)
+      const l = tasks.filter((t) => t.owners.includes(p))
       const q = stats(l)
       const open = l.filter((t) => !isDone(t)).sort((a, b) => a.due - b.due)
       return (

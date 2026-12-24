@@ -141,7 +141,7 @@ const full = (p: any) => p && (p.is_owner || p.role_title === 'Founder & Creativ
 // Client calendars: hi@shaffedits.com only, like the database rule (11_client_calendar.sql).
 const calOwner = () => { const p = me(); return !!p && p.is_owner && p.status === 'approved' && p.email === 'hi@shaffedits.com' }
 const CAL_TABLES = ['client_calendars', 'calendar_items']
-const sees = (t: any) => { const p = me(); if (!p) return false; return full(p) || t.owner_id === p.id || t.created_by === p.id || (t.assignee_role && t.assignee_role === p.role_title) }
+const sees = (t: any) => { const p = me(); if (!p) return false; return full(p) || t.owner_id === p.id || t.created_by === p.id || (t.assignee_role && t.assignee_role === p.role_title) || (t.co_owner_ids || []).includes(p.id) || (t.co_roles || []).includes(p.role_title) }
 const listeners: Array<(ev: string, s: any) => void> = []
 const session = () => (me() ? { user: { id: me().id, email: me().email } } : null)
 
@@ -216,6 +216,7 @@ function from(name: string) {
     delete: () => { op = 'delete'; return q },
     then: (res: any, rej: any) => {
       let data: any
+      if (OLD && name === 'tasks' && (/co_roles/.test(cols) || (patch && 'co_roles' in patch))) return Promise.resolve({ data: null, error: { code: '42703', message: 'column tasks.co_owner_ids does not exist' } }).then(res, rej)
       if (OLD && name === 'task_refs') return Promise.resolve({ data: null, error: { code: '42P01', message: 'relation public.task_refs does not exist' } }).then(res, rej)
       if (OLD && (name === 'client_logos' || name === 'status_history' || (name === 'tasks' && (/label/.test(cols) || (patch && 'label' in patch))))) return Promise.resolve({ data: null, error: { code: '42703', message: name === 'tasks' ? 'column tasks.label does not exist' : 'relation public.' + name + ' does not exist' } }).then(res, rej)
       if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {

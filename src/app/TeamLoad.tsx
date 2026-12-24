@@ -84,7 +84,7 @@ export default function TeamLoad({ L, people }: { L: Task[]; people: string[] })
 
   const ideas = content.filter((c) => c.kind === 'ideation' && inC(c) && mineC(c))
   const copies = content.filter((c) => c.kind === 'copy' && inC(c) && mineC(c))
-  const tasks = L.filter((t) => !isCopyTask(t) && inT(t) && (!who || t.owner === who))
+  const tasks = L.filter((t) => !isCopyTask(t) && inT(t) && (!who || t.owners.includes(who)))
   const iOpen = ideas.filter((c) => c.status !== IDEA_DONE)
   const cOpen = copies.filter((c) => c.status !== COPY_DONE)
 
@@ -103,10 +103,10 @@ export default function TeamLoad({ L, people }: { L: Task[]; people: string[] })
   const rows = names.map((name) => {
     const myI = ideas.filter((c) => c.author === name)
     const myC = copies.filter((c) => c.author === name)
-    const myT = tasks.filter((t) => t.owner === name)
+    const myT = tasks.filter((t) => t.owners.includes(name))
     // Load is right now, whatever the period: open ideation + open copywriting + open other tasks.
     const nowOpen = content.filter((c) => c.author === name && (c.kind === 'ideation' ? c.status !== IDEA_DONE : c.status !== COPY_DONE)).length
-      + L.filter((t) => !isCopyTask(t) && t.owner === name && !isDone(t)).length
+      + L.filter((t) => !isCopyTask(t) && t.owners.includes(name) && !isDone(t)).length
     return {
       name, pct: Math.round(nowOpen / cap * 100),
       i: { total: myI.length, open: myI.filter((c) => c.status !== IDEA_DONE).length, done: myI.filter((c) => c.status === IDEA_DONE).length, st: count(myI, ISTAT) },

@@ -136,12 +136,15 @@ export let tasksHaveTime = true
 export let tasksHaveStage = true
 /** False until supabase/26_task_board.sql adds a colour label to tasks. */
 export let tasksHaveLabel = true
+/** False until supabase/28a_shared_tasks.sql lets a task have several people and roles. */
+export let tasksHaveTeam = true
 export async function listTasks(): Promise<TaskRow[]> {
   for (;;) {
-    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '') + (tasksHaveLabel ? ', label' : '')
+    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '') + (tasksHaveLabel ? ', label' : '') + (tasksHaveTeam ? ', co_owner_ids, co_roles' : '')
     const r = await sb.from('tasks').select(TASK_FIELDS + extra).order('created_at', { ascending: false })
     if (!r.error) return (r.data as unknown as TaskRow[]) || []
     // Judge by what this request asked for: another load running at the same time may already have switched the flag off.
+    if (extra.includes('co_roles') && /co_owner_ids|co_roles/.test(r.error.message)) { tasksHaveTeam = false; continue }
     if (extra.includes('label') && /label/i.test(r.error.message)) { tasksHaveLabel = false; continue } // first: the time check below matches any missing column
     if (extra.includes('stage') && /stage|content_id/i.test(r.error.message)) { tasksHaveStage = false; continue }
     if (tasksHaveTime && /due_time|reminder_minutes|column/i.test(r.error.message)) { tasksHaveTime = false; continue }

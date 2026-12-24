@@ -5,7 +5,7 @@ import { byPriority, dur, inFolder, useClientFolders, useItems, useLogos, type I
 import { clientKey } from './clientData'
 import { nextCode } from './contentCode'
 import { ClientDrive } from './Drive'
-import { ago, CSTAT, fmt, FORMATS, ISTAT, labelColor, labelInk, LABELS, labelText, RM, SERV_NEW, SERV_OLD, STAT, TEMPLATE, toast } from './lib'
+import { joinNames, ago, CSTAT, fmt, FORMATS, ISTAT, labelColor, labelInk, LABELS, labelText, RM, SERV_NEW, SERV_OLD, STAT, TEMPLATE, toast } from './lib'
 import { NO_CLIENT } from './nav'
 import { useStore } from './store'
 
@@ -47,7 +47,7 @@ function Note({ x, showClient, onOpen }: { x: Item; showClient?: boolean; onOpen
         {x.label && <span className="tb-tag">{labelText(x.label).toUpperCase()}</span>}
         <span className="tb-tag">{x.type}</span><span className="tb-tag">{x.status}</span>
       </span>
-      <span className="tb-who"><b>{x.person || 'Anyone'}</b>{x.role && x.role !== x.person && <small>{x.role}</small>}</span>
+      <span className="tb-who"><b>{joinNames(x.people) || 'Anyone'}</b>{x.roles.join() !== x.people.join() && x.roles[0] && <small>{x.roles.join(' + ')}</small>}</span>
       <span className="tb-ttl">{x.title}</span>
       <span className="tb-due">{showClient ? (x.client || 'No client') + ' · ' : ''}{x.due === null ? 'No date' : 'Due ' + fmt(x.due)}</span>
       <TimeChip x={x} />
@@ -125,7 +125,7 @@ function Logo({ name, src }: { name: string; src: string }) {
 }
 
 export default function Board() {
-  const { ui, set, go, resetFilters, newTask, assigner, PEOPLE, content, canEditC, createC, ownerName } = useStore()
+  const { me, ui, set, go, resetFilters, newTask, assigner, PEOPLE, content, canEditC, createC, ownerName } = useStore()
   const folder = ui.fClient
   const filtering = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fRole || ui.fLabel || ui.cStatus || ui.q)
   // Opened from a number on Overview: show exactly the tasks that were counted there.
@@ -140,14 +140,16 @@ export default function Board() {
 
   const q = ui.q.trim().toLowerCase()
   const list = items.filter((x) =>
-    (!folder || inFolder(x, folder)) && (!ui.fService || x.service === ui.fService || x.type === ui.fService) && (!ui.cStatus || (x.kind !== 'task' && x.status === ui.cStatus)) && (!ui.fRole || x.role === ui.fRole) && (!ui.fPerson || x.person === ui.fPerson) &&
-    (!ui.fLabel || x.label === ui.fLabel) && (!q || (x.title + ' ' + x.client + ' ' + x.type + ' ' + x.person + ' ' + x.role).toLowerCase().includes(q)) &&
+    (!folder || inFolder(x, folder)) && (!ui.fService || x.service === ui.fService || x.type === ui.fService) && (!ui.cStatus || (x.kind !== 'task' && x.status === ui.cStatus)) && (!ui.fRole || x.roles.includes(ui.fRole)) && (!ui.fPerson || x.people.includes(ui.fPerson)) &&
+    (!ui.fLabel || x.label === ui.fLabel) && (!q || (x.title + ' ' + x.client + ' ' + x.type + ' ' + x.people.join(' ') + ' ' + x.roles.join(' ')).toLowerCase().includes(q)) &&
     (!ui.fStatus || (ui.fStatus === 'Overdue' ? x.late : ui.fStatus === 'Open' ? !x.done : ui.fStatus === 'Due today' ? !x.done && x.due === 0
       : ui.fStatus === 'Shared this week' ? x.done && !!x.end && Date.now() - x.end < 7 * 864e5 : x.std === ui.fStatus)),
   ).sort(byPriority)
 
   // Every role shows on a client's board, like the team page; people with their own tasks only see the groups they are in.
-  const used = [...new Set(list.map((x) => x.role))]
+  // A task for several roles shows in each of their groups; teammates find it in their own.
+  const groupsOf = (x: Item) => (ui.fRole ? [ui.fRole] : !assigner && x.roles.includes(me.role_title) ? [me.role_title] : x.roles)
+  const used = [...new Set(list.flatMap(groupsOf))]
   const roles = (assigner && folder && !filtering ? [...ROLES, ...used.filter((r) => !ROLES.includes(r))] : [...ROLES.filter((r) => used.includes(r)), ...used.filter((r) => !ROLES.includes(r))])
   const all = across || filtering || roles.length === 1
   const isOn = (r: string) => (all ? !shut.includes(r) : ui.grp === (r || '-'))
@@ -167,7 +169,7 @@ export default function Board() {
     if (!back) return
     opened = null
     const x = items.find((i) => i.key === back.key)
-    if (x && !all && ui.grp !== (x.role || '-') && (!folder || inFolder(x, folder))) { set({ grp: x.role || '-' }); return }
+    if (x && !all && !groupsOf(x).some((r) => ui.grp === (r || '-')) && (!folder || inFolder(x, folder))) { set({ grp: groupsOf(x)[0] || '-' }); return }
     setBack(null)
     window.scrollTo(0, back.y)
     const el = document.querySelector<HTMLElement>('.tb-note[data-key="' + back.key + '"]')
@@ -221,7 +223,7 @@ export default function Board() {
       </div>
       <div className="tb-grps">
         {roles.map((r) => {
-          const mine = list.filter((x) => x.role === r)
+          const mine = list.filter((x) => groupsOf(x).includes(r))
           return (
             <Group key={r || '-'} role={r} list={mine} on={isOn(r)} toggle={() => toggle(r)}>
               {mine.length ? <div className="tb-board">{mine.map((x) => <Note key={x.key} x={x} showClient={!folder} onOpen={open} />)}</div> : <p>No tasks here yet.</p>}

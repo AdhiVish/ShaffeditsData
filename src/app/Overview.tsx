@@ -8,7 +8,7 @@ import type { ContentEntry, Task } from '../types'
 import { tasksHaveStage } from '../supa'
 import { CPill, Empty, Go } from './bits'
 import { AreaChart, buckets, Delta, downloadCsv, inPeriod, Num, PERIODS, Progress, rise, Seg, series, Spark, Words, type Period } from './charts'
-import { ago, burstAt, codeCopy, copyFor, COPY_DONE, CSTAT, fmtD, IDEA_DONE, iso, isoToOff, ISTAT, isDone, isLate, now, PIPES, SERV_NEW, SERV_OLD, stageOf, STAT, stats, toast, type Pipe } from './lib'
+import { joinNames, whoText, ago, burstAt, codeCopy, copyFor, COPY_DONE, CSTAT, fmtD, IDEA_DONE, iso, isoToOff, ISTAT, isDone, isLate, now, PIPES, SERV_NEW, SERV_OLD, stageOf, STAT, stats, toast, type Pipe } from './lib'
 import type { OvTab, Tab } from './nav'
 import { WhoIsIn } from './PunchCard'
 import { CalendarNudge } from './CalendarConnect'
@@ -50,7 +50,7 @@ function ShareBtn({ t }: { t: Task }) {
     <button type="button" className="btn ov-share" onClick={(e) => {
       setStatus(t.id, 'Shared with client')
       burstAt(e.currentTarget)
-      toast('Shared with the client. Great work' + (t.owner ? ', ' + t.owner.split(' ')[0] : '') + '!')
+      toast('Shared with the client. Great work' + (t.owners.length ? ', ' + joinNames(t.owners.map((n) => n.split(' ')[0])) : '') + '!')
     }}>Share with client</button>
   )
 }
@@ -62,7 +62,7 @@ function TaskRow({ t }: { t: Task }) {
     <div className={'item ov-row ' + (late ? 'o' : t.status === 'Approved' ? 'r' : '')}>
       <Go tab="tasks" p={{ open: t.id }} className="ov-row-l">
         <div className="t">{t.title || 'Untitled task'}</div>
-        <div className="sub">{[t.client, t.owner || t.role].filter(Boolean).join(' · ')}{' · '}{t.status === 'Approved' ? 'Approved, not yet shared' : stageOf(t) || t.status}</div>
+        <div className="sub">{[t.client, whoText(t)].filter(Boolean).join(' · ')}{' · '}{t.status === 'Approved' ? 'Approved, not yet shared' : stageOf(t) || t.status}</div>
       </Go>
       <div className="ov-row-r">
         {late ? <span className="late">{-t.due}d overdue</span> : t.due === 0 ? <span className="tag st1">Due today</span> : null}
@@ -352,7 +352,7 @@ function Results({ L, mine }: { L: Task[]; mine: boolean }) {
   const [busy, setBusy] = useState(false)
   const copyStage = (t: Task) => (copyFor(t, content) || codeCopy(t, content))?.status || ''
   const csv = () => downloadCsv('shaff-tasks-' + iso(0) + '.csv', ['Task', 'Client', 'Service', 'Stage', 'Assigned to', 'Status', 'Copy stage', 'Due', 'Days late', 'Shared on', 'Added on'],
-    L.map((t) => [t.title, t.client, t.service, stageOf(t), t.owner || t.role, t.status, copyStage(t), iso(t.due), isLate(t) ? -t.due : '', t.done === null ? '' : iso(t.done), iso(t.created)]))
+    L.map((t) => [t.title, t.client, t.service, stageOf(t), whoText(t), t.status, copyStage(t), iso(t.due), isLate(t) ? -t.due : '', t.done === null ? '' : iso(t.done), iso(t.created)]))
   const pdf = async () => {
     setBusy(true)
     try {
@@ -363,7 +363,7 @@ function Results({ L, mine }: { L: Task[]; mine: boolean }) {
       await downloadPdf('shaff-overview-' + iso(0) + '.pdf', 'Shaff Edits: week and results', 'Last ' + period + ' days · made ' + now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), [
         { head: 'Results', cols: ['Shared with client', 'New tasks', 'Open work', 'Overdue'], rows: [[shared.length, L.filter((t) => inPeriod(t.created, period)).length, s.open, s.late]] },
         { head: 'This week', cols: ['Day', 'Tasks due', 'Posts due'], rows: week },
-        { head: 'Carry over (overdue)', cols: ['Task', 'Client', 'Assigned to', 'Stage', 'Days late'], rows: L.filter(isLate).sort((a, b) => a.due - b.due).map((t) => [t.title, t.client, t.owner || t.role, stageOf(t) || t.status, -t.due]) },
+        { head: 'Carry over (overdue)', cols: ['Task', 'Client', 'Assigned to', 'Stage', 'Days late'], rows: L.filter(isLate).sort((a, b) => a.due - b.due).map((t) => [t.title, t.client, whoText(t), stageOf(t) || t.status, -t.due]) },
         ...(mine ? [] : [{ head: 'By client', cols: ['Client', 'Tasks', 'Shared', 'Open', 'Late'], rows: by('client', clients) }]),
         { head: 'By service', cols: ['Service', 'Tasks', 'Shared', 'Open', 'Late'], rows: by('service', ALL_SERV) },
         { head: 'Shared with client in this period', cols: ['Task', 'Client', 'Service', 'Shared on'], rows: shared.map((t) => [t.title, t.client, t.service, fmtD(iso(t.done ?? 0))]) },

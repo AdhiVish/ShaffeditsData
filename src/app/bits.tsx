@@ -1,7 +1,7 @@
 // Small pieces used on several screens.
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Task } from '../types'
-import { CSTAT, fmt, ISTAT, isDone, RM, STAT } from './lib'
+import { CSTAT, fmt, ISTAT, isDone, joinNames, RM, STAT } from './lib'
 import { useStore, type GoParams, type Tab } from './store'
 
 export function Pill({ s }: { s: string }) {
@@ -28,9 +28,8 @@ export function DueText({ t }: { t: Task }) {
 
 /** Who a task is with: a person, everyone in a role, or both. */
 export function AssignedText({ t }: { t: Task }) {
-  if (t.owner && t.role) return <>{t.owner}<div className="sub">{t.role}</div></>
-  if (t.owner) return <>{t.owner}</>
-  if (t.role) return <>Anyone · {t.role}</>
+  if (t.owners.length) return <>{joinNames(t.owners)}{t.roles.length > 0 && <div className="sub">{t.roles.join(', ')}</div>}</>
+  if (t.roles.length) return <>Anyone · {joinNames(t.roles)}</>
   return <span className="sub">Unassigned</span>
 }
 

@@ -186,6 +186,11 @@ export function ago(ts: number): string {
   return d < 7 ? d + 'd ago' : new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 
+/** "Adhi", "Adhi and Shoaib", "Adhi, Shoaib and Rifa". */
+export const joinNames = (l: string[]) => (l.length < 2 ? l[0] || '' : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1])
+/** Who a task is with: its people, or its roles when nobody is picked. */
+export const whoText = (t: Task) => joinNames(t.owners.length ? t.owners : t.roles)
+
 export function cheer(st: string, who: string): string {
   if (st === 'Shared with client' || st === 'Sent to client') return 'Shared with the client. Great work' + (who ? ', ' + who : '') + '!'
   if (st === 'Finalized') return 'Idea finalized. Copywriting is open now!'

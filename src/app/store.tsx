@@ -100,7 +100,7 @@ function useStoreValue(me: Profile) {
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
   }, [full, me.is_owner, calOwner])
-  // Tasks as loaded; `owner` (the person's name) is filled in from owner_id when read.
+  // Tasks as loaded; `owners` (the people's names) is filled in from owner_ids when read.
   const [rawTasks, setTasks] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')
   const [content, setContent] = useState<ContentEntry[]>([])
@@ -134,29 +134,30 @@ function useStoreValue(me: Profile) {
   const names = useMemo(() => {
     const nameById: Record<string, string> = {}
     const idByName: Record<string, string> = {}
-    const list: Array<Pick<Profile, 'id' | 'full_name' | 'status' | 'is_owner'>> = full
+    const roleById: Record<string, string> = {}
+    const list: Array<Pick<Profile, 'id' | 'full_name' | 'role_title' | 'status' | 'is_owner'>> = full
       ? members
       : directory.map((d) => ({ ...d, status: 'approved' as const, is_owner: false }))
     if (!full && !list.some((m) => m.id === me.id)) list.push(me)
     list.forEach((m) => {
+      roleById[m.id] = m.role_title
       if (m.is_owner) { nameById[m.id] = m.full_name; return } // shown by name, never assignable
       nameById[m.id] = m.full_name
       if (m.status === 'approved') idByName[m.full_name] = m.id
     })
-    return { nameById, idByName }
+    return { nameById, idByName, roleById }
   }, [full, members, directory, me])
   const namesRef = useRef(names)
   namesRef.current = names
-  const nameOf = (id: string | null) => (id ? (namesRef.current.nameById[id] || 'Former member') : '')
   const tasks = useMemo(() => rawTasks.map((t) => {
-    const owner = t.owner_id ? (names.nameById[t.owner_id] || 'Former member') : ''
-    return owner === t.owner ? t : { ...t, owner }
+    const owners = t.owner_ids.map((id) => names.nameById[id] || 'Former member')
+    return owners.join('|') === t.owners.join('|') ? t : { ...t, owners }
   }), [rawTasks, names])
 
   const fromRow = useCallback((r: TaskRow): Task => ({
     id: r.id, title: r.title || '', client: r.client || '', service: r.service,
-    owner_id: r.owner_id, owner: r.owner_id ? (namesRef.current.nameById[r.owner_id] || 'Former member') : '',
-    role: r.assignee_role || '', created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
+    owner_ids: [r.owner_id, ...(r.co_owner_ids || [])].filter((x): x is string => !!x), owners: [],
+    roles: [r.assignee_role, ...(r.co_roles || [])].filter((x): x is string => !!x), created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
     due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, created: tsToOff(r.created_at), cadence: r.cadence,
     time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
     stage: r.stage || '', contentId: r.content_id ?? null, label: r.label || '', createdAt: r.created_at,
@@ -327,7 +328,7 @@ function useStoreValue(me: Profile) {
   }, [])
 
   const canEditT = useCallback((t: Task) =>
-    ui.viewer === 'Owner' || t.owner_id === me.id || t.created_by === me.id || (!!t.role && t.role === me.role_title), [ui.viewer, me])
+    ui.viewer === 'Owner' || t.owner_ids.includes(me.id) || t.created_by === me.id || t.roles.includes(me.role_title), [ui.viewer, me])
 
   const set = useCallback((p: Partial<UI>, animate = false) => {
     setUI((s) => ({ ...s, ...p, ...(p.tab === 'clients' && !calOwner ? { tab: s.tab } : {}), anim: animate ? s.anim + 1 : s.anim }))
@@ -357,8 +358,7 @@ function useStoreValue(me: Profile) {
   const setTField = useCallback((f: string, v: string) => {
     setTasks((list) => list.map((t) => {
       if (t.id !== ui.taskEdit || !canEditT(t)) return t
-      const n = { ...t, owner: nameOf(t.owner_id) }
-      const { idByName } = namesRef.current
+      const n = { ...t }
       let patch: Partial<TaskRow>
       if (f === 'due') {
         if (!v) return t
@@ -382,18 +382,6 @@ function useStoreValue(me: Profile) {
       } else if (f === 'reminder') {
         n.reminder = +v
         patch = { reminder_minutes: +v }
-      } else if (f === 'owner' || f === 'role') {
-        if (f === 'owner') {
-          // Picking a person files the task under their role too.
-          n.owner = v
-          n.owner_id = idByName[v] || null
-          if (v && PEOPLE[v] && api.ROLES.includes(PEOPLE[v])) n.role = PEOPLE[v]
-        } else {
-          // A new role clears a person who isn't in it.
-          n.role = v
-          if (n.owner && v && PEOPLE[n.owner] !== v) { n.owner = ''; n.owner_id = null }
-        }
-        patch = { owner_id: idByName[n.owner] || null, assignee_role: n.role || null }
       } else {
         (n as unknown as Record<string, string>)[f] = v
         patch = { [f]: v } as Partial<TaskRow>
@@ -401,7 +389,39 @@ function useStoreValue(me: Profile) {
       queueT(n.id, patch)
       return n
     }))
-  }, [ui.taskEdit, canEditT, queueT, PEOPLE])
+  }, [ui.taskEdit, canEditT, queueT])
+
+  /** Tick or untick a person (by id) or a role on the open task. Until 28a has been run, a tick replaces the last one. */
+  const pickWho = useCallback((kind: 'person' | 'role', v: string) => {
+    const many = api.tasksHaveTeam
+    const roleOf = (id: string) => { const r = namesRef.current.roleById[id] || ''; return api.ROLES.includes(r) ? r : '' }
+    setTasks((list) => list.map((t) => {
+      if (t.id !== ui.taskEdit || !canEditT(t)) return t
+      let ids = t.owner_ids, roles = t.roles
+      if (kind === 'person') {
+        const r = roleOf(v)
+        if (ids.includes(v)) {
+          // Their role goes with them, unless someone else on the task has it.
+          ids = ids.filter((x) => x !== v)
+          if (!ids.some((x) => roleOf(x) === r)) roles = roles.filter((x) => x !== r)
+        } else {
+          ids = many ? [...ids, v] : [v]
+          if (r) roles = many ? [...new Set([...roles, r])] : [r]
+        }
+      } else if (roles.includes(v)) {
+        roles = roles.filter((x) => x !== v)
+        ids = ids.filter((x) => roleOf(x) !== v)
+      } else {
+        roles = many ? [...roles, v] : [v]
+        if (!many) ids = ids.filter((x) => roleOf(x) === v)
+      }
+      queueT(t.id, { owner_id: ids[0] || null, assignee_role: roles[0] || null, ...(many ? { co_owner_ids: ids.slice(1), co_roles: roles.slice(1) } : {}) })
+      return { ...t, owner_ids: ids, roles }
+    }))
+  }, [ui.taskEdit, canEditT, queueT])
+  /** My role is on the task and nobody with that role has been picked yet. */
+  const waitsForMe = useCallback((t: Task) => t.roles.includes(me.role_title) && !t.owner_ids.includes(me.id)
+    && (api.tasksHaveTeam ? !t.owner_ids.some((id) => names.roleById[id] === me.role_title) : !t.owner_ids.length), [me, names])
 
   /** Change a task's status from the list. */
   const setStatus = useCallback((id: number, status: string, quiet = false) => {
@@ -455,7 +475,7 @@ function useStoreValue(me: Profile) {
       title: '', client: folderClient ?? (ui.fClient === NO_CLIENT ? '' : ui.fClient), service: SERV[0],
       owner_id: assigner ? (idByName[person] || null) : me.id,
       assignee_role: assigner
-        ? (role || (person && api.ROLES.includes(PEOPLE[person]) ? PEOPLE[person] : null))
+        ? ((person && api.ROLES.includes(PEOPLE[person]) ? PEOPLE[person] : role) || null)
         : (api.ROLES.includes(me.role_title) ? me.role_title : null),
       status: 'To do', cadence: 'Weekly', due: iso(3),
     })
@@ -512,8 +532,9 @@ function useStoreValue(me: Profile) {
 
   /** Put your own name on a task meant for your whole role. */
   const claimTask = useCallback((id: number) => {
-    setTasks((l) => l.map((t) => (t.id === id ? { ...t, owner: me.full_name, owner_id: me.id } : t)))
-    queueT(id, { owner_id: me.id })
+    const now = tasksRef.current.find((t) => t.id === id)?.owner_ids || []
+    setTasks((l) => l.map((t) => (t.id === id ? { ...t, owner_ids: [...now, me.id] } : t)))
+    queueT(id, now.length ? { co_owner_ids: [...now.slice(1), me.id] } : { owner_id: me.id })
     flushT()
     toast("It's yours. Good luck!")
   }, [me, queueT, flushT])
@@ -608,7 +629,7 @@ function useStoreValue(me: Profile) {
   return {
     me, full, assigner, calOwner, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
-    tasks, tasksErr, loadTasks, canEditT, setTField, setStatus, newTask, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
+    tasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, newTask, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, statusLog, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,

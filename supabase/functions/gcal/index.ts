@@ -175,7 +175,8 @@ async function sync(asUser: SupabaseClient, admin: SupabaseClient, source: strin
 
   if (source === 'task') {
     const t = row as Row
-    const who: string[] = t.owner_id && (t.title || '').trim() ? [t.owner_id] : []
+    // Everyone on the task gets it in their own calendar (28a_shared_tasks.sql adds the others).
+    const who: string[] = (t.title || '').trim() ? [...new Set([t.owner_id, ...(t.co_owner_ids ?? [])].filter(Boolean) as string[])] : []
     await removeEvents(admin, 'task', id, who)
     if (!who.length) return { ok: true, results: [] }
     const time = t.due_time || '10:00'
@@ -188,7 +189,7 @@ async function sync(asUser: SupabaseClient, admin: SupabaseClient, source: strin
       colorId: '10',
       source: { title: 'Shaff Edits Tracker', url: APP_URL + '/tasks/' + id },
     }
-    return { ok: true, results: [await upsertEvent(admin, 'task', id, t.owner_id, event)] }
+    return { ok: true, results: await Promise.all(who.map((uid) => upsertEvent(admin, 'task', id, uid, event))) }
   }
 
   if (source === 'meeting') {

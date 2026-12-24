@@ -1,12 +1,13 @@
 // Tasks: the task editor and comments (the boards are in Board.tsx).
 import { useIsPresent } from 'motion/react'
 import { useRef, useState } from 'react'
-import { FOUNDER, ROLES, tasksHaveLabel, tasksHaveStage, tasksHaveTime } from '../supa'
+import { FOUNDER, ROLES, tasksHaveLabel, tasksHaveStage, tasksHaveTeam, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
 import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
-import { ago, burstAt, cheer, iso, isDone, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
+import MultiPick from './MultiPick'
+import { ago, burstAt, cheer, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
 import { DriveAttachments } from './Drive'
 import TaskRefs from './TaskRefs'
 import { NO_CLIENT } from './nav'
@@ -112,7 +113,7 @@ function LabelPick({ t, ed }: { t: Task; ed: boolean }) {
     else if (!name && t.status === STAT[1]) setTField('status', STAT[0]) // In progress always shows as Work in progress
     // The two labels that only repeat the status are not saved.
     setTField('label', name === 'Completed' || name === 'Work in progress' ? '' : name)
-    if (done && !isDone(t)) toast(cheer(STAT[4], t.owner))
+    if (done && !isDone(t)) toast(cheer(STAT[4], joinNames(t.owners)))
   }
   const dot = (n: string) => <i style={{ background: labelColor(n) || '#fff' }} aria-hidden="true" />
   return (
@@ -136,8 +137,25 @@ function TimeTracking({ t }: { t: Task }) {
   )
 }
 
+/** Whose Google Calendar the task goes to, and who still has to connect theirs. */
+function CalNote({ t }: { t: Task }) {
+  const { me, cal } = useStore()
+  if (!cal.ready) return null
+  const has = (id: string) => cal.ids.includes(id)
+  const others = (yes: boolean) => t.owners.filter((_, i) => has(t.owner_ids[i]) === yes && t.owner_ids[i] !== me.id)
+  const mine = t.owner_ids.includes(me.id)
+  const on = [...(mine && has(me.id) ? ['your'] : []), ...others(true).map((n) => n + '’s')], off = others(false)
+  return (
+    <p className={'cal-note' + (on.length ? ' on' : '')}>
+      {on.length > 0 && <>📅 Goes to {joinNames(on)} Google Calendar on {new Date(iso(t.due) + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} at {fmtTime(t.time || '10:00')}{t.reminder ? ', reminder ' + REMINDERS.find(([m]) => m === t.reminder)?.[1].toLowerCase() : ''}. </>}
+      {mine && !has(me.id) && <>Connect your Google Calendar to see this in your calendar. </>}
+      {off.length > 0 && <>{joinNames(off)} {off.length > 1 ? 'have' : 'has'} not connected Google Calendar yet, so this will not show in their calendar.</>}
+    </p>
+  )
+}
+
 function TaskEditor({ t }: { t: Task }) {
-  const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor, cal, postComment, names } = useStore()
+  const { me, ui, set, assigner, canEditT, setTField, pickWho, waitsForMe, claimTask, removeTask, PEOPLE, flushT, closeEditor, postComment, names } = useStore()
   const [finishing, setFinishing] = useState(false)
   const settleRefs = useRef<(() => Promise<boolean>) | null>(null)
   const isNew = ui.fresh === 't' + t.id
@@ -146,14 +164,20 @@ function TaskEditor({ t }: { t: Task }) {
   const ed = canEditT(t)
   const pick = ed && assigner
   // Assigners pick a role and/or a person; everyone else sees who it is with.
-  const owners = assigner ? ['', ...Object.keys(PEOPLE).filter((n) => !t.role || PEOPLE[n] === t.role)] : [t.owner]
-  if (t.owner && !owners.includes(t.owner)) owners.push(t.owner)
-  const roles = t.role && !ROLES.includes(t.role) ? [...ROLES, t.role] : ROLES
+  const inRole = (n: string) => t.roles.includes(PEOPLE[n])
+  const everyone = Object.entries(names.idByName).filter(([n]) => PEOPLE[n]).map(([n, id]) => ({ id, name: n, sub: PEOPLE[n] === n ? '' : PEOPLE[n] }))
+    .sort((a, b) => Number(inRole(b.name)) - Number(inRole(a.name)) || a.name.localeCompare(b.name))
+  t.owner_ids.forEach((id, i) => { if (!everyone.some((x) => x.id === id)) everyone.push({ id, name: t.owners[i], sub: '' }) })
+  const roles = [...ROLES, ...t.roles.filter((r) => !ROLES.includes(r))].map((r) => ({ id: r, name: r, sub: '' }))
+  // Ticked roles nobody has been picked from: everyone in them gets the task.
+  const openRoles = t.roles.filter((r) => !t.owner_ids.some((id) => names.roleById[id] === r))
+  const first = (n: string) => (ROLES.includes(n) || n === 'Founder' || n === FOUNDER ? n : n.split(' ')[0])
+  const assignTo = joinNames(t.owners.map(first))
   // People without assign rights may pick up a task for their role.
-  const claim = ed && !assigner && !t.owner_id && !!t.role && t.role === me.role_title
+  const claim = ed && !assigner && waitsForMe(t)
   const canDelete = ed && (ui.viewer === 'Owner' || t.created_by === me.id)
   // The person doing the task says it is finished: it goes to In review for whoever assigned it.
-  const doer = ed && !isNew && (t.owner_id === me.id || (!t.owner_id && !!t.role && t.role === me.role_title))
+  const doer = ed && !isNew && (t.owner_ids.includes(me.id) || waitsForMe(t))
   const finishedAlready = t.status === STAT[2] || t.status === STAT[3] || isDone(t)
   const giver = t.created_by && t.created_by !== me.id ? (names.nameById[t.created_by] || '') : '' // '' when the name is not known here
   const [marking, setMarking] = useState(false)
@@ -174,7 +198,7 @@ function TaskEditor({ t }: { t: Task }) {
       const el = e.target
       setTField(f, el.value)
       if (f === 'status') {
-        toast(cheer(el.value, t.owner))
+        toast(cheer(el.value, joinNames(t.owners)))
         if (el.value === STAT[4]) burstAt(el)
       }
     }}>{(list.includes(t[f]) ? list : [t[f], ...list]).map((x) => <option key={x}>{x}</option>)}</select>
@@ -187,7 +211,7 @@ function TaskEditor({ t }: { t: Task }) {
       if (settleRefs.current && !(await settleRefs.current())) return // a link or image still needs attention
       await flushT()
       if (isNew) {
-        toast(t.owner ? 'Task assigned to ' + t.owner + '.' : t.role ? 'Task sent to every ' + t.role + '.' : 'Task added.')
+        toast(t.owners.length ? 'Task assigned to ' + joinNames(t.owners) + '.' : t.roles.length ? 'Task sent to every ' + joinNames(t.roles) + '.' : 'Task added.')
         burstAt(el)
       } else toast('Saved.')
       closeEditor()
@@ -217,10 +241,10 @@ function TaskEditor({ t }: { t: Task }) {
         <SavedFlash />
       </div>
       <div className="editor">
-        {!ed && <div className="ro">This task is with {t.owner || 'the ' + (t.role || 'team')}. You can view it; only they, whoever assigned it, the Founder or the Web Developer can edit it.</div>}
+        {!ed && <div className="ro">This task is with {joinNames(t.owners) || 'the ' + (joinNames(t.roles) || 'team')}. You can view it; only they, whoever assigned it, the Founder or the Web Developer can edit it.</div>}
         {claim && (
           <div className="callout">
-            <div><b>This task is for every {t.role}.</b><div className="sub">Pick it up so the team knows you are on it.</div></div>
+            <div><b>This task is for every {me.role_title}.</b><div className="sub">Pick it up so the team knows you are on it.</div></div>
             <button className="btn" onClick={() => claimTask(t.id)}>I'll take it</button>
           </div>
         )}
@@ -237,13 +261,8 @@ function TaskEditor({ t }: { t: Task }) {
         <div className="fields">
           <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => setTField('client', v)} /></label>
           <label>Service{field('service', SERV)}</label>
-          <label>For role<select value={t.role} disabled={!pick} onChange={(e) => setTField('role', e.target.value)}>
-            <option value="">No role</option>
-            {roles.map((r) => <option key={r}>{r}</option>)}
-          </select></label>
-          <label>Assigned to<select value={t.owner} disabled={!pick} onChange={(e) => setTField('owner', e.target.value)}>
-            {owners.map((x) => <option key={x} value={x}>{x || (t.role ? 'Anyone with this role' : 'Unassigned')}</option>)}
-          </select></label>
+          <MultiPick label="For role" empty="No role" options={roles} on={t.roles} disabled={!pick} many={tasksHaveTeam} onToggle={(r) => pickWho('role', r)} />
+          <MultiPick label="Assigned to" end empty={t.roles.length ? 'Anyone with ' + (t.roles.length > 1 ? 'these roles' : 'this role') : 'Unassigned'} options={everyone} on={t.owner_ids} disabled={!pick} many={tasksHaveTeam} onToggle={(id) => pickWho('person', id)} />
           <label>Due date<input type="date" value={iso(t.due)} disabled={!ed} onChange={(e) => setTField('due', e.target.value)} /></label>
           {tasksHaveTime && <label>Time<input type="time" title="Optional. Leave empty for 10:00 am" value={t.time} disabled={!ed} onChange={(e) => setTField('time', e.target.value)} /></label>}
           {tasksHaveTime && <label>Reminder<select value={t.reminder} disabled={!ed} onChange={(e) => setTField('reminder', e.target.value)}>
@@ -257,14 +276,9 @@ function TaskEditor({ t }: { t: Task }) {
           }}>{pipe.stages.map(([x]) => <option key={x}>{x}</option>)}</select></label>}
           <label>Status{field('status', STAT)}</label>
         </div>
+        {t.owners.length > 0 && openRoles.length > 0 && <p className="cal-note">Nobody is picked for {joinNames(openRoles)}, so everyone with {openRoles.length > 1 ? 'those roles' : 'that role'} gets this task too.</p>}
         {tasksHaveLabel && <LabelPick t={t} ed={ed} />}
-        {tasksHaveTime && cal.ready && t.owner_id && (
-          <p className={'cal-note' + (cal.ids.includes(t.owner_id) ? ' on' : '')}>
-            {cal.ids.includes(t.owner_id)
-              ? <>📅 Goes to {t.owner_id === me.id ? 'your' : t.owner + '’s'} Google Calendar on {new Date(iso(t.due) + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} at {fmtTime(t.time || '10:00')}{t.reminder ? ', reminder ' + REMINDERS.find(([m]) => m === t.reminder)?.[1].toLowerCase() : ''}.</>
-              : <>{t.owner_id === me.id ? 'Connect your Google Calendar' : t.owner + ' has not connected Google Calendar yet'}, so this will not show in {t.owner_id === me.id ? 'your' : 'their'} calendar.</>}
-          </p>
-        )}
+        {tasksHaveTime && t.owner_ids.length > 0 && <CalNote t={t} />}
         <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
         <TaskRefs key={t.id} id={t.id} canEdit={ed} settle={settleRefs} />
         <DriveAttachments kind="task" id={t.id} client={t.client} canEdit={ed} />
@@ -272,7 +286,7 @@ function TaskEditor({ t }: { t: Task }) {
           <div className="confirm-bar">
             {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
             <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>
-              {isNew ? (assigner ? (t.owner ? 'Assign to ' + (ROLES.includes(t.owner) || t.owner === 'Founder' || t.owner === FOUNDER ? t.owner : t.owner.split(' ')[0]) : t.role ? 'Send to every ' + t.role : 'Add task') : 'Add task') : 'Save & close'}
+              {isNew ? (assigner ? (t.owners.length ? 'Assign to ' + (t.owners.length > 1 && assignTo.length > 34 ? t.owners.length + ' people' : assignTo) : t.roles.length ? 'Send to every ' + (t.roles.length > 1 ? 'one in ' + t.roles.length + ' roles' : t.roles[0]) : 'Add task') : 'Add task') : 'Save & close'}
             </button>
           </div>
         )}
