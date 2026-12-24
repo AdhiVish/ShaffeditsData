@@ -161,6 +161,7 @@ const driveFiles: any[] = []
 const clientDrive: any[] = []
 function table(name: string): any[] {
   if (name === 'drive_files') return driveFiles
+  if (name === 'task_refs') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return taskRefs.filter((r) => ids.has(r.task_id)).sort((a, b) => a.id - b.id) }
   if (name === 'client_drive') return clientDrive
   if (name === 'proposals') return full(me()) ? proposals : []
   if (name === 'leads') return full(me()) ? leads : []
@@ -182,7 +183,8 @@ function table(name: string): any[] {
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
-const store = (name: string) => (name === 'hr_documents' ? hrDocs : name === 'drive_files' ? driveFiles : name === 'client_drive' ? clientDrive : name === 'leads' ? leads : name === 'clients' ? clients : name === 'proposals' ? proposals : name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
+const taskRefs: any[] = [] // 27_task_refs.sql
+const store = (name: string) => (name === 'task_refs' ? taskRefs : name === 'hr_documents' ? hrDocs : name === 'drive_files' ? driveFiles : name === 'client_drive' ? clientDrive : name === 'leads' ? leads : name === 'clients' ? clients : name === 'proposals' ? proposals : name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
 
 function from(name: string) {
   let op = 'select'
@@ -214,6 +216,7 @@ function from(name: string) {
     delete: () => { op = 'delete'; return q },
     then: (res: any, rej: any) => {
       let data: any
+      if (OLD && name === 'task_refs') return Promise.resolve({ data: null, error: { code: '42P01', message: 'relation public.task_refs does not exist' } }).then(res, rej)
       if (OLD && (name === 'client_logos' || name === 'status_history' || (name === 'tasks' && (/label/.test(cols) || (patch && 'label' in patch))))) return Promise.resolve({ data: null, error: { code: '42703', message: name === 'tasks' ? 'column tasks.label does not exist' : 'relation public.' + name + ' does not exist' } }).then(res, rej)
       if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {
         return Promise.resolve({ data: null, error: { message: 'new row violates row-level security policy' } }).then(res, rej)
@@ -223,7 +226,7 @@ function from(name: string) {
         data = name === 'task_comments'
           ? { id: nextId++, author_id: p.id, author_name: p.full_name, created_at: new Date().toISOString(), ...patch }
           : name === 'member_invites' ? { created_at: new Date().toISOString(), ...patch }
-            : name === 'drive_files' ? { id: nextId++, added_by: p.id, added_at: new Date().toISOString(), ...patch }
+            : name === 'drive_files' || name === 'task_refs' ? { id: nextId++, added_by: p.id, added_at: new Date().toISOString(), ...patch }
             : name === 'proposals' || name === 'clients' || name === 'leads' || name === 'hr_documents' ? { id: nextId++, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...patch }
             : { id: nextId++, created_by: p.id, created_at: new Date().toISOString(), done_on: null, notes: '', ...patch }
         store(name).unshift(data)
@@ -234,6 +237,7 @@ function from(name: string) {
         if (op === 'update' && name === 'tasks') ((window as any).demoWrites ||= []).push(patch) // for checks
         if (op === 'update') rows.forEach((x) => Object.assign(x, patch, name === 'proposals' || name === 'clients' || name === 'leads' || name === 'hr_documents' ? { updated_at: new Date().toISOString() } : {}))
         if (op === 'delete') { const s = store(name); rows.forEach((x) => s.splice(s.indexOf(x), 1)) }
+        if (op === 'delete' && name === 'tasks') rows.forEach((x) => { for (let i = taskRefs.length - 1; i >= 0; i--) if (taskRefs[i].task_id === x.id) taskRefs.splice(i, 1) })
         data = one ? rows[0] || null : part ? rows.slice(part[0], part[1] + 1) : rows
       }
       return Promise.resolve({ data, error: null }).then(res, rej)

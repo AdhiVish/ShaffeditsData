@@ -166,6 +166,23 @@ export async function deleteTask(id: number) {
   must(await sb.from('tasks').delete().eq('id', id))
 }
 
+/** Reference links and images on a task (supabase/27_task_refs.sql). Images are small data URLs. */
+export interface TaskRef { id: number; kind: 'link' | 'image'; url: string; name: string; added_by: string | null }
+/** One task's references, oldest first; null until 27_task_refs.sql has been run. */
+export async function listTaskRefs(taskId: number): Promise<TaskRef[] | null> {
+  const r = await sb.from('task_refs').select('id, kind, url, name, added_by').eq('task_id', taskId).order('id')
+  if (r.error && (r.error.code === '42P01' || r.error.code === 'PGRST205')) return null
+  return (must(r) as TaskRef[]) || []
+}
+export async function addTaskRef(taskId: number, kind: TaskRef['kind'], url: string, name: string): Promise<TaskRef> {
+  const d = must(await sb.from('task_refs').insert({ task_id: taskId, kind, url, name }).select('id, added_by').single()) as Pick<TaskRef, 'id' | 'added_by'>
+  return { id: d.id, added_by: d.added_by, kind, url, name }
+}
+export async function removeTaskRef(id: number) {
+  const d = must(await sb.from('task_refs').delete().eq('id', id).select('id'))
+  if (!d || !d.length) throw new Error('Not allowed')
+}
+
 export async function addComment(taskId: number, body: string, parentId: number | null): Promise<CommentRow> {
   return must(await sb.from('task_comments')
     .insert({ task_id: taskId, body, parent_id: parentId || null })

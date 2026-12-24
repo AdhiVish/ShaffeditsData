@@ -8,6 +8,7 @@ import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
 import { ago, burstAt, cheer, iso, isDone, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
 import { DriveAttachments } from './Drive'
+import TaskRefs from './TaskRefs'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
 import { stopVoice, toggleVoice } from './voice'
@@ -138,6 +139,7 @@ function TimeTracking({ t }: { t: Task }) {
 function TaskEditor({ t }: { t: Task }) {
   const { me, ui, set, assigner, canEditT, setTField, claimTask, removeTask, PEOPLE, flushT, closeEditor, cal, postComment, names } = useStore()
   const [finishing, setFinishing] = useState(false)
+  const settleRefs = useRef<(() => Promise<boolean>) | null>(null)
   const isNew = ui.fresh === 't' + t.id
   const clients = useClients()
   const [deleting, setDeleting] = useState(false)
@@ -182,6 +184,7 @@ function TaskEditor({ t }: { t: Task }) {
     if (!t.title.trim()) { toast('Give the task a name first.'); (document.querySelector('.editor .ttl') as HTMLInputElement | null)?.focus(); return }
     setFinishing(true)
     try {
+      if (settleRefs.current && !(await settleRefs.current())) return // a link or image still needs attention
       await flushT()
       if (isNew) {
         toast(t.owner ? 'Task assigned to ' + t.owner + '.' : t.role ? 'Task sent to every ' + t.role + '.' : 'Task added.')
@@ -197,6 +200,7 @@ function TaskEditor({ t }: { t: Task }) {
   }
   function back() {
     if (isNew && !t.title.trim()) { discard(); return }
+    settleRefs.current?.() // keep a link that was typed but not added yet
     if (isNew) set({ fresh: null })
     closeEditor()
   }
@@ -261,7 +265,8 @@ function TaskEditor({ t }: { t: Task }) {
               : <>{t.owner_id === me.id ? 'Connect your Google Calendar' : t.owner + ' has not connected Google Calendar yet'}, so this will not show in {t.owner_id === me.id ? 'your' : 'their'} calendar.</>}
           </p>
         )}
-        <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, links to review, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
+        <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
+        <TaskRefs key={t.id} id={t.id} canEdit={ed} settle={settleRefs} />
         <DriveAttachments kind="task" id={t.id} client={t.client} canEdit={ed} />
         {ed && (
           <div className="confirm-bar">

@@ -1828,3 +1828,32 @@ a.tl-chip:hover, button.tl-chip:hover { background: var(--lime); }
 .wf-hist { font-size: 13px; }
 .wf-hist summary { cursor: pointer; font-weight: 600; color: var(--muted); }
 .wf-hist ol { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* Reference links and images on a task */
+.dv-att, .dv-att ul { min-width: 0; grid-template-columns: minmax(0, 1fr); } /* long links and names are cut, never widen the page */
+.rf-add { display: flex; gap: 8px; }
+.rf-add input { flex: 1; }
+.rf-add .btn { flex: none; }
+.rf-pick { align-items: center; }
+.rf-hint { font-size: 13px; }
+.rf-imgs.drag { border-color: var(--blue); background: #eef1ff; }
+.rf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.rf-pic { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+.rf-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.rf-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rf-open:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.rf-x { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .72); color: #fff; font-size: 19px; line-height: 1; cursor: pointer; }
+.rf-wait { display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+.rf-retry { border: 0; padding: 0; background: none; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+.rf-box { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: 14px; background: rgba(0, 0, 0, .9); color: #fff; }
+.rf-box > img { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; border-radius: 6px; }
+.rf-bar { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+.rf-bar a { color: #fff; }
+.rf-bar button, .rf-nav { width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
+.rf-nav { position: absolute; top: calc(50% - 22px); background: rgba(0, 0, 0, .6); }
+.rf-nav.prev { left: 14px; }
+.rf-nav.next { right: 14px; }
+@media (max-width: 520px) {
+  .rf-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (hover: none) { .rf-hint { display: none; } }
