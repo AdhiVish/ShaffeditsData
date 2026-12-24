@@ -124,10 +124,10 @@ export default function TaskRefs({ id, canEdit, settle }: { id: number; canEdit:
     if (pics.length > room) toast('A task can have up to ' + MAX_IMAGES + ' reference images.')
     for (const f of pics.slice(0, Math.max(0, room))) {
       waiting.current++; setBusy(waiting.current)
+      // Keeps going after the task is closed, so tapping Back never loses an image.
       queue.current = queue.current.then(async () => {
         let data = ''
         try {
-          if (!here.current) return
           data = await shrink(f)
           const r = await api.addTaskRef(id, 'image', data, f.name.slice(0, 300))
           put(r)
@@ -174,7 +174,7 @@ export default function TaskRefs({ id, canEdit, settle }: { id: number; canEdit:
   const mine = (r: TaskRef) => canEdit && (assigner || r.added_by === me.id)
   const close = useCallback(() => setOpen(null), [])
 
-  if (items === 'loading') return null
+  if (items === 'loading') return <div className="dv-att" role="status"><b>References</b><p className="sub">Loading reference links and images…</p></div>
   if (items === 'error') return <div className="dv-att"><b>References</b><p className="sub">Could not load the reference links and images. <button type="button" className="rf-retry" onClick={load}>Try again</button></p></div>
   if (items === null) return canEdit ? <div className="dv-att"><b>Reference links and images</b><p className="sub">Not set up yet: run supabase/27_task_refs.sql in Supabase once.</p></div> : null
   return (
