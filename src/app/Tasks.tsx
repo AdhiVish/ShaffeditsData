@@ -165,7 +165,7 @@ function TaskEditor({ t }: { t: Task }) {
   const pick = ed && assigner
   // Assigners pick a role and/or a person; everyone else sees who it is with.
   const inRole = (n: string) => t.roles.includes(PEOPLE[n])
-  const everyone = Object.entries(names.idByName).filter(([n]) => PEOPLE[n]).map(([n, id]) => ({ id, name: n, sub: PEOPLE[n] === n ? '' : PEOPLE[n] }))
+  const everyone = Object.entries(names.idByName).filter(([n]) => n in PEOPLE).map(([n, id]) => ({ id, name: n, sub: PEOPLE[n] === n ? '' : PEOPLE[n] || '' }))
     .sort((a, b) => Number(inRole(b.name)) - Number(inRole(a.name)) || a.name.localeCompare(b.name))
   t.owner_ids.forEach((id, i) => { if (!everyone.some((x) => x.id === id)) everyone.push({ id, name: t.owners[i], sub: '' }) })
   const roles = [...ROLES, ...t.roles.filter((r) => !ROLES.includes(r))].map((r) => ({ id: r, name: r, sub: '' }))
@@ -286,7 +286,7 @@ function TaskEditor({ t }: { t: Task }) {
           <div className="confirm-bar">
             {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
             <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>
-              {isNew ? (assigner ? (t.owners.length ? 'Assign to ' + (t.owners.length > 1 && assignTo.length > 34 ? t.owners.length + ' people' : assignTo) : t.roles.length ? 'Send to every ' + (t.roles.length > 1 ? 'one in ' + t.roles.length + ' roles' : t.roles[0]) : 'Add task') : 'Add task') : 'Save & close'}
+              {isNew ? (assigner ? (t.owners.length ? 'Assign to ' + (t.owners.length > 1 && assignTo.length > 34 ? t.owners.length + ' people' : assignTo) : t.roles.length ? (t.roles.length > 1 ? 'Send to everyone in ' + t.roles.length + ' roles' : 'Send to every ' + t.roles[0]) : 'Add task') : 'Add task') : 'Save & close'}
             </button>
           </div>
         )}

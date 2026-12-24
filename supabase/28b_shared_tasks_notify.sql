@@ -56,6 +56,12 @@ begin
       ttl := 'Finished, ready for review: ' || new.title;
       msg := case when me = any (people) then who else coalesce(public.task_names(people), who) end || ' finished it. Open it to approve or ask for changes.';
       sendto := array[new.created_by] || owners;
+      -- The others sharing the task hear it is finished too.
+      for u in select unnest(people) except select unnest(sendto) loop
+        if u is distinct from me then
+          perform public.notify(u, 'In review: ' || new.title, who || ' marked it finished. It is in review now.', 'tasks/' || new.id, 'task-' || new.id);
+        end if;
+      end loop;
     elsif new.status = 'Approved' then
       ttl := 'Approved: ' || new.title;
       msg := who || ' approved it. Next: share it with the client.';
