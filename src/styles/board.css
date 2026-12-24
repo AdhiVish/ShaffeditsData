@@ -147,6 +147,9 @@ button.tb-p:hover { transform: translateY(-2px); }
 
 /* Task editor: tick several roles or people */
 .editor .fields { align-items: start; }
+.editor .fields > * { min-width: 0; }
+/* iPhone gives date and time boxes a fixed width that pushed them off the card */
+.editor input:is([type="date"], [type="time"], [type="month"]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 42px; }
 .mp { position: relative; display: grid; gap: 5px; align-content: start; min-width: 0; }
 .mp-k { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .mp-b { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; min-height: 40px; padding: 10px 12px; border: 1.5px solid transparent; border-radius: 10px; background: var(--soft); color: var(--ink); font-size: 13px; text-align: left; cursor: pointer; }

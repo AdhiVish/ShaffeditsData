@@ -58,8 +58,11 @@ export async function listLeads(): Promise<Lead[]> {
   return ((r.data as unknown as Lead[]) || []).map(fix)
 }
 
+/** Only the editable fields: an open lead also carries its id, which the database refuses to change. */
+const only = (f: LeadFields) => Object.fromEntries(Object.keys(blankLead()).map((k) => [k, f[k as keyof LeadFields]])) as unknown as LeadFields
+
 export async function addLead(f: LeadFields): Promise<Lead> {
-  const data = { ...f, name: f.name.trim() }
+  const data = { ...only(f), name: f.name.trim() }
   if (mode === 'local') {
     const at = new Date().toISOString()
     const l: Lead = { id: Date.now(), ...data, created_at: at, updated_at: at }
@@ -72,7 +75,7 @@ export async function addLead(f: LeadFields): Promise<Lead> {
 }
 
 export async function saveLead(id: number, f: LeadFields): Promise<Lead> {
-  const data = { ...f, name: f.name.trim() }
+  const data = { ...only(f), name: f.name.trim() }
   if (mode === 'local') {
     const old = readLocal().find((x) => x.id === id)
     const l: Lead = { id, ...data, created_at: old?.created_at || new Date().toISOString(), updated_at: new Date().toISOString() }

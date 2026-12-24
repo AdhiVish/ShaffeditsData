@@ -217,6 +217,7 @@ function from(name: string) {
     then: (res: any, rej: any) => {
       let data: any
       if (OLD && name === 'tasks' && (/co_roles/.test(cols) || (patch && 'co_roles' in patch))) return Promise.resolve({ data: null, error: { code: '42703', message: 'column tasks.co_owner_ids does not exist' } }).then(res, rej)
+      if (op === 'update' && patch && 'id' in patch) return Promise.resolve({ data: null, error: { code: '428C9', message: 'column "id" can only be updated to DEFAULT' } }).then(res, rej) // like the real database
       if (OLD && name === 'task_refs') return Promise.resolve({ data: null, error: { code: '42P01', message: 'relation public.task_refs does not exist' } }).then(res, rej)
       if (OLD && (name === 'client_logos' || name === 'status_history' || (name === 'tasks' && (/label/.test(cols) || (patch && 'label' in patch))))) return Promise.resolve({ data: null, error: { code: '42703', message: name === 'tasks' ? 'column tasks.label does not exist' : 'relation public.' + name + ' does not exist' } }).then(res, rej)
       if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {

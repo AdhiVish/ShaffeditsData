@@ -109,8 +109,11 @@ function taken(name: string, id: number | null) {
   if (readLocal().some((c) => c.id !== id && clientKey(c.name) === clientKey(name))) throw new Error('A client with this name already exists.')
 }
 
+/** Only the editable fields: an open client also carries its id, which the database refuses to change. */
+const only = (f: ClientFields) => Object.fromEntries(Object.keys(blankClient()).map((k) => [k, f[k as keyof ClientFields]])) as unknown as ClientFields
+
 export async function addClient(f: ClientFields): Promise<Client> {
-  const data = { ...f, name: f.name.trim(), ...shown() }
+  const data = { ...only(f), name: f.name.trim(), ...shown() }
   setHiddenHere(clientKey(data.name), false)
   if (mode === 'local') {
     taken(data.name, null)
@@ -124,7 +127,7 @@ export async function addClient(f: ClientFields): Promise<Client> {
 }
 
 export async function saveClient(id: number, f: ClientFields): Promise<Client> {
-  const data = { ...f, name: f.name.trim(), ...shown() }
+  const data = { ...only(f), name: f.name.trim(), ...shown() }
   setHiddenHere(clientKey(data.name), false)
   if (mode === 'local') {
     taken(data.name, id)
