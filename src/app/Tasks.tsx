@@ -323,17 +323,17 @@ function TaskEditor({ t }: { t: Task }) {
         <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
         <TaskRefs key={t.id} id={t.id} canEdit={ed} settle={settleRefs} />
         <DriveAttachments kind="task" id={t.id} client={t.client} canEdit={ed} />
+        {!isNew && <TimeTracking t={t} />}
+        <Comments t={t} />
         {ed && (
           <div className="confirm-bar">
+            {canDelete && !isNew && <button className="btn ghost danger" disabled={deleting} onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete task'}</button>}
             {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
             <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>
               {isNew ? (assigner ? (t.owners.length ? 'Assign to ' + (t.owners.length > 1 && assignTo.length > 34 ? t.owners.length + ' people' : assignTo) : t.roles.length ? (t.roles.length > 1 ? 'Send to everyone in ' + t.roles.length + ' roles' : 'Send to every ' + t.roles[0]) : 'Add task') : 'Add task') : 'Save & close'}
             </button>
           </div>
         )}
-        {!isNew && <TimeTracking t={t} />}
-        <Comments t={t} />
-        {canDelete && <div className="acts"><button className="btn ghost danger" disabled={deleting} onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete task'}</button></div>}
       </div>
     </>
   )

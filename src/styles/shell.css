@@ -477,6 +477,7 @@ main { padding-top: 6px; }
 .confirm-bar.on-dark { margin: 12px 0 0; }
 .confirm-bar .cb-hint { margin-right: auto; font-size: 12.5px; padding-left: 4px; }
 .confirm-bar .btn.ghost { color: var(--ink); border-color: #c9ccd6; }
+.confirm-bar .btn.ghost.danger { color: var(--bad); }
 .cb-go { min-width: 170px; height: 46px; font-size: 15px; }
 @media (max-width: 899px) {
   .confirm-bar { bottom: calc(96px + env(safe-area-inset-bottom)); }
