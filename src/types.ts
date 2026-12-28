@@ -30,6 +30,8 @@ export interface Invite {
 
 /** A task as the database stores it. */
 export interface TaskRow {
+  /** Set by supabase/31_one_status.sql: 'Not delivered' or 'Delivered to client'. Empty on a finished task = delivered. */
+  delivery?: string | null
   id: number
   title: string | null
   client: string | null
@@ -89,6 +91,8 @@ export interface Task {
   roles: string[]
   created_by: string | null
   status: string
+  /** Finished and shared with the client (only the owner says so). False for a task that is only Completed. */
+  delivered?: boolean
   notes: string
   comments: Comment[]
   due: number

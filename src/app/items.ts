@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import * as api from '../supa'
 import type { ContentEntry, Task } from '../types'
 import { clientKey, listClientNames } from './clientData'
-import { COPY_DONE, COPY_TO_TASK, copyFor, IDEA_DONE, iso, isDone, isoToOff } from './lib'
+import { COPY_DONE, COPY_TO_TASK, copyFor, IDEA_DONE, iso, isDone, isoToOff, shownStatus } from './lib'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
 
@@ -129,7 +129,7 @@ export function fromTask(t: Task, roleOf: (n: string) => string, hist: Hist): It
   const done = isDone(t)
   return finishItem({
     key: 't' + t.id, kind: 'task', id: t.id, title: t.title || 'Untitled task', client: t.client, service: t.service, type: t.service,
-    people: t.owners, roles: t.roles.length ? t.roles : rolesOf(t.owners, roleOf, ''), status: t.status, std: t.status, label: labelFor(t.label, done, t.status),
+    people: t.owners, roles: t.roles.length ? t.roles : rolesOf(t.owners, roleOf, ''), status: shownStatus(t), std: t.status, label: labelFor(t.label, done, t.status),
     due: t.due, time: t.time || '', done, ...times(t.createdAt, done, t.done, hist.get('t' + t.id) || [], (s) => s === 'Shared with client'), comment: lastComment(t),
   })
 }

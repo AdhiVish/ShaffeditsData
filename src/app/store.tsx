@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as api from '../supa'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
-import { copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
+import { COMPLETED, copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
 import { canSeeProposals } from './proposalData'
 import { Outbox } from './outbox'
 import { NO_CLIENT, parsePath, pathFor, type AttSub, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
@@ -158,7 +158,7 @@ function useStoreValue(me: Profile) {
   const fromRow = useCallback((r: TaskRow): Task => ({
     id: r.id, title: r.title || '', client: r.client || '', service: r.service,
     owner_ids: [r.owner_id, ...(r.co_owner_ids || [])].filter((x): x is string => !!x), owners: [],
-    roles: [r.assignee_role, ...(r.co_roles || [])].filter((x): x is string => !!x), created_by: r.created_by, status: r.status, notes: r.notes || '', comments: [],
+    roles: [r.assignee_role, ...(r.co_roles || [])].filter((x): x is string => !!x), created_by: r.created_by, status: r.status, delivered: r.status === STAT[4] && r.delivery !== 'Not delivered', notes: r.notes || '', comments: [],
     due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, created: tsToOff(r.created_at), cadence: r.cadence,
     time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
     stage: r.stage || '', contentId: r.content_id ?? null, label: r.label || '', createdAt: r.created_at,
@@ -356,6 +356,14 @@ function useStoreValue(me: Profile) {
 
   const resetFilters = useCallback(() => setUI((s) => ({ ...s, ...FILTERS_OFF })), [])
 
+  /** Completed and Shared with client are both finished; only Shared with client is delivered. Sets n.delivered and returns what to save. */
+  const delivery = (t: Task, n: Task, onlyCompleted: boolean): Partial<TaskRow> => {
+    if (!isDone(n)) { n.delivered = false; return api.tasksHaveDelivery && isDone(t) ? { delivery: null } : {} }
+    n.delivered = !onlyCompleted
+    if (!api.tasksHaveDelivery || (isDone(t) && t.delivered === n.delivered)) return {}
+    return { delivery: n.delivered ? 'Delivered to client' : 'Not delivered' }
+  }
+
   /** Change one field of the open task (and save it). */
   const setTField = useCallback((f: string, v: string) => {
     setTasks((list) => list.map((t) => {
@@ -368,9 +376,9 @@ function useStoreValue(me: Profile) {
         patch = { due: iso(n.due) }
       } else if (f === 'status' || f === 'stage') {
         // Stage and status move together: a stage sets its status, a status picks a matching stage.
-        if (f === 'stage') { n.stage = v; n.status = statusOfStage(n.service, v) || n.status } else { n.status = v; n.stage = stageOf(n) }
+        if (f === 'stage') { n.stage = v; n.status = statusOfStage(n.service, v) || n.status } else { n.status = v === COMPLETED ? STAT[4] : v; n.stage = stageOf(n) }
         n.done = isDone(n) ? 0 : null
-        patch = { status: n.status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}) }
+        patch = { status: n.status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}), ...delivery(t, n, f === 'status' && v === COMPLETED) }
         // A new status replaces the old label (Needs attention, Next in line, ...).
         if (api.tasksHaveLabel && n.label) { n.label = ''; patch.label = '' }
         linkRef.current.fromTask(n, n.status)
@@ -429,14 +437,14 @@ function useStoreValue(me: Profile) {
   const setStatus = useCallback((id: number, status: string, quiet = false) => {
     setTasks((list) => list.map((t) => {
       if (t.id !== id || !canEditT(t)) return t
-      const n = { ...t, status }
+      const n = { ...t, status: status === COMPLETED ? STAT[4] : status }
       // A new status replaces the old label, as in setTField.
       const clear = api.tasksHaveLabel && !!t.label && t.status !== status
       if (clear) n.label = ''
       n.stage = stageOf(n)
       n.done = isDone(n) ? 0 : null
-      queueT(id, { status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}), ...(clear ? { label: '' } : {}) })
-      if (!quiet) linkRef.current.fromTask(n, status)
+      queueT(id, { status: n.status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}), ...(clear ? { label: '' } : {}), ...delivery(t, n, status === COMPLETED) })
+      if (!quiet) linkRef.current.fromTask(n, n.status)
       return n
     }))
   }, [canEditT, queueT])
