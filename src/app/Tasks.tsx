@@ -186,7 +186,7 @@ function TaskEditor({ t }: { t: Task }) {
     try {
       setTField('status', STAT[2])
       await new Promise((r) => setTimeout(r, 0)) // let the change land, then save it now
-      await flushT()
+      if (!(await flushT())) return // the reason is already on screen
       await postComment(t.id, '✅ Task finished. Ready for review.' + (giver ? ' @' + giver.split(' ')[0] : ''), null).catch(() => {})
       toast('Marked as finished. ' + (giver ? giver.split(' ')[0] + ' can review it now.' : 'It is in review now.'))
       burstAt(el)
@@ -209,8 +209,9 @@ function TaskEditor({ t }: { t: Task }) {
     setFinishing(true)
     try {
       if (settleRefs.current && !(await settleRefs.current())) return // a link or image still needs attention
-      await flushT()
-      if (isNew) {
+      const ok = await flushT()
+      if (!ok) { /* the reason is already on screen */ }
+      else if (isNew) {
         toast(t.owners.length ? 'Task assigned to ' + joinNames(t.owners) + '.' : t.roles.length ? 'Task sent to every ' + joinNames(t.roles) + '.' : 'Task added.')
         burstAt(el)
       } else toast('Saved.')

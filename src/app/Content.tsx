@@ -8,6 +8,7 @@ import { codeMonth, isAutoTitle, nextCode } from './contentCode'
 import * as api from '../supa'
 import { burstAt, cheer, COPY_DONE, CSTAT, fmtD, FORMATS, IDEA_DONE, iso, ISTAT, labelColor, LABELS, labelText, PLAT, TEMPLATE, toast, words } from './lib'
 import { DriveAttachments } from './Drive'
+import { labelFor, stdOf } from './items'
 import { NO_CLIENT } from './nav'
 import { useClients, useStore } from './store'
 import '../styles/clients.css'
@@ -53,6 +54,23 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     burstAt(el)
     window.scrollTo(0, 0)
     toast('Ideation finalized. Copywriting is open' + (c.author ? ' for ' + c.author : '') + (assigner ? '. You can assign someone else below.' : '.'))
+  }
+
+  // Label shown: Completed and Work in progress follow the status, as on the board.
+  const done = c.status === (isI ? IDEA_DONE : COPY_DONE)
+  const label = labelFor(c.label, done, stdOf(c), isI)
+  /** Completed, Delivered and Work in progress also move the status, so label and status never disagree (as on tasks). */
+  function pickLabel(name: string, el: HTMLElement) {
+    const list = isI ? ISTAT : CSTAT
+    const ends = name === 'Completed' || name === 'Deliverables'
+    if (ends && !done) {
+      if (isI) finalize(el)
+      else { setCField('status', COPY_DONE); toast(cheer(COPY_DONE, c.author)); burstAt(el) }
+    } else if (!isI && name === 'Work in progress' && c.status !== CSTAT[1]) setCField('status', CSTAT[1])
+    else if (!ends && done && name !== 'To be uploaded') setCField('status', list[0])
+    else if (!isI && !name && stdOf(c) === 'In progress') setCField('status', list[0]) // Writing always shows as Work in progress
+    // An idea has no "in progress" status, so there the label itself is saved.
+    setCField('label', name === 'Completed' || (!isI && name === 'Work in progress') ? '' : name)
   }
 
   /** Convert to copywriting: the idea is finalized and its copy opens, ready to write. */
@@ -144,8 +162,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     if (!c.title.trim()) { toast('Give it a title first.'); (document.querySelector('.editor .ttl') as HTMLInputElement | null)?.focus(); return }
     setFinishing(true)
     try {
-      await flushC()
-      toast(isI ? (isNew ? 'Idea added. Nice one!' : 'Idea saved.') : (isNew ? 'Copy added.' : 'Copy saved.'))
+      if (await flushC()) toast(isI ? (isNew ? 'Idea added. Nice one!' : 'Idea saved.') : (isNew ? 'Copy added.' : 'Copy saved.'))
       if (isNew) burstAt(el)
       closeEditor()
     } finally { setFinishing(false) }
@@ -202,8 +219,8 @@ function ContentEditor({ c }: { c: ContentEntry }) {
           <label>{isI ? 'Target publish date' : 'Publish date'}<input type="date" value={c.date} onChange={(e) => setCField('date', e.target.value)} /></label>
           <label>Label
             <span className="lbl-pick">
-              <i style={{ background: labelColor(c.label) || 'transparent' }} aria-hidden="true" />
-              <select value={c.label} onChange={(e) => setCField('label', e.target.value)}>
+              <i style={{ background: labelColor(label) || 'transparent' }} aria-hidden="true" />
+              <select value={label} onChange={(e) => pickLabel(e.target.value, e.target)}>
                 <option value="">No label</option>
                 {LABELS.map((l) => <option key={l.name} value={l.name}>{labelText(l.name)}</option>)}
               </select>

@@ -46,12 +46,15 @@ const DROP = "Let's drop this"
 export const DELIVERED = 'Deliverables'
 const IDEA_STD: Record<string, string> = { Brainstorm: 'To do', 'Under review': 'In review', Revisions: 'In progress', Finalized: 'Shared with client' }
 
+/** The task status that matches an idea's or copy's status. */
+export const stdOf = (c: Pick<ContentEntry, 'kind' | 'status'>) => (c.kind === 'ideation' ? IDEA_STD[c.status] : COPY_TO_TASK[c.status]) || 'To do'
+
 /** The label an item shows. Completed and Work in progress come from the status, so they are always right. */
-export function labelFor(stored: string, done: boolean, std: string): string {
+export function labelFor(stored: string, done: boolean, std: string, idea = false): string {
   if (stored === DROP) return DROP
   if (done) return stored === 'To be uploaded' || stored === DELIVERED ? stored : 'Completed'
   // Still open: a saved label that says otherwise (e.g. Completed picked on a copy still being written) is ignored.
-  if (stored === 'Completed' || stored === DELIVERED || stored === 'Work in progress') stored = ''
+  if (stored === 'Completed' || stored === DELIVERED || (stored === 'Work in progress' && !idea)) stored = ''
   return stored || (std === 'In progress' ? 'Work in progress' : '')
 }
 
@@ -135,13 +138,13 @@ function fromEntry(c: ContentEntry, task: Task | undefined, roleOf: (n: string) 
   const idea = c.kind === 'ideation'
   const end = idea ? IDEA_DONE : COPY_DONE
   const done = c.status === end
-  const std = (idea ? IDEA_STD[c.status] : COPY_TO_TASK[c.status]) || 'To do'
+  const std = stdOf(c)
   // The author, plus anyone else sharing its writing task.
   const people = [...new Set([c.author || task?.owners[0] || '', ...(task?.owners.slice(1) || [])].filter(Boolean))]
   return finishItem({
     key: 'c' + c.id, kind: c.kind, id: c.id, title: c.title || 'Untitled entry', client: c.client, service: 'Content', type: idea ? 'Ideation' : 'Copywriting',
     people, roles: rolesOf(people, roleOf, task?.roles[0] || 'Content'), // teammates cannot see other people's roles
-    status: c.status, std, label: labelFor(c.label, done, std),
+    status: c.status, std, label: labelFor(c.label, done, std, idea),
     // A copy is due when its writing task is due; otherwise the publish date counts.
     due: task ? task.due : c.date ? isoToOff(c.date) : null, time: task?.time || '', done,
     ...times(c.createdAt, done, null, hist.get('c' + c.id) || [], (s) => s === end || (idea && s === 'Moved to copywriting')), comment: task ? lastComment(task) : '',

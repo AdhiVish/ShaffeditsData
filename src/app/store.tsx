@@ -6,6 +6,7 @@ import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
 import { canSeeProposals } from './proposalData'
+import { Outbox } from './outbox'
 import { NO_CLIENT, parsePath, pathFor, type AttSub, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
 
 export type { AttSub, Tab, TaskSub, TeamSub }
@@ -163,10 +164,25 @@ function useStoreValue(me: Profile) {
     stage: r.stage || '', contentId: r.content_id ?? null, label: r.label || '', createdAt: r.created_at,
   }), [])
 
+  const boxOn = useRef<{ task: (id: number) => void; content: () => void; reloadTasks: () => void; reloadContent: () => void } | null>(null)
+  const tBox = useRef<Outbox<TaskRow> | null>(null)
+  const cBox = useRef<Outbox<api.ContentRow> | null>(null)
+  if (!tBox.current) {
+    const offline = () => toast('Not saved yet: the connection dropped. It will keep trying, so leave this open.')
+    const no = (why: string) => toast('This change was not saved: ' + (why === 'Not allowed' ? 'you do not have permission to change it.' : why))
+    tBox.current = new Outbox<TaskRow>('shaff-unsent-tasks-' + me.id, api.updateTask, { saved: (id) => boxOn.current?.task(id), offline, refused: (w) => { no(w); setTimeout(() => boxOn.current?.reloadTasks(), 0) } })
+    cBox.current = new Outbox<api.ContentRow>('shaff-unsent-content-' + me.id, api.updateContent, { saved: () => boxOn.current?.content(), offline, refused: (w) => { no(w); setTimeout(() => boxOn.current?.reloadContent(), 0) } })
+  }
+
   const loadTasks = useCallback(async () => {
+    const box = tBox.current!
     try {
-      const [rows, cms] = await Promise.all([api.listTasks(), api.listComments()])
-      const list = rows.map(fromRow)
+      if (box.busy()) await box.flush() // e.g. a change made just before a refresh
+      let rows: TaskRow[], cms: CommentRow[], seq: number, tries = 0
+      // Something was edited or saved while the list was on its way: read it again.
+      do { seq = box.seq; [rows, cms] = await Promise.all([api.listTasks(), api.listComments()]) } while (seq !== box.seq && ++tries < 3)
+      const unsent = box.unsent()
+      const list = rows.map((x) => fromRow(unsent[x.id] ? { ...x, ...unsent[x.id] } : x))
       if (api.tasksHaveStage) useNewServices()
       const byId = new Map(list.map((t) => [t.id, t]))
       cms.forEach((c) => byId.get(c.task_id)?.comments.push(fromComment(c)))
@@ -212,51 +228,32 @@ function useStoreValue(me: Profile) {
     }, wait)
   }, [])
 
-  // Edits are batched per task and sent shortly after you stop typing.
+  // Edits are batched per item and sent shortly after you stop typing (outbox.ts).
+  boxOn.current = {
+    task: (id) => { setSaved((n) => n + 1); syncSoon('task', id) },
+    content: () => setSaved((n) => n + 1),
+    // Show what is really saved again.
+    reloadTasks: () => { loadTasks() },
+    reloadContent: () => { loadContent() },
+  }
   const tasksRef = useRef<Task[]>([])
   const linkRef = useRef<{ fromTask: (t: Task, status: string) => void; fromCopy: (copyId: number, status: string) => void }>({ fromTask: () => {}, fromCopy: () => {} })
-  const pending = useRef<Record<number, Partial<TaskRow>>>({})
-  const timer = useRef<number | undefined>(undefined)
-  const flushT = useCallback(async () => {
-    clearTimeout(timer.current)
-    const batch = pending.current
-    pending.current = {}
-    for (const id of Object.keys(batch)) {
-      try {
-        await api.updateTask(+id, batch[+id])
-        setSaved((n) => n + 1)
-        syncSoon('task', +id)
-      } catch {
-        toast('Could not save your change. Check your connection and try again.')
-      }
-    }
-  }, [])
+  const flushT = useCallback(() => tBox.current!.flush(), [])
+  /** Typing waits half a second; a new status or label is sent straight away. */
   const queueT = useCallback((id: number, patch: Partial<TaskRow>) => {
-    pending.current[id] = { ...pending.current[id], ...patch }
-    clearTimeout(timer.current)
-    timer.current = window.setTimeout(flushT, 500)
-  }, [flushT])
-  const hasPending = () => Object.keys(pending.current).length > 0
+    tBox.current!.queue(id, patch, 'status' in patch || 'label' in patch ? 50 : 500)
+  }, [])
+  const hasPending = useCallback(() => tBox.current!.busy() || cBox.current!.busy(), [])
 
   // Content: in the database (07_content.sql), or in this browser until that is set up.
   const contentRef = useRef(content)
   contentRef.current = content
   const canEditC = api.canEditContent(me)
   const cTimer = useRef<number | undefined>(undefined)
-  const cPending = useRef<Record<number, Partial<api.ContentRow>>>({})
-  const flushC = useCallback(async () => {
-    clearTimeout(cTimer.current)
-    if (cModeRef.current !== 'db') return
-    const batch = cPending.current
-    cPending.current = {}
-    for (const id of Object.keys(batch)) {
-      try { await api.updateContent(+id, batch[+id]); setSaved((n) => n + 1) }
-      catch { toast('Could not save the content change. Check your connection and try again.') }
-    }
-  }, [])
+  const flushC = useCallback(async () => (cModeRef.current === 'db' ? cBox.current!.flush() : true), [])
   const saveCNow = useCallback(() => {
     if (cModeRef.current === 'local') { try { localStorage.setItem(CKEY, JSON.stringify(contentRef.current)) } catch { /* storage full or blocked */ } }
-    else flushC()
+    else if (cBox.current!.busy()) flushC()
   }, [flushC])
   useEffect(() => {
     if (cMode !== 'local') return
@@ -281,8 +278,15 @@ function useStoreValue(me: Profile) {
   }
 
   const loadContent = useCallback(async () => {
-    let rows: api.ContentRow[]
-    try { rows = await api.listContent() } catch (e) {
+    let rows: api.ContentRow[] = []
+    const box = cBox.current!
+    try {
+      if (box.busy()) await box.flush()
+      let seq: number, tries = 0
+      do { seq = box.seq; rows = await api.listContent() } while (seq !== box.seq && ++tries < 3)
+      const unsent = box.unsent()
+      rows = rows.map((x) => (unsent[x.id] ? { ...x, ...unsent[x.id] } : x))
+    } catch (e) {
       if (/content_entries|schema cache|does not exist/i.test(String((e as Error)?.message))) { setCMode('local'); setContent(loadC()) }
       return
     }
@@ -318,12 +322,10 @@ function useStoreValue(me: Profile) {
     setContent((l) => l.map((c) => (c.id === id ? { ...c, ...patch } : c)))
     setSaved((n) => n + 1)
     if (cModeRef.current !== 'db') return
-    cPending.current[id] = { ...cPending.current[id], ...toCRow(patch) }
-    clearTimeout(cTimer.current)
-    cTimer.current = window.setTimeout(flushC, 500)
-  }, [flushC]) // eslint-disable-line react-hooks/exhaustive-deps
+    cBox.current!.queue(id, toCRow(patch), 'status' in patch || 'label' in patch ? 50 : 500)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const removeC = useCallback(async (id: number) => {
-    if (cModeRef.current === 'db') { delete cPending.current[id]; await api.deleteContent(id) }
+    if (cModeRef.current === 'db') { cBox.current!.drop(id); await api.deleteContent(id) }
     setContent((l) => l.filter((c) => c.id !== id))
   }, [])
 
@@ -523,7 +525,7 @@ function useStoreValue(me: Profile) {
     const id = +f.slice(1)
     if (f[0] === 't') {
       const t = rawTasks.find((x) => x.id === id)
-      if (t && !t.title.trim()) { delete pending.current[id]; api.deleteTask(id).then(() => setTasks((l) => l.filter((x) => x.id !== id))).catch(() => {}) }
+      if (t && !t.title.trim()) { tBox.current!.drop(id); api.deleteTask(id).then(() => setTasks((l) => l.filter((x) => x.id !== id))).catch(() => {}) }
     } else {
       const c = contentRef.current.find((x) => x.id === id)
       if (c && isAutoTitle(c.title) && !c.body.trim()) removeC(id).catch(() => {})
@@ -540,7 +542,7 @@ function useStoreValue(me: Profile) {
   }, [me, queueT, flushT])
 
   const removeTask = useCallback(async (id: number, msg = 'Task deleted') => {
-    delete pending.current[id]
+    tBox.current!.drop(id)
     await api.deleteTask(id)
     syncSoon('task', id, 0)
     setTasks((l) => l.filter((x) => x.id !== id))
