@@ -187,6 +187,60 @@ export function allServices(d: ProposalData): boolean {
   const on = (k: ServiceKey) => !!d.show[k]
   return (on('content') || on('smm') || on('combo')) && (['ads', 'seo', 'gads', 'web', 'brand'] as ServiceKey[]).every(on)
 }
+/** The fixed tagline every proposal had before it followed the services. Saved proposals still holding it get the automatic one. */
+const OLD_TAGLINE = 'We make content people stop for.'
+/** True when the Hello page tagline follows the ticked services (no tagline typed by hand). */
+export function taglineIsAuto(d: ProposalData): boolean {
+  const t = (d.tagline || '').trim()
+  return !t || t === OLD_TAGLINE
+}
+/** One service on its own. */
+const TAG_ONE: Record<ServiceKey, string> = {
+  content: 'We create content people stop for.',
+  smm: 'We make your brand impossible to ignore.',
+  combo: 'We create content and build brands that connect.',
+  ads: 'We turn attention into business growth.',
+  seo: 'We help your business get found online.',
+  gads: 'We turn searches into customers.',
+  web: 'We build websites that make a lasting impression.',
+  brand: 'We build brands people remember.',
+}
+/** Short forms joined as "We A and B." for two services. */
+const TAG_PART: Record<ServiceKey, string> = {
+  content: 'create content people stop for',
+  smm: 'make your brand impossible to ignore',
+  combo: 'create content that connects',
+  ads: 'turn attention into growth',
+  seo: 'help you get found online',
+  gads: 'turn searches into customers',
+  web: 'build websites that impress',
+  brand: 'build brands people remember',
+}
+/** Pairs that read better as one thought. Keys are the two services in SERVICES order. */
+const TAG_PAIR: Record<string, string> = {
+  'ads+gads': 'We turn attention and searches into customers.',
+  'seo+gads': 'We help you get found online and turn searches into customers.',
+  'web+brand': 'We build brands and websites people remember.',
+  'smm+brand': "We build brands people remember and can't ignore.",
+}
+const GROWTH: ServiceKey[] = ['ads', 'seo', 'gads']
+/** The Hello page tagline for the ticked services: works for any mix, including none. */
+export function autoTagline(d: ProposalData): string {
+  const keys = scopeKeys(d) // Content + Social Media count once, as 'combo'
+  if (!keys.length) return 'We make brands people stop for.'
+  if (keys.length === 1) return TAG_ONE[keys[0]]
+  if (keys.length === 2) return TAG_PAIR[keys.join('+')] || 'We ' + TAG_PART[keys[0]] + ' and ' + TAG_PART[keys[1]] + '.'
+  if (allServices(d)) return 'Everything your brand needs to stand out and grow.'
+  const growth = keys.filter((k) => GROWTH.includes(k)).length
+  if (growth === keys.length) return 'We get you found and turn attention into customers.'
+  if (growth === 0) return 'We create, build and grow brands people remember.'
+  return 'We build your brand and turn attention into growth.'
+}
+/** The tagline the Hello page shows: the hand-typed one, or the automatic one. */
+export function taglineFor(d: ProposalData): string {
+  return taglineIsAuto(d) ? autoTagline(d) : d.tagline
+}
+
 /** True when the proposal shows the single unified Scope page and the single unified Process page. */
 export function unifiedPages(d: ProposalData): boolean {
   return d.pageMode === 'unified' || (d.pageMode !== 'service' && allServices(d))
@@ -356,7 +410,7 @@ export function template(): ProposalData {
     coverSub: 'For content creation & Meta ads',
     header: 'Monthly content creation & ads proposal',
     helloTitle: 'Hello',
-    tagline: 'We make content people stop for.',
+    tagline: '', // empty = follows the ticked services (autoTagline)
     planFor: 'This is our plan for :',
     logos: [],
     strategyTitle: 'Strategy',

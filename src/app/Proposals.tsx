@@ -7,7 +7,7 @@ import '../styles/proposals.css'
 import { SaveToDrive } from './Drive'
 import { toast } from './lib'
 import {
-  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGE_MODES, PAGES, periodDate, saveProposal, SCOPE_NAMES, scopeKeys, SERVICES, storageMode, template, unifiedPages,
+  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGE_MODES, PAGES, periodDate, saveProposal, SCOPE_NAMES, scopeKeys, SERVICES, storageMode, taglineFor, taglineIsAuto, template, unifiedPages, autoTagline,
   newBlock, newCustomPage, uid,
   type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type PageMode, type ProcessPage, type Proposal, type ProposalData, type ScopePage,
 } from './proposalData'
@@ -236,6 +236,27 @@ function F({ label, value, onChange, area, placeholder, type }: { label: string;
   )
 }
 
+/** The Hello page tagline, shown as editable text. Left as the automatic line, it keeps following the ticked services;
+ *  edited, it becomes this proposal's own line. Emptying the box while typing does not snap back until you leave it. */
+function TaglineField({ d, up }: { d: ProposalData; up: (p: Partial<ProposalData>) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const auto = autoTagline(d)
+  const set = (v: string) => { setDraft(v); up({ tagline: v.trim() && v.trim() !== auto ? v : '' }) }
+  return (
+    <>
+      <label className="pp-f">
+        <span>Tagline</span>
+        <textarea rows={2} value={draft ?? taglineFor(d)} onChange={(e) => set(e.target.value)} onBlur={() => setDraft(null)} />
+      </label>
+      <p className="pp-note">
+        {taglineIsAuto(d)
+          ? 'Automatic: it changes with the services you tick. Edit it to use your own words instead.'
+          : <>Your own words, kept whatever you tick. <button type="button" className="pp-link" onClick={() => { setDraft(null); up({ tagline: '' }) }}>Back to automatic</button></>}
+      </p>
+    </>
+  )
+}
+
 function move<T>(a: T[], i: number, j: number): T[] {
   if (j < 0 || j >= a.length) return a
   const b = a.slice(); const [x] = b.splice(i, 1); b.splice(j, 0, x); return b
@@ -436,7 +457,7 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
       </Sec>
       <Sec k="hello" title="Hello" {...sp}>
         <F label="Title" value={d.helloTitle} onChange={(v) => up({ helloTitle: v })} />
-        <F label="Tagline" value={d.tagline} onChange={(v) => up({ tagline: v })} />
+        <TaglineField d={d} up={up} />
         <F label="Before the logos" value={d.planFor} onChange={(v) => up({ planFor: v })} />
       </Sec>
       <Sec k="strategy" title="Strategy" {...sp}>
@@ -671,7 +692,8 @@ function Fit({ max, children, className, dep, lines = 1 }: { max: number; childr
       el.style.fontSize = max + 'px'
       const w = el.clientWidth, sw = el.scrollWidth
       if (lines === 1) {
-        if (w && sw > w) el.style.fontSize = Math.floor((max * w) / sw) + 'px'
+        // 0.97: small safety margin so the shrunk text never touches the next column
+        if (w && sw > w) el.style.fontSize = Math.floor((max * w * 0.97) / sw) + 'px'
         return
       }
       // Wrapping title: keep it on one line if that stays big; otherwise shrink until it fits in `lines` lines.
@@ -751,7 +773,7 @@ function Page({ k, d, n }: { k: PageKey; d: ProposalData; n: number }) {
     <section className="pg white">
       <Head d={d} n={n} />
       <Fit max={190} dep={d.helloTitle} className="pg-hello">{d.helloTitle}<Dot c="blue" /></Fit>
-      <p className="pg-tag">{d.tagline}</p>
+      <Fit key={taglineFor(d)} max={32} dep={taglineFor(d)} className="pg-tag">{taglineFor(d)}</Fit>
       <div className="pg-for">
         <span>{d.planFor}</span>
         {d.logos.length ? d.logos.map((s, i) => <img key={i} src={s} alt="" />) : <em>{d.client || 'Client logo'}</em>}

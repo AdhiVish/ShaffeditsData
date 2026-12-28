@@ -189,7 +189,11 @@ main.wide { max-width: 1640px; }
 
 /* hello */
 .pg-hello { margin-top: 220px; letter-spacing: -0.06em; padding-bottom: .1em; }
-.pg-tag { margin-top: 64px; font-size: 41px; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; }
+.pg-tag { margin-top: 64px; letter-spacing: -0.02em; line-height: 1.1; animation: pg-tag-in .45s ease both; }
+/* The tagline follows the ticked services: each new line fades up in place. Not in the PDF copy, which must be fully drawn. */
+@keyframes pg-tag-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.pp-print .pg-tag { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pg-tag { animation: none; } }
 .pg-for { margin-top: 140px; display: flex; align-items: center; gap: 36px; flex-wrap: wrap; font-size: 24px; }
 .pg-for img { height: 72px; max-width: 190px; object-fit: contain; }
 .pg-for em { font-style: normal; color: #aaa; }
@@ -203,9 +207,9 @@ main.wide { max-width: 1640px; }
 .pg-core-w { letter-spacing: -0.045em; padding-bottom: .12em; }
 .pg-core p { font-size: 14.5px; line-height: 1.2; padding-bottom: 14px; }
 .pg-rows { margin-top: 52px; border-bottom: 1px solid #2a2a2a; }
-.pg-row { display: grid; grid-template-columns: 144px minmax(0, 1fr) 236px; gap: 0 0; align-items: start; padding: 18px 0 30px; border-top: 1px solid #2a2a2a; }
+.pg-row { display: grid; grid-template-columns: 144px minmax(0, 1fr) 236px; gap: 0 24px; align-items: start; padding: 18px 0 30px; border-top: 1px solid #2a2a2a; }
 .pg-row .pg-num { font-weight: 900; font-size: 80px; line-height: .9; letter-spacing: -0.06em; color: #aeff00; }
-.pg-row .pg-row-t { font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; padding-right: 16px; padding-top: 4px; }
+.pg-row .pg-row-t { font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; padding-top: 4px; overflow: hidden; }
 .pg-row p { font-size: 15px; line-height: 1.2; padding-top: 10px; }
 .pg-rows.steps { margin-top: 64px; border-color: #e2e2e2; }
 .pg-rows.steps .pg-row { border-color: #e2e2e2; color: #2641ff; }
