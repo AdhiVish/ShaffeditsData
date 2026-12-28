@@ -237,6 +237,8 @@ function PageJump({ d, jump }: { d: ProposalData; jump: (k: string) => void }) {
 
 type Up = (patch: Partial<ProposalData>) => void
 
+const SVC_KEYS: PageKey[] = ["content", "smm", "combo", "ads", "seo", "gads", "web", "brand"]
+
 function Sec({ k, title, d, up, jump, children, open }: { k?: PageKey; title: string; d: ProposalData; up: Up; jump: (k: string) => void; children: ReactNode; open?: boolean }) {
   const on = k ? d.show[k] : true
   return (
@@ -558,30 +560,35 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
           </>
         )}
       </Sec>
-      <Sec k="content" title="Content Creation" {...sp}>
-        <Plans b={d.content} onChange={(b) => up({ content: b })} />
-      </Sec>
-      <Sec k="smm" title="Social Media Management" {...sp}>
-        <Plans b={d.smm} onChange={(b) => up({ smm: b })} />
-      </Sec>
-      <Sec k="combo" title="Content Creation & Social Media Management" {...sp}>
-        <Plans b={d.combo} onChange={(b) => up({ combo: b })} />
-      </Sec>
-      <Sec k="ads" title="Meta Ads" {...sp}>
-        <Plans b={d.ads} onChange={(b) => up({ ads: b })} />
-      </Sec>
-      <Sec k="seo" title="SEO" {...sp}>
-        <Plans b={d.seo} onChange={(b) => up({ seo: b })} />
-      </Sec>
-      <Sec k="gads" title="Google Ads" {...sp}>
-        <Plans b={d.gads} onChange={(b) => up({ gads: b })} />
-      </Sec>
-      <Sec k="web" title="Website Design & Development" {...sp}>
-        <Plans b={d.web} onChange={(b) => up({ web: b })} />
-      </Sec>
-      <Sec k="brand" title="Branding" {...sp}>
-        <Brand b={d.brand} onChange={(b) => up({ brand: b })} />
-      </Sec>
+      <details className="pp-sec pp-group">
+        <summary><span>Services</span><small>{SVC_KEYS.filter((k) => d.show[k]).length} of {SVC_KEYS.length} shown</small></summary>
+        <div className="pp-group-b">
+        <Sec k="content" title="Content Creation" {...sp}>
+          <Plans b={d.content} onChange={(b) => up({ content: b })} />
+        </Sec>
+        <Sec k="smm" title="Social Media Management" {...sp}>
+          <Plans b={d.smm} onChange={(b) => up({ smm: b })} />
+        </Sec>
+        <Sec k="combo" title="Content Creation & Social Media Management" {...sp}>
+          <Plans b={d.combo} onChange={(b) => up({ combo: b })} />
+        </Sec>
+        <Sec k="ads" title="Meta Ads" {...sp}>
+          <Plans b={d.ads} onChange={(b) => up({ ads: b })} />
+        </Sec>
+        <Sec k="seo" title="SEO" {...sp}>
+          <Plans b={d.seo} onChange={(b) => up({ seo: b })} />
+        </Sec>
+        <Sec k="gads" title="Google Ads" {...sp}>
+          <Plans b={d.gads} onChange={(b) => up({ gads: b })} />
+        </Sec>
+        <Sec k="web" title="Website Design & Development" {...sp}>
+          <Plans b={d.web} onChange={(b) => up({ web: b })} />
+        </Sec>
+        <Sec k="brand" title="Branding" {...sp}>
+          <Brand b={d.brand} onChange={(b) => up({ brand: b })} />
+        </Sec>
+        </div>
+      </details>
       <Sec k="investment" title="Investment" {...sp}>
         <F label="Title" value={d.investTitle} onChange={(v) => up({ investTitle: v })} />
         <F label="Line under the title" value={d.investIntro} onChange={(v) => up({ investIntro: v })} />
