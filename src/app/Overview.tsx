@@ -45,8 +45,9 @@ function CopyNote({ t }: { t: Task }) {
 
 /** "Share with client" for work that is approved and waiting. */
 function ShareBtn({ t }: { t: Task }) {
-  const { setStatus, canEditT } = useStore()
-  if (t.status !== 'Approved' || !canEditT(t)) return null
+  const { setStatus, canEditT, ui } = useStore()
+  // Only the owner shares work with the client: approved work, or work someone marked Completed.
+  if (!(t.status === 'Approved' || (isDone(t) && t.delivered === false)) || !canEditT(t) || ui.viewer !== 'Owner') return null
   return (
     <button type="button" className="btn ov-share" onClick={(e) => {
       setStatus(t.id, 'Shared with client')

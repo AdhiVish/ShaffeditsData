@@ -8,7 +8,8 @@ import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
 import MultiPick from './MultiPick'
-import { ago, burstAt, cheer, FORMATS, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
+import { ago, burstAt, cheer, COMPLETED, FORMATS, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, toast } from './lib'
+import { tasksHaveDelivery } from '../supa'
 import { DriveAttachments } from './Drive'
 import TaskRefs from './TaskRefs'
 import { NO_CLIENT } from './nav'
@@ -101,20 +102,23 @@ export const fmtTime = (hm: string) => { const [h, m] = hm.split(':').map(Number
 
 /** Label picker. Completed, Delivered and Work in progress also move the status, so the two never disagree. */
 function LabelPick({ t, ed }: { t: Task; ed: boolean }) {
-  const { setTField } = useStore()
+  const { setTField, ui } = useStore()
   const [open, setOpen] = useState(false)
   const now = labelFor(t.label, isDone(t), t.status)
   function pick(name: string) {
     setOpen(false)
     if (name === now) return
     const done = name === 'Completed' || name === 'Deliverables'
-    if (done && !isDone(t)) setTField('status', STAT[4])
+    // Delivered means shared with the client: only the owner says so.
+    if (name === 'Deliverables' && tasksHaveDelivery && ui.viewer !== 'Owner') { toast('Only the owner can mark it shared with the client. Pick Completed instead.'); return }
+    if (name === 'Deliverables' && isDone(t) && t.delivered === false) setTField('status', STAT[4])
+    else if (done && !isDone(t)) setTField('status', name === 'Completed' ? COMPLETED : STAT[4])
     else if (name === 'Work in progress' && t.status !== STAT[1]) setTField('status', STAT[1])
     else if (!done && isDone(t) && name !== 'To be uploaded') setTField('status', STAT[0])
     else if (!name && t.status === STAT[1]) setTField('status', STAT[0]) // In progress always shows as Work in progress
     // The two labels that only repeat the status are not saved.
     setTField('label', name === 'Completed' || name === 'Work in progress' ? '' : name)
-    if (done && !isDone(t)) toast(cheer(STAT[4], joinNames(t.owners)))
+    if (done && !isDone(t)) toast(name === 'Completed' && tasksHaveDelivery ? 'Marked completed. Great work' + (t.owners.length ? ', ' + joinNames(t.owners.map((n) => n.split(' ')[0])) : '') + '!' : cheer(STAT[4], joinNames(t.owners)))
   }
   const dot = (n: string) => <i style={{ background: labelColor(n) || '#fff' }} aria-hidden="true" />
   return (
@@ -217,17 +221,22 @@ function TaskEditor({ t }: { t: Task }) {
     return () => clearTimeout(tm)
   }, [t.client, format]) // eslint-disable-line react-hooks/exhaustive-deps
   const pipe = pipeFor(t.service)
-  const field = (f: 'service' | 'status', list: string[]) => (
-    <select value={t[f]} disabled={!ed} onChange={(e) => {
+  const field = (f: 'service' | 'status', list: string[]) => {
+    const cur = f === 'status' ? shownStatus(t) : t[f]
+    return (
+    <select value={cur} disabled={!ed} onChange={(e) => {
       const el = e.target
       setTField(f, el.value)
       if (f === 'service') recode(t.client, el.value, CODED[el.value] || '')
       if (f === 'status') {
-        toast(cheer(el.value, joinNames(t.owners)))
-        if (el.value === STAT[4]) burstAt(el)
+        toast(el.value === COMPLETED ? 'Marked completed. Great work' + (t.owners.length ? ', ' + joinNames(t.owners.map((n) => n.split(' ')[0])) : '') + '!' : cheer(el.value, joinNames(t.owners)))
+        if (el.value === STAT[4] || el.value === COMPLETED) burstAt(el)
       }
-    }}>{(list.includes(t[f]) ? list : [t[f], ...list]).map((x) => <option key={x}>{x}</option>)}</select>
-  )
+    }}>{(list.includes(cur) ? list : [cur, ...list]).map((x) => <option key={x}>{x}</option>)}</select>
+    )
+  }
+  // Anyone on the task can mark it Completed; only the owner marks it Shared with client.
+  const statuses = !tasksHaveDelivery ? STAT : ui.viewer === 'Owner' ? [...STAT.slice(0, 4), COMPLETED, STAT[4]] : [...STAT.slice(0, 4), COMPLETED]
   /** Confirm: save and go back. New tasks are assigned; edits are saved. */
   async function finish(el: HTMLElement) {
     if (!t.title.trim()) { toast(format && !t.client.trim() ? 'Choose the client to get a code, or type a name.' : 'Give the task a name first.'); (document.querySelector('.editor .ttl') as HTMLInputElement | null)?.focus(); return }
@@ -306,7 +315,7 @@ function TaskEditor({ t }: { t: Task }) {
             toast(el.value + ' · ' + (pipe.stages.find(([x]) => x === el.value)?.[1] || ''))
             if (el.value === pipe.stages[pipe.stages.length - 1][0]) burstAt(el)
           }}>{pipe.stages.map(([x]) => <option key={x}>{x}</option>)}</select></label>}
-          <label>Status{field('status', STAT)}</label>
+          <label>Status{field('status', statuses)}</label>
         </div>
         {t.owners.length > 0 && openRoles.length > 0 && <p className="cal-note">Nobody is picked for {joinNames(openRoles)}, so everyone with {openRoles.length > 1 ? 'those roles' : 'that role'} gets this task too.</p>}
         {tasksHaveLabel && <LabelPick t={t} ed={ed} />}

@@ -145,6 +145,10 @@ export function fmtD(x: string): string {
 }
 
 export const isDone = (t: Task) => t.status === STAT[4]
+/** Finished but not yet shared with the client. Anyone on the task can mark it so; only the owner shares it. */
+export const COMPLETED = 'Completed'
+/** The status a task shows: Completed until the owner marks it Shared with client. */
+export const shownStatus = (t: Task) => (isDone(t) && t.delivered === false ? COMPLETED : t.status)
 /** Past due and still wanted (a task labelled Let's drop this is never overdue). */
 export const isLate = (t: Task) => t.label !== "Let's drop this" && !isDone(t) && t.due < 0
 
