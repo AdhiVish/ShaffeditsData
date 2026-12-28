@@ -165,6 +165,12 @@ export async function updateTask(id: number, patch: Partial<TaskRow>) {
   if (!d || !d.length) throw new Error('Not allowed')
 }
 
+/** Next code number for a client and format over all ideas, copy and tasks; null until 33_task_codes.sql has been run (or offline). */
+export async function nextCodeNumber(client: string, format: string, except: string): Promise<number | null> {
+  const r = await sb.rpc('next_code_number', { p_client: client, p_format: format, p_except: except })
+  return r.error || typeof r.data !== 'number' ? null : r.data
+}
+
 export async function deleteTask(id: number) {
   must(await sb.from('tasks').delete().eq('id', id))
 }

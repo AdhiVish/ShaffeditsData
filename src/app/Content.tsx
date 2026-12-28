@@ -4,7 +4,7 @@ import { useIsPresent } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import type { ContentEntry } from '../types'
 import { ClientInput, SavedFlash } from './bits'
-import { codeMonth, isAutoTitle, nextCode } from './contentCode'
+import { codeMonth, isAutoTitle } from './contentCode'
 import * as api from '../supa'
 import { burstAt, cheer, COPY_DONE, CSTAT, fmtD, FORMATS, IDEA_DONE, iso, ISTAT, labelColor, LABELS, labelText, PLAT, TEMPLATE, toast, words } from './lib'
 import { DriveAttachments } from './Drive'
@@ -14,7 +14,7 @@ import { useClients, useStore } from './store'
 import '../styles/clients.css'
 
 function ContentEditor({ c }: { c: ContentEntry }) {
-  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor, assignTask, assigner, names } = useStore()
+  const { ui, set, content, createC, patchC, removeC, canEditC, setCField, PEOPLE, me, ownerName, flushC, closeEditor, assignTask, assigner, names, codeNow } = useStore()
   const [hist, setHist] = useState<api.HistoryRow[]>([])
   useEffect(() => { api.statusHistory('content', c.id).then(setHist).catch(() => {}) }, [c.id, c.status])
   const isNew = ui.fresh === 'c' + c.id
@@ -133,7 +133,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   /** Keep an app-made code in step with the client and format (never a title someone typed). */
   function recode(client: string, format: string) {
     if (!isAutoTitle(c.title)) return
-    setCField('title', nextCode(content, client, format, c.id, codeMonth(c.title) || undefined))
+    setCField('title', codeNow(client, format, 'c' + c.id, codeMonth(c.title) || undefined))
   }
 
   function setFormat(v: string) {

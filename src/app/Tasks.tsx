@@ -1,13 +1,14 @@
 // Tasks: the task editor and comments (the boards are in Board.tsx).
 import { useIsPresent } from 'motion/react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FOUNDER, ROLES, tasksHaveLabel, tasksHaveStage, tasksHaveTeam, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
+import { CODED, codeFormat, codeMonth, isAutoTitle } from './contentCode'
 import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
 import MultiPick from './MultiPick'
-import { ago, burstAt, cheer, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
+import { ago, burstAt, cheer, FORMATS, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, stageOf, STAT, toast } from './lib'
 import { DriveAttachments } from './Drive'
 import TaskRefs from './TaskRefs'
 import { NO_CLIENT } from './nav'
@@ -155,7 +156,7 @@ function CalNote({ t }: { t: Task }) {
 }
 
 function TaskEditor({ t }: { t: Task }) {
-  const { me, ui, set, assigner, canEditT, setTField, pickWho, waitsForMe, claimTask, removeTask, PEOPLE, flushT, closeEditor, postComment, names } = useStore()
+  const { me, ui, set, assigner, canEditT, setTField, pickWho, waitsForMe, claimTask, removeTask, PEOPLE, flushT, closeEditor, postComment, names, codeNow, codeFor, isBlankDraft } = useStore()
   const [finishing, setFinishing] = useState(false)
   const settleRefs = useRef<(() => Promise<boolean>) | null>(null)
   const isNew = ui.fresh === 't' + t.id
@@ -192,11 +193,35 @@ function TaskEditor({ t }: { t: Task }) {
       burstAt(el)
     } finally { setMarking(false) }
   }
+  // Content, Video and Design tasks are named with a code (Found47_Reel05_122026) until someone types their own name.
+  const auto = isAutoTitle(t.title)
+  const [wanted, setWanted] = useState(CODED[t.service] || '')
+  const format = codeFormat(t.title) || (t.client.trim() ? '' : wanted)
+  const recoded = useRef(false)
+  const now = useRef(t)
+  now.current = t
+  function recode(client: string, service: string, f: string) {
+    setWanted(f)
+    if (!auto) return
+    recoded.current = true
+    setTField('title', CODED[service] && f ? codeNow(client, f, 't' + t.id, codeMonth(t.title) || undefined) : '')
+  }
+  // The number is checked against everyone's work once the client and format stop changing.
+  useEffect(() => {
+    if (!recoded.current || !codeFormat(t.title)) return
+    const tm = window.setTimeout(async () => {
+      const code = await codeFor(t.client, format, 't' + t.id, codeMonth(t.title) || undefined)
+      const n = now.current
+      if (n.id === t.id && n.client === t.client && codeFormat(n.title) === format && code && code !== n.title) setTField('title', code)
+    }, 400)
+    return () => clearTimeout(tm)
+  }, [t.client, format]) // eslint-disable-line react-hooks/exhaustive-deps
   const pipe = pipeFor(t.service)
   const field = (f: 'service' | 'status', list: string[]) => (
     <select value={t[f]} disabled={!ed} onChange={(e) => {
       const el = e.target
       setTField(f, el.value)
+      if (f === 'service') recode(t.client, el.value, CODED[el.value] || '')
       if (f === 'status') {
         toast(cheer(el.value, joinNames(t.owners)))
         if (el.value === STAT[4]) burstAt(el)
@@ -205,10 +230,14 @@ function TaskEditor({ t }: { t: Task }) {
   )
   /** Confirm: save and go back. New tasks are assigned; edits are saved. */
   async function finish(el: HTMLElement) {
-    if (!t.title.trim()) { toast('Give the task a name first.'); (document.querySelector('.editor .ttl') as HTMLInputElement | null)?.focus(); return }
+    if (!t.title.trim()) { toast(format && !t.client.trim() ? 'Choose the client to get a code, or type a name.' : 'Give the task a name first.'); (document.querySelector('.editor .ttl') as HTMLInputElement | null)?.focus(); return }
     setFinishing(true)
     try {
       if (settleRefs.current && !(await settleRefs.current())) return // a link or image still needs attention
+      if (isNew && codeFormat(t.title)) { // last check that nobody took this number meanwhile
+        const code = await codeFor(t.client, format, 't' + t.id, codeMonth(t.title) || undefined)
+        if (code && code !== t.title) { setTField('title', code); await new Promise((r) => setTimeout(r, 0)) }
+      }
       const ok = await flushT()
       if (!ok) { /* the reason is already on screen */ }
       else if (isNew) {
@@ -224,7 +253,7 @@ function TaskEditor({ t }: { t: Task }) {
     closeEditor()
   }
   function back() {
-    if (isNew && !t.title.trim()) { discard(); return }
+    if (isNew && isBlankDraft(t)) { discard(); return }
     settleRefs.current?.() // keep a link that was typed but not added yet
     if (isNew) set({ fresh: null })
     closeEditor()
@@ -260,8 +289,10 @@ function TaskEditor({ t }: { t: Task }) {
         )}
         <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => setTField('title', e.target.value)} /></label>
         <div className="fields">
-          <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => setTField('client', v)} /></label>
+          <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => { setTField('client', v); if (format) recode(v, t.service, format) }} /></label>
           <label>Service{field('service', SERV)}</label>
+          {CODED[t.service] && <label>Format<select value={auto ? format : ''} disabled={!ed || !auto} title={auto ? 'Names the task with a code' : 'This task has its own name. Clear the name to use a code.'} onChange={(e) => recode(t.client, t.service, e.target.value)}>
+            <option value="">{auto ? 'No code' : 'Own name'}</option>{FORMATS.map((x) => <option key={x}>{x}</option>)}</select></label>}
           <MultiPick label="For role" empty="No role" options={roles} on={t.roles} disabled={!pick} many={tasksHaveTeam} onToggle={(r) => pickWho('role', r)} />
           <MultiPick label="Assigned to" end empty={t.roles.length ? 'Anyone with ' + (t.roles.length > 1 ? 'these roles' : 'this role') : 'Unassigned'} options={everyone} on={t.owner_ids} disabled={!pick} many={tasksHaveTeam} onToggle={(id) => pickWho('person', id)} />
           <label>Due date<input type="date" value={iso(t.due)} disabled={!ed} onChange={(e) => setTField('due', e.target.value)} /></label>
@@ -307,7 +338,7 @@ export default function Tasks() {
   const last = useRef(t)
   if (here) last.current = t
   const show = here ? t : last.current
-  return show ? <TaskEditor t={show} /> : <Board />
+  return show ? <TaskEditor key={show.id} t={show} /> : <Board />
 }
 
 export { ArmedButton }

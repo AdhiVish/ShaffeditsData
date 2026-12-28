@@ -4,7 +4,6 @@ import { ROLES } from '../supa'
 import ClientLogo from './ClientLogo'
 import { byPriority, dur, inFolder, useClientFolders, useItems, type Item } from './items'
 import { clientKey } from './clientData'
-import { nextCode } from './contentCode'
 import { ClientDrive } from './Drive'
 import { joinNames, ago, CSTAT, fmt, FORMATS, ISTAT, labelColor, labelInk, LABELS, labelText, RM, SERV_NEW, SERV_OLD, STAT, TEMPLATE, toast } from './lib'
 import { NO_CLIENT } from './nav'
@@ -123,7 +122,7 @@ function Group({ role, list, on, toggle, children }: { role: string; list: Item[
 }
 
 export default function Board() {
-  const { me, ui, set, go, resetFilters, newTask, assigner, PEOPLE, content, canEditC, createC, ownerName } = useStore()
+  const { me, ui, set, go, resetFilters, newTask, codeFor, assigner, PEOPLE, content, canEditC, createC, ownerName } = useStore()
   const folder = ui.fClient
   const filtering = !!(ui.fService || ui.fPerson || ui.fStatus || ui.fRole || ui.fLabel || ui.cStatus || ui.q)
   // Opened from a number on Overview: show exactly the tasks that were counted there.
@@ -184,7 +183,7 @@ export default function Board() {
   const addTask = () => run(async () => 't' + (await newTask(client)))
   const addEntry = (kind: 'ideation' | 'copy') => run(async () => {
     const e = await createC({
-      kind, title: nextCode(content, client, FORMATS[0]), client, format: FORMATS[0], platform: 'Instagram', author: ui.viewer === 'Owner' ? ownerName : ui.viewer,
+      kind, title: await codeFor(client, FORMATS[0]), client, format: FORMATS[0], platform: 'Instagram', author: ui.viewer === 'Owner' ? ownerName : ui.viewer,
       date: '', status: kind === 'copy' ? CSTAT[0] : ISTAT[0], body: kind === 'copy' ? TEMPLATE[FORMATS[0]] : '', links: [], ideaId: null, label: '',
     })
     set({ tab: 'content', editId: e.id, cDiv: kind, cClient: folder, fresh: 'c' + e.id, from: 'tasks' }, true)

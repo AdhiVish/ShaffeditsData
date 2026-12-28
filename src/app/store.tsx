@@ -1,5 +1,5 @@
 // The tracker's data and actions: who is signed in, tasks, content, members, and screen state.
-import { isAutoTitle } from './contentCode'
+import { codedList, CODED, isAutoTitle, nextCode, withNumber } from './contentCode'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as api from '../supa'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
@@ -468,13 +468,29 @@ function useStoreValue(me: Profile) {
     }
   }, [rawTasks, content, ui.viewer]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** The next code from what this person can see (instant). */
+  const codeNow = useCallback((client: string, format: string, except = '', month?: string) =>
+    nextCode(codedList(contentRef.current, tasksRef.current), client, format, except, month), [])
+  /** The same, checked against everything in the database, so a number someone else used is not given again. */
+  const codeFor = useCallback(async (client: string, format: string, except = '', month?: string) => {
+    const code = codeNow(client, format, except, month)
+    const n = code ? await api.nextCodeNumber(client, format, except).catch(() => null) : null
+    return n ? withNumber(code, n) : code
+  }, [codeNow])
+
+  // What a new task looked like when it was opened: left with only its automatic code, it is thrown away.
+  const draftRef = useRef('')
+  const draftSnap = (t: Task) => JSON.stringify([t.id, t.client, t.service, t.owner_ids, t.roles, t.due, t.time, t.notes, t.label, t.status])
+  const isBlankDraft = useCallback((t: Task) => !t.title.trim() || (isAutoTitle(t.title) && draftSnap(t) === draftRef.current), [])
+
   /** Start a new task, for the given client or the one in the filters. */
   const newTask = useCallback(async (folderClient?: string) => {
     const { idByName } = namesRef.current
     const person = ui.fPerson
     const role = ui.fRole
+    const client = folderClient ?? (ui.fClient === NO_CLIENT ? '' : ui.fClient)
     const row = await api.createTask({
-      title: '', client: folderClient ?? (ui.fClient === NO_CLIENT ? '' : ui.fClient), service: SERV[0],
+      title: await codeFor(client, CODED[SERV[0]]), client, service: SERV[0],
       owner_id: assigner ? (idByName[person] || null) : me.id,
       assignee_role: assigner
         ? ((person && api.ROLES.includes(PEOPLE[person]) ? PEOPLE[person] : role) || null)
@@ -482,11 +498,12 @@ function useStoreValue(me: Profile) {
       status: 'To do', cadence: 'Weekly', due: iso(3),
     })
     const nt = fromRow(row)
+    draftRef.current = draftSnap(nt)
     setTasks((l) => [nt, ...l])
     set({ taskEdit: nt.id, delArm: false, fresh: 't' + nt.id, ...(folderClient !== undefined ? { tab: 'tasks' as const, taskSub: 'list' as const, from: null } : {}) }, true)
     window.scrollTo(0, 0)
     return nt.id
-  }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set])
+  }, [ui.fClient, ui.fPerson, ui.fRole, assigner, me, PEOPLE, fromRow, set, codeFor])
 
   /** A task given to one person from elsewhere in the app (e.g. "write the copy" when an idea moves to copywriting). */
   const assignTask = useCallback(async (t: { title: string; client: string; person: string; due: string; notes: string; contentId?: number }) => {
@@ -525,7 +542,7 @@ function useStoreValue(me: Profile) {
     const id = +f.slice(1)
     if (f[0] === 't') {
       const t = rawTasks.find((x) => x.id === id)
-      if (t && !t.title.trim()) { tBox.current!.drop(id); api.deleteTask(id).then(() => setTasks((l) => l.filter((x) => x.id !== id))).catch(() => {}) }
+      if (t && isBlankDraft(t)) { tBox.current!.drop(id); api.deleteTask(id).then(() => setTasks((l) => l.filter((x) => x.id !== id))).catch(() => {}) }
     } else {
       const c = contentRef.current.find((x) => x.id === id)
       if (c && isAutoTitle(c.title) && !c.body.trim()) removeC(id).catch(() => {})
@@ -631,7 +648,7 @@ function useStoreValue(me: Profile) {
   return {
     me, full, assigner, calOwner, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
-    tasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, newTask, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
+    tasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, newTask, codeNow, codeFor, isBlankDraft, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, statusLog, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,
