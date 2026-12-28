@@ -28,6 +28,8 @@ export interface Item {
   label: string
   /** Days from today, or null when there is no date. */
   due: number | null
+  /** Due time hh:mm ('' = none set). */
+  time: string
   done: boolean
   dropped: boolean
   open: boolean
@@ -125,7 +127,7 @@ export function fromTask(t: Task, roleOf: (n: string) => string, hist: Hist): It
   return finishItem({
     key: 't' + t.id, kind: 'task', id: t.id, title: t.title || 'Untitled task', client: t.client, service: t.service, type: t.service,
     people: t.owners, roles: t.roles.length ? t.roles : rolesOf(t.owners, roleOf, ''), status: t.status, std: t.status, label: labelFor(t.label, done, t.status),
-    due: t.due, done, ...times(t.createdAt, done, t.done, hist.get('t' + t.id) || [], (s) => s === 'Shared with client'), comment: lastComment(t),
+    due: t.due, time: t.time || '', done, ...times(t.createdAt, done, t.done, hist.get('t' + t.id) || [], (s) => s === 'Shared with client'), comment: lastComment(t),
   })
 }
 
@@ -141,7 +143,7 @@ function fromEntry(c: ContentEntry, task: Task | undefined, roleOf: (n: string) 
     people, roles: rolesOf(people, roleOf, task?.roles[0] || 'Content'), // teammates cannot see other people's roles
     status: c.status, std, label: labelFor(c.label, done, std),
     // A copy is due when its writing task is due; otherwise the publish date counts.
-    due: task ? task.due : c.date ? isoToOff(c.date) : null, done,
+    due: task ? task.due : c.date ? isoToOff(c.date) : null, time: task?.time || '', done,
     ...times(c.createdAt, done, null, hist.get('c' + c.id) || [], (s) => s === end || (idea && s === 'Moved to copywriting')), comment: task ? lastComment(task) : '',
   })
 }

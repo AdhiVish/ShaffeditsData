@@ -20,7 +20,7 @@ const people: any[] = [
 ]
 let nextId = 100
 const T = (title: string, client: string, service: string, owner: string | null, role: string | null, by: string, status: string, due: number) =>
-  ({ id: nextId++, title, client, service, owner_id: owner, assignee_role: role, created_by: by, status, cadence: 'Weekly', due: day(due), done_on: null, notes: '', created_at: '2026-12-01T10:00:00Z' })
+  ({ id: nextId++, title, client, service, owner_id: owner, assignee_role: role, created_by: by, status, cadence: 'Weekly', due: day(due), done_on: null, notes: '', created_at: '2026-12-01T10:00:00Z', due_time: ['17:00:00', '11:30:00', null, '15:00:00'][nextId % 4], reminder_minutes: 30 })
 const tasks: any[] = [
   T('Festive carousel designs x6', 'Sample client A', 'Design', null, 'Graphic Designer', 'coordinator', 'To do', 0),
   T('Menu poster', 'Sample client B', 'Design', 'graphic-designer', 'Graphic Designer', 'founder', 'In progress', -1),

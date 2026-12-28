@@ -9,6 +9,7 @@ import { ClientDrive } from './Drive'
 import { joinNames, ago, CSTAT, fmt, FORMATS, ISTAT, labelColor, labelInk, LABELS, labelText, RM, SERV_NEW, SERV_OLD, STAT, TEMPLATE, toast } from './lib'
 import { NO_CLIENT } from './nav'
 import { useStore } from './store'
+import { fmtTime } from './Tasks'
 
 /** Ideas and copy can be picked in the service filter. */
 const KINDS = ['Ideation', 'Copywriting']
@@ -50,7 +51,7 @@ function Note({ x, showClient, onOpen }: { x: Item; showClient?: boolean; onOpen
       </span>
       <span className="tb-who"><b>{joinNames(x.people) || 'Anyone'}</b>{x.roles.join() !== x.people.join() && x.roles[0] && <small>{x.roles.join(' + ')}</small>}</span>
       <span className="tb-ttl">{x.title}</span>
-      <span className="tb-due">{showClient ? (x.client || 'No client') + ' · ' : ''}{x.due === null ? 'No date' : 'Due ' + fmt(x.due)}</span>
+      <span className="tb-due">{showClient ? (x.client || 'No client') + ' · ' : ''}{x.due === null ? 'No date' : 'Due ' + fmt(x.due) + (x.time ? ', ' + fmtTime(x.time) : '')}</span>
       <TimeChip x={x} />
       <Badge x={x} />
     </button>
