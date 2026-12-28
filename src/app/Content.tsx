@@ -49,6 +49,7 @@ function ContentEditor({ c }: { c: ContentEntry }) {
   async function finalize(el: HTMLElement) {
     if (copyOf) { setCField('status', IDEA_DONE); toast('Finalized. Its copywriting is already open.'); return }
     setCField('status', IDEA_DONE)
+    if (!canEditC) { burstAt(el); toast('Ideation finalized. The content team can open its copywriting now.'); return }
     // Copywriting opens straight away, with the person who ideated it until someone else is assigned below.
     try { await makeCopy(c.author) } catch { toast('Finalized, but copywriting could not be opened. Check your connection and try again.'); return }
     burstAt(el)
@@ -185,38 +186,9 @@ function ContentEditor({ c }: { c: ContentEntry }) {
     <select value={c[f]} onChange={(e) => onChange(e.target.value, e.target)}>{list.map((x) => <option key={x}>{x}</option>)}</select>
   )
 
-  return (
+  // Anyone on the team can change these two; the rest is for the content team.
+  const marks = (
     <>
-      <div className="acts" style={{ marginBottom: 10 }}>
-        <button className="btn ghost" onClick={back}>← {ui.from === 'tasks' ? (ui.fClient && ui.fClient !== NO_CLIENT ? ui.fClient : 'Tasks') : ui.cClient ? (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient) : (c.client.trim() || 'No client')}</button>
-        <SavedFlash />
-      </div>
-      {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator and the content interns can edit content. You can read and copy it.</p>}
-      <div className="editor">
-        {isI && c.status === IDEA_DONE && !copyOf && (
-          <div className="callout"><div><b>Ideation finalized. Copywriting is not open yet.</b><div className="sub">{canEditC && assigner ? 'Choose who writes the copy to open it.' : 'The Content & Social Media Coordinator will open copywriting.'}</div></div>
-            {canEditC && assigner && picker('Open copywriting →', toCopy)}</div>
-        )}
-        {isI && c.status === IDEA_DONE && copyOf && (
-          <div className="callout"><div><b>Ideation finalized · copywriting open.</b><div className="sub">{copyOf.author ? 'Assigned to ' + copyOf.author : assigner ? 'Choose who writes the copy below.' : 'Nobody assigned yet.'} · {copyOf.status}</div></div>
-            <button className="btn" onClick={() => open(copyOf.id)}>Open copy →</button>
-            {canEditC && assigner && picker(copyOf.author ? 'Reassign' : 'Assign', (b) => reassign(copyOf, c, b))}</div>
-        )}
-        {src && (
-          <div className="callout"><div><b>Written from an ideation entry.</b><div className="sub">{src.title || 'Untitled entry'} · assigned to {c.author || 'nobody yet'}</div></div>
-            <button className="btn ghost" onClick={() => open(src.id)}>View ideation</button>
-            {canEditC && assigner && picker(c.author ? 'Reassign' : 'Assign', (b) => reassign(c, src, b))}</div>
-        )}
-        <fieldset className="ed-fs" disabled={!canEditC}>
-        <label>Title<input className="ttl" value={c.title} placeholder={isI ? 'e.g. Diwali sale: 5 reel concepts' : 'e.g. Trainer spotlight reel script'} onChange={(e) => setCField('title', e.target.value)} /></label>
-        <div className="fields">
-          <label>Client<ClientInput value={c.client} clients={useClients()} onChange={(v) => { setCField('client', v); recode(v, c.format) }} /></label>
-          <label>Format{sel('format', FORMATS, setFormat)}</label>
-          <label>Platform{sel('platform', PLAT, (v) => setCField('platform', v))}</label>
-          <label>{isI ? 'Ideation by' : 'Copy by'}<select value={c.author} onChange={(e) => setCField('author', e.target.value)}>
-            {!c.author && <option value="">Nobody yet</option>}
-            {authors.map((x) => <option key={x}>{x}</option>)}</select></label>
-          <label>{isI ? 'Target publish date' : 'Publish date'}<input type="date" value={c.date} onChange={(e) => setCField('date', e.target.value)} /></label>
           <label>Label
             <span className="lbl-pick">
               <i style={{ background: labelColor(label) || 'transparent' }} aria-hidden="true" />
@@ -233,6 +205,43 @@ function ContentEditor({ c }: { c: ContentEntry }) {
             // Its "Write copy" task follows this stage (store.tsx keeps the two in step).
             if (v === COPY_DONE) burstAt(el)
           }}>{(ISTAT.concat(CSTAT).includes(c.status) ? [] : [c.status]).concat(isI ? ISTAT : CSTAT).map((x) => <option key={x}>{x}</option>)}</select></label>
+    </>
+  )
+
+  return (
+    <>
+      <div className="acts" style={{ marginBottom: 10 }}>
+        <button className="btn ghost" onClick={back}>← {ui.from === 'tasks' ? (ui.fClient && ui.fClient !== NO_CLIENT ? ui.fClient : 'Tasks') : ui.cClient ? (ui.cClient === NO_CLIENT ? 'No client' : ui.cClient) : (c.client.trim() || 'No client')}</button>
+        <SavedFlash />
+      </div>
+      {!canEditC && <p className="ro-note">Only the Content & Social Media Coordinator and the content interns can edit the text. You can read and copy it, and change its label and status.</p>}
+      <div className="editor">
+        {isI && c.status === IDEA_DONE && !copyOf && (
+          <div className="callout"><div><b>Ideation finalized. Copywriting is not open yet.</b><div className="sub">{canEditC && assigner ? 'Choose who writes the copy to open it.' : 'The Content & Social Media Coordinator will open copywriting.'}</div></div>
+            {canEditC && assigner && picker('Open copywriting →', toCopy)}</div>
+        )}
+        {isI && c.status === IDEA_DONE && copyOf && (
+          <div className="callout"><div><b>Ideation finalized · copywriting open.</b><div className="sub">{copyOf.author ? 'Assigned to ' + copyOf.author : assigner ? 'Choose who writes the copy below.' : 'Nobody assigned yet.'} · {copyOf.status}</div></div>
+            <button className="btn" onClick={() => open(copyOf.id)}>Open copy →</button>
+            {canEditC && assigner && picker(copyOf.author ? 'Reassign' : 'Assign', (b) => reassign(copyOf, c, b))}</div>
+        )}
+        {src && (
+          <div className="callout"><div><b>Written from an ideation entry.</b><div className="sub">{src.title || 'Untitled entry'} · assigned to {c.author || 'nobody yet'}</div></div>
+            <button className="btn ghost" onClick={() => open(src.id)}>View ideation</button>
+            {canEditC && assigner && picker(c.author ? 'Reassign' : 'Assign', (b) => reassign(c, src, b))}</div>
+        )}
+        {!canEditC && <div className="fields">{marks}</div>}
+        <fieldset className="ed-fs" disabled={!canEditC}>
+        <label>Title<input className="ttl" value={c.title} placeholder={isI ? 'e.g. Diwali sale: 5 reel concepts' : 'e.g. Trainer spotlight reel script'} onChange={(e) => setCField('title', e.target.value)} /></label>
+        <div className="fields">
+          <label>Client<ClientInput value={c.client} clients={useClients()} onChange={(v) => { setCField('client', v); recode(v, c.format) }} /></label>
+          <label>Format{sel('format', FORMATS, setFormat)}</label>
+          <label>Platform{sel('platform', PLAT, (v) => setCField('platform', v))}</label>
+          <label>{isI ? 'Ideation by' : 'Copy by'}<select value={c.author} onChange={(e) => setCField('author', e.target.value)}>
+            {!c.author && <option value="">Nobody yet</option>}
+            {authors.map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label>{isI ? 'Target publish date' : 'Publish date'}<input type="date" value={c.date} onChange={(e) => setCField('date', e.target.value)} /></label>
+          {canEditC && marks}
         </div>
         <label>{isI ? 'Ideas, hooks and angles' : 'Final copy'}
           <textarea value={c.body} placeholder={isI ? 'Write ideas, hooks, angles and notes here.' : 'Write the final copy here.'} onChange={(e) => setCField('body', e.target.value)} />

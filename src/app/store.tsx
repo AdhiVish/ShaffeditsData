@@ -171,7 +171,7 @@ function useStoreValue(me: Profile) {
     const offline = () => toast('Not saved yet: the connection dropped. It will keep trying, so leave this open.')
     const no = (why: string) => toast('This change was not saved: ' + (why === 'Not allowed' ? 'you do not have permission to change it.' : why))
     tBox.current = new Outbox<TaskRow>('shaff-unsent-tasks-' + me.id, api.updateTask, { saved: (id) => boxOn.current?.task(id), offline, refused: (w) => { no(w); setTimeout(() => boxOn.current?.reloadTasks(), 0) } })
-    cBox.current = new Outbox<api.ContentRow>('shaff-unsent-content-' + me.id, api.updateContent, { saved: () => boxOn.current?.content(), offline, refused: (w) => { no(w); setTimeout(() => boxOn.current?.reloadContent(), 0) } })
+    cBox.current = new Outbox<api.ContentRow>('shaff-unsent-content-' + me.id, api.canEditContent(me) ? api.updateContent : api.setContentStatus, { saved: () => boxOn.current?.content(), offline, refused: (w) => { no(w); setTimeout(() => boxOn.current?.reloadContent(), 0) } })
   }
 
   const loadTasks = useCallback(async () => {
@@ -447,7 +447,7 @@ function useStoreValue(me: Profile) {
     fromTask: (t, status) => {
       const cp = copyFor(t, contentRef.current)
       const want = TASK_TO_COPY[status]
-      if (cp && want && cp.status !== want && canEditC) patchC(cp.id, { status: want }, true)
+      if (cp && want && cp.status !== want) patchC(cp.id, { status: want }, true)
     },
     fromCopy: (copyId, status) => {
       const want = COPY_TO_TASK[status]
@@ -561,10 +561,10 @@ function useStoreValue(me: Profile) {
     setTasks((l) => l.map((t) => (t.id === taskId ? { ...t, comments: t.comments.filter((c) => c.id !== id && c.parent !== id) } : t)))
   }, [])
 
-  /** Change one field of the open content entry. */
+  /** Change one field of the open content entry. People outside the content team: label and status only. */
   const setCField = useCallback((f: keyof ContentEntry, v: unknown) => {
-    if (ui.editId !== null) patchC(ui.editId, { [f]: v } as Partial<ContentEntry>)
-  }, [ui.editId, patchC])
+    if (ui.editId !== null && (canEditC || f === 'label' || f === 'status')) patchC(ui.editId, { [f]: v } as Partial<ContentEntry>)
+  }, [ui.editId, patchC, canEditC])
 
   // Live: when anyone changes a task or content (on any device), reload them here. Needs the tables in
   // Supabase's realtime publication (24_workflow.sql); until then the Overview reloads every minute.

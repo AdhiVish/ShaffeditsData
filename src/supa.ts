@@ -323,6 +323,11 @@ export async function updateContent(id: number, patch: Partial<ContentRow>) {
   const d = must(await sb.from('content_entries').update(patch).eq('id', id).select('id'))
   if (!d || !d.length) throw new Error('Not allowed')
 }
+/** Label and status only: anyone on the team may change these (29_everyone_can_complete.sql). */
+export async function setContentStatus(id: number, patch: Partial<ContentRow>) {
+  const { error } = await sb.rpc('set_content_status', { p_id: id, p_status: patch.status ?? null, p_label: patch.label ?? null })
+  if (error) throw error.code === 'PGRST202' ? Object.assign(new Error('the database step 29_everyone_can_complete.sql has to be run first.'), { code: 'PGRST202' }) : error
+}
 /** One status change (24_workflow.sql). */
 export interface HistoryRow { from_status: string | null; to_status: string; changed_by: string | null; changed_at: string }
 /** Status changes of a task or content entry, oldest first; [] until 24_workflow.sql has been run. */
