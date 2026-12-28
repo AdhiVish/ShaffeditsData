@@ -241,6 +241,187 @@ export function taglineFor(d: ProposalData): string {
   return taglineIsAuto(d) ? autoTagline(d) : d.tagline
 }
 
+/** Strategy page title and line, built from the ticked services like the tagline. The old fixed text counts as automatic. */
+const OLD_STRATEGY_TITLE = 'Strategy'
+const OLD_STRATEGY_INTRO = 'Three pillars. One mission: make your brand impossible to ignore.'
+export function strategyTitleIsAuto(d: ProposalData): boolean {
+  const t = (d.strategyTitle || '').trim()
+  return !t || t === OLD_STRATEGY_TITLE
+}
+export function strategyIntroIsAuto(d: ProposalData): boolean {
+  const t = (d.strategyIntro || '').trim()
+  return !t || t === OLD_STRATEGY_INTRO
+}
+/** The word(s) each service adds to the title; Content + Social Media together count as two. */
+const STRAT_WORDS: Record<ServiceKey, string[]> = {
+  content: ['Content'], smm: ['Social'], combo: ['Content', 'Social'], ads: ['Growth'],
+  seo: ['Visibility'], gads: ['Performance'], web: ['Digital'], brand: ['Brand'],
+}
+const STRAT_ONE: Record<ServiceKey, string> = {
+  content: 'Creating content that captures attention and keeps your audience engaged.',
+  smm: 'Building an engaging social presence that turns followers into a community.',
+  combo: 'Creating powerful content and building a brand people connect with.',
+  ads: 'Turning attention into qualified leads and measurable business growth.',
+  seo: 'Helping your business rank higher and get discovered by the right audience.',
+  gads: 'Connecting your business with customers actively searching for your services.',
+  web: 'Building a digital experience that turns visitors into customers.',
+  brand: 'Creating a distinctive identity that makes your business memorable.',
+}
+/** Short forms joined into one sentence for two or three services. */
+const STRAT_PART: Record<ServiceKey, string> = {
+  content: 'creating content that stops the scroll',
+  smm: 'building a social presence people follow',
+  combo: 'creating content people connect with',
+  ads: 'turning attention into qualified leads',
+  seo: 'helping you rank higher on Google',
+  gads: 'reaching customers already searching for you',
+  web: 'designing a website that turns visitors into customers',
+  brand: 'shaping an identity people remember',
+}
+/** Names used when four or more services are listed. */
+const STRAT_NAME: Record<ServiceKey, string> = {
+  content: 'content', smm: 'social media', combo: 'content and social media', ads: 'Meta ads',
+  seo: 'SEO', gads: 'Google Ads', web: 'your website', brand: 'your brand',
+}
+const andList = (a: string[]) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1])
+/** "Content Strategy", "Content & Growth Strategy", "Content, Social & Growth Strategy"… for the ticked services. */
+export function autoStrategyTitle(d: ProposalData): string {
+  const keys = scopeKeys(d)
+  if (!keys.length) return OLD_STRATEGY_TITLE
+  const words = keys.flatMap((k) => STRAT_WORDS[k])
+  if (keys.length === 1 && keys[0] === 'web') return 'Digital Experience Strategy'
+  if (words.length === 1) return words[0] + ' Strategy'
+  if (words.length === 2) return words[0] + ' & ' + words[1] + ' Strategy'
+  if (words.length === 3) return words[0] + ', ' + words[1] + ' & ' + words[2] + ' Strategy'
+  if (allServices(d)) return 'Full-Service Strategy'
+  const growth = keys.filter((k) => GROWTH.includes(k)).length
+  if (growth === keys.length) return 'Search & Growth Strategy'
+  if (growth === 0) return 'Brand & Content Strategy'
+  return 'Brand & Growth Strategy'
+}
+/** The line under the Strategy title for the ticked services. */
+export function autoStrategyIntro(d: ProposalData): string {
+  const keys = scopeKeys(d)
+  if (!keys.length) return OLD_STRATEGY_INTRO
+  if (keys.length === 1) return STRAT_ONE[keys[0]]
+  if (keys.length <= 3) { const s = andList(keys.map((k) => STRAT_PART[k])); return s[0].toUpperCase() + s.slice(1) + '.' }
+  return 'One plan for ' + andList(keys.map((k) => STRAT_NAME[k])) + ', working together to grow your business.'
+}
+export const strategyTitleFor = (d: ProposalData) => (strategyTitleIsAuto(d) ? autoStrategyTitle(d) : d.strategyTitle)
+export const strategyIntroFor = (d: ProposalData) => (strategyIntroIsAuto(d) ? autoStrategyIntro(d) : d.strategyIntro)
+
+/** Strategy page lime box and pillars, built from the ticked services. The old fixed text counts as automatic. */
+const OLD_CORE_WORD = 'Creativity'
+const OLD_CORE_TEXT = 'Creativity is how each pillar works: it earns attention, invites a response and turns interest into action.'
+const OLD_PILLARS: Array<[string, string]> = [
+  ['Awareness', "Be the brand they can't scroll past, and the one they remember tomorrow."],
+  ['Engagement', 'Content so good they comment, save and send it to the group chat.'],
+  ['Conversion', 'Turn "obsessed with this" into enquiries, bookings and sales.'],
+]
+export const coreWordIsAuto = (d: ProposalData) => { const t = (d.coreWord || '').trim(); return !t || t === OLD_CORE_WORD }
+export const coreTextIsAuto = (d: ProposalData) => { const t = (d.coreText || '').trim(); return !t || t === OLD_CORE_TEXT }
+export const pillarsAreAuto = (d: ProposalData) =>
+  !d.pillars?.length || (d.pillars.length === OLD_PILLARS.length && d.pillars.every((p, i) => p.title.trim() === OLD_PILLARS[i][0] && p.text.trim() === OLD_PILLARS[i][1]))
+/** The big word in the lime box and its line, per kind of plan. */
+const CORE: Record<string, string> = {
+  Creativity: OLD_CORE_TEXT,
+  Consistency: 'Consistency is how each pillar works: showing up on time, in one voice, until people come looking for you.',
+  Connection: 'Connection is how each pillar works: content worth sharing and a community that keeps coming back.',
+  Performance: 'Performance is how each pillar works: every ad is tracked, tested and pushed towards real results.',
+  Visibility: 'Visibility is how each pillar works: being right there when people go looking for what you offer.',
+  Precision: 'Precision is how each pillar works: the right search, the right ad, at the right moment.',
+  Experience: 'Experience is how each pillar works: every page is clear, fast and built to lead visitors to act.',
+  Identity: 'Identity is how each pillar works: one clear look, voice and story people recognise anywhere.',
+  Impact: 'Impact is how each pillar works: creative that earns attention, backed by data that turns it into growth.',
+}
+const CORE_ONE: Record<ServiceKey, string> = {
+  content: 'Creativity', smm: 'Consistency', combo: 'Connection', ads: 'Performance',
+  seo: 'Visibility', gads: 'Precision', web: 'Experience', brand: 'Identity',
+}
+/** Each service's three pillars, in journey order: get noticed, keep their interest, turn it into results. */
+const PILLARS: Record<ServiceKey, Array<[string, string]>> = {
+  content: [
+    ['Storytelling', 'Stories built around your brand, so every post has something to say.'],
+    ['Engagement', 'Content so good they comment, save and send it to the group chat.'],
+    ['Brand Awareness', "Be the brand they can't scroll past, and the one they remember tomorrow."],
+  ],
+  smm: [
+    ['Community', 'Comments answered and conversations started, so followers feel like regulars.'],
+    ['Engagement', 'Posts that get people talking, sharing and coming back for more.'],
+    ['Brand Growth', 'Steady growth in reach and in followers who actually care.'],
+  ],
+  combo: [
+    ['Storytelling', 'Stories built around your brand, so every post has something to say.'],
+    ['Community', 'Comments answered and conversations started, so followers feel like regulars.'],
+    ['Brand Growth', 'Steady growth in reach and in followers who actually care.'],
+  ],
+  ads: [
+    ['Targeting', 'The right people, by interest, location and behaviour, plus retargeting.'],
+    ['Lead Generation', 'Ads that turn a scroll into a name, a number or a message.'],
+    ['Conversion', 'Turn "obsessed with this" into enquiries, bookings and sales.'],
+  ],
+  seo: [
+    ['Discovery', 'Show up when people search for what you offer.'],
+    ['Authority', 'Content and links that make Google, and customers, trust you.'],
+    ['Organic Growth', 'More visitors every month, without paying for every click.'],
+  ],
+  gads: [
+    ['Reach', 'Your ads at the top of Google when people are ready to buy.'],
+    ['Clicks', 'Ads worth clicking, with copy that matches what people searched.'],
+    ['Conversions', 'Calls, forms and sales tracked, so every click counts.'],
+  ],
+  web: [
+    ['First Impression', 'A site that looks the part in the first five seconds.'],
+    ['User Experience', 'Fast, clear and easy to use on any screen.'],
+    ['Conversion', 'Every page leads visitors to call, book or buy.'],
+  ],
+  brand: [
+    ['Recognition', 'A look people know at a glance, wherever they see you.'],
+    ['Differentiation', 'What makes you different, made clear and hard to copy.'],
+    ['Brand Loyalty', 'A brand people choose again, and tell their friends about.'],
+  ],
+}
+/** For each stage, which service's pillar fits best when several are ticked (first ticked one wins). */
+const STAGE_ORDER: ServiceKey[][] = [
+  ['seo', 'brand', 'combo', 'content', 'smm', 'gads', 'ads', 'web'], // 01 get noticed
+  ['combo', 'smm', 'content', 'web', 'brand', 'seo', 'ads', 'gads'], // 02 keep their interest
+  ['ads', 'gads', 'web', 'seo', 'combo', 'smm', 'brand', 'content'], // 03 turn it into results
+]
+export function autoCoreWord(d: ProposalData): string {
+  const keys = scopeKeys(d)
+  if (!keys.length) return OLD_CORE_WORD
+  if (keys.length === 1) return CORE_ONE[keys[0]]
+  const growth = keys.filter((k) => GROWTH.includes(k)).length
+  if (growth === keys.length) return 'Performance'
+  if (growth === 0) return keys.includes('brand') && !keys.some((k) => k === 'content' || k === 'combo') ? 'Identity' : 'Creativity'
+  return 'Impact'
+}
+export const autoCoreText = (d: ProposalData) => CORE[autoCoreWord(d)] || OLD_CORE_TEXT
+/** Three pillars for the ticked services: one per stage, each taken from the service that fits that stage best,
+ *  spreading across services where it can and never repeating a pillar name. */
+export function autoPillars(d: ProposalData): Item[] {
+  const keys = scopeKeys(d)
+  if (!keys.length) return items(OLD_PILLARS)
+  if (keys.length === 1) return items(PILLARS[keys[0]])
+  const out: Array<[string, string] | null> = [null, null, null]
+  const used = new Set<ServiceKey>()
+  const pick = (stage: number, preferUnused: boolean) => {
+    for (const k of STAGE_ORDER[stage]) {
+      if (!keys.includes(k) || (preferUnused && used.has(k))) continue
+      const p = PILLARS[k][stage]
+      if (out.some((x) => x && x[0] === p[0])) continue
+      out[stage] = p; used.add(k); return true
+    }
+    return false
+  }
+  // Ends first (the strongest fit for noticing and for results), then the middle, preferring a service not used yet.
+  for (const stage of [0, 2, 1]) if (!pick(stage, true)) pick(stage, false)
+  return items(out.map((x, i) => x || OLD_PILLARS[i]))
+}
+export const coreWordFor = (d: ProposalData) => (coreWordIsAuto(d) ? autoCoreWord(d) : d.coreWord)
+export const coreTextFor = (d: ProposalData) => (coreTextIsAuto(d) ? autoCoreText(d) : d.coreText)
+export const pillarsFor = (d: ProposalData) => (pillarsAreAuto(d) ? autoPillars(d) : d.pillars)
+
 /** True when the proposal shows the single unified Scope page and the single unified Process page. */
 export function unifiedPages(d: ProposalData): boolean {
   return d.pageMode === 'unified' || (d.pageMode !== 'service' && allServices(d))
@@ -413,16 +594,12 @@ export function template(): ProposalData {
     tagline: '', // empty = follows the ticked services (autoTagline)
     planFor: 'This is our plan for :',
     logos: [],
-    strategyTitle: 'Strategy',
-    strategyIntro: 'Three pillars. One mission: make your brand impossible to ignore.',
+    strategyTitle: '', // empty = follows the ticked services (autoStrategyTitle)
+    strategyIntro: '', // empty = follows the ticked services (autoStrategyIntro)
     coreLabel: 'The core of every pillar',
-    coreWord: 'Creativity',
-    coreText: 'Creativity is how each pillar works: it earns attention, invites a response and turns interest into action.',
-    pillars: items([
-      ['Awareness', "Be the brand they can't scroll past, and the one they remember tomorrow."],
-      ['Engagement', 'Content so good they comment, save and send it to the group chat.'],
-      ['Conversion', 'Turn "obsessed with this" into enquiries, bookings and sales.'],
-    ]),
+    coreWord: '', // empty = follows the ticked services (autoCoreWord)
+    coreText: '', // empty = follows the ticked services (autoCoreText)
+    pillars: [], // empty = follows the ticked services (autoPillars)
     scopeTitle: 'Scope',
     scopeLead: 'Creatives for better results.',
     scopeText: 'Everything below, delivered every month. Strategy, production and proof in one plan.',

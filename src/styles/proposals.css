@@ -127,6 +127,15 @@ main.wide { max-width: 1640px; }
 /* Preview: real A4 pages, scaled down to fit. */
 .pp-prev { min-width: 0; display: grid; gap: 6px; }
 .pp-slot { position: relative; overflow: hidden; scroll-margin-top: calc(var(--top-h, 84px) + 70px); }
+/* "Go to page" dropdown in the action bar. */
+.pp-jump { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mute-inv); }
+.pp-jump select {
+  font: inherit; font-size: 13px; color: #fff; background: transparent; cursor: pointer; max-width: 240px;
+  border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; padding: 7px 12px;
+}
+.pp-jump select:hover, .pp-jump select:focus { border-color: var(--lime); outline: none; }
+.pp-jump option { color: #000; background: #fff; }
+[data-theme="light"] .pp-jump select { color: var(--ink); border-color: var(--line); }
 .pp-slot-l { display: block; height: 22px; font-size: 12px; color: var(--mute-inv); }
 .pp-scale { transform-origin: top left; width: 794px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
 [data-theme="light"] .pp-scale { box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgba(16, 20, 40, .12); }
@@ -192,8 +201,14 @@ main.wide { max-width: 1640px; }
 .pg-tag { margin-top: 64px; letter-spacing: -0.02em; line-height: 1.1; animation: pg-tag-in .45s ease both; }
 /* The tagline follows the ticked services: each new line fades up in place. Not in the PDF copy, which must be fully drawn. */
 @keyframes pg-tag-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.pp-print .pg-tag { animation: none; }
-@media (prefers-reduced-motion: reduce) { .pg-tag { animation: none; } }
+.pg-fade { animation: pg-tag-in .45s ease both; }
+/* Pillar rows slide in one after another when the ticked services change them. */
+.pg-fade-rows .pg-row { animation: pg-tag-in .45s ease both; }
+.pg-fade-rows .pg-row:nth-child(2) { animation-delay: .07s; }
+.pg-fade-rows .pg-row:nth-child(3) { animation-delay: .14s; }
+.pg-fade-rows .pg-row:nth-child(4) { animation-delay: .21s; }
+.pp-print .pg-tag, .pp-print .pg-fade, .pp-print .pg-fade-rows .pg-row { animation: none; }
+@media (prefers-reduced-motion: reduce) { .pg-tag, .pg-fade, .pg-fade-rows .pg-row { animation: none; } }
 .pg-for { margin-top: 140px; display: flex; align-items: center; gap: 36px; flex-wrap: wrap; font-size: 24px; }
 .pg-for img { height: 72px; max-width: 190px; object-fit: contain; }
 .pg-for em { font-style: normal; color: #aaa; }
@@ -209,7 +224,7 @@ main.wide { max-width: 1640px; }
 .pg-rows { margin-top: 52px; border-bottom: 1px solid #2a2a2a; }
 .pg-row { display: grid; grid-template-columns: 144px minmax(0, 1fr) 236px; gap: 0 24px; align-items: start; padding: 18px 0 30px; border-top: 1px solid #2a2a2a; }
 .pg-row .pg-num { font-weight: 900; font-size: 80px; line-height: .9; letter-spacing: -0.06em; color: #aeff00; }
-.pg-row .pg-row-t { font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; padding-top: 4px; overflow: hidden; }
+.pg-row .pg-row-t { font-weight: 500; letter-spacing: -0.02em; line-height: 1.1; padding-top: 4px; }
 .pg-row p { font-size: 15px; line-height: 1.2; padding-top: 10px; }
 .pg-rows.steps { margin-top: 64px; border-color: #e2e2e2; }
 .pg-rows.steps .pg-row { border-color: #e2e2e2; color: #2641ff; }

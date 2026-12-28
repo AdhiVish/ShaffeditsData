@@ -8,6 +8,7 @@ import { SaveToDrive } from './Drive'
 import { toast } from './lib'
 import {
   createProposal, deleteProposal, listProposals, logoFromFile, money, PAGE_MODES, PAGES, periodDate, saveProposal, SCOPE_NAMES, scopeKeys, SERVICES, storageMode, taglineFor, taglineIsAuto, template, unifiedPages, autoTagline,
+  autoStrategyIntro, autoStrategyTitle, autoCoreText, autoCoreWord, coreTextFor, coreTextIsAuto, coreWordFor, coreWordIsAuto, pillarsAreAuto, pillarsFor, strategyIntroFor, strategyIntroIsAuto, strategyTitleFor, strategyTitleIsAuto,
   newBlock, newCustomPage, uid,
   type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type PageMode, type ProcessPage, type Proposal, type ProposalData, type ScopePage,
 } from './proposalData'
@@ -187,6 +188,7 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
       <div className="pp-bar">
         <button className="btn ghost" onClick={back}>← All proposals</button>
         <span className={'pp-state' + (dirty ? ' on' : '')}>{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
+        <PageJump d={d} jump={jump} />
         <div className="pp-bar-r">
           <button className={'btn ghost pp-del' + (delArm ? ' armed' : '')} onClick={remove}>{delArm ? 'Tap again to delete' : 'Delete'}</button>
           <button className="btn ghost" onClick={pdf} disabled={printing}>Download PDF</button>
@@ -200,6 +202,34 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
       </div>
       {printing && createPortal(<div className="pp-print"><Doc d={d} /></div>, document.body)}
     </div>
+  )
+}
+
+/** "Go to page" dropdown in the action bar: shows the page in view and jumps to the one picked. */
+function PageJump({ d, jump }: { d: ProposalData; jump: (k: string) => void }) {
+  const list = entries(d)
+  const [cur, setCur] = useState('')
+  useEffect(() => {
+    const look = () => {
+      const bar = document.querySelector('.pp-bar')
+      const line = (bar?.getBoundingClientRect().bottom || 0) + 60
+      let k = ''
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.pp-prev .pp-slot'))) { if (el.getBoundingClientRect().top <= line) k = el.dataset.k || ''; else break }
+      setCur(k || (document.querySelector<HTMLElement>('.pp-prev .pp-slot')?.dataset.k ?? ''))
+    }
+    look()
+    window.addEventListener('scroll', look, { passive: true })
+    window.addEventListener('resize', look)
+    return () => { window.removeEventListener('scroll', look); window.removeEventListener('resize', look) }
+  }, [list.length])
+  if (!list.length) return null
+  return (
+    <label className="pp-jump" title="Go to page">
+      <span>Page</span>
+      <select value={list.some((e) => e.key === cur) ? cur : list[0].key} onChange={(e) => { setCur(e.target.value); jump(e.target.value) }}>
+        {list.map((e, i) => <option key={e.key} value={e.key}>{i + 1} · {e.label}</option>)}
+      </select>
+    </label>
   )
 }
 
@@ -236,22 +266,22 @@ function F({ label, value, onChange, area, placeholder, type }: { label: string;
   )
 }
 
-/** The Hello page tagline, shown as editable text. Left as the automatic line, it keeps following the ticked services;
- *  edited, it becomes this proposal's own line. Emptying the box while typing does not snap back until you leave it. */
-function TaglineField({ d, up }: { d: ProposalData; up: (p: Partial<ProposalData>) => void }) {
+/** A line that follows the ticked services, shown as editable text. Left as the automatic line, it keeps following them;
+ *  edited, it becomes this proposal's own line (stored; '' = automatic). Emptying the box while typing does not snap back until you leave it. */
+function AutoField({ label, own, auto, onChange, rows = 2 }: { label: string; own: string; auto: string; onChange: (v: string) => void; rows?: number }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const auto = autoTagline(d)
-  const set = (v: string) => { setDraft(v); up({ tagline: v.trim() && v.trim() !== auto ? v : '' }) }
+  const isAuto = !own.trim()
+  const set = (v: string) => { setDraft(v); onChange(v.trim() && v.trim() !== auto ? v : '') }
   return (
     <>
       <label className="pp-f">
-        <span>Tagline</span>
-        <textarea rows={2} value={draft ?? taglineFor(d)} onChange={(e) => set(e.target.value)} onBlur={() => setDraft(null)} />
+        <span>{label}</span>
+        <textarea rows={rows} value={draft ?? (isAuto ? auto : own)} onChange={(e) => set(e.target.value)} onBlur={() => setDraft(null)} />
       </label>
       <p className="pp-note">
-        {taglineIsAuto(d)
+        {isAuto
           ? 'Automatic: it changes with the services you tick. Edit it to use your own words instead.'
-          : <>Your own words, kept whatever you tick. <button type="button" className="pp-link" onClick={() => { setDraft(null); up({ tagline: '' }) }}>Back to automatic</button></>}
+          : <>Your own words, kept whatever you tick. <button type="button" className="pp-link" onClick={() => { setDraft(null); onChange('') }}>Back to automatic</button></>}
       </p>
     </>
   )
@@ -457,18 +487,23 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
       </Sec>
       <Sec k="hello" title="Hello" {...sp}>
         <F label="Title" value={d.helloTitle} onChange={(v) => up({ helloTitle: v })} />
-        <TaglineField d={d} up={up} />
+        <AutoField label="Tagline" own={taglineIsAuto(d) ? '' : d.tagline} auto={autoTagline(d)} onChange={(v) => up({ tagline: v })} />
         <F label="Before the logos" value={d.planFor} onChange={(v) => up({ planFor: v })} />
       </Sec>
       <Sec k="strategy" title="Strategy" {...sp}>
-        <F label="Title" value={d.strategyTitle} onChange={(v) => up({ strategyTitle: v })} />
-        <F label="Line under the title" value={d.strategyIntro} area onChange={(v) => up({ strategyIntro: v })} />
+        <AutoField label="Title" own={strategyTitleIsAuto(d) ? '' : d.strategyTitle} auto={autoStrategyTitle(d)} onChange={(v) => up({ strategyTitle: v })} rows={1} />
+        <AutoField label="Line under the title" own={strategyIntroIsAuto(d) ? '' : d.strategyIntro} auto={autoStrategyIntro(d)} onChange={(v) => up({ strategyIntro: v })} rows={3} />
         <p className="pp-h">Lime box</p>
         <F label="Small label" value={d.coreLabel} onChange={(v) => up({ coreLabel: v })} />
-        <F label="Big word" value={d.coreWord} onChange={(v) => up({ coreWord: v })} />
-        <F label="Text" value={d.coreText} area onChange={(v) => up({ coreText: v })} />
+        <AutoField label="Big word" own={coreWordIsAuto(d) ? '' : d.coreWord} auto={autoCoreWord(d)} onChange={(v) => up({ coreWord: v })} rows={1} />
+        <AutoField label="Text" own={coreTextIsAuto(d) ? '' : d.coreText} auto={autoCoreText(d)} onChange={(v) => up({ coreText: v })} rows={3} />
         <p className="pp-h">Pillars</p>
-        <Items value={d.pillars} onChange={(v) => up({ pillars: v })} what="Pillar" max={4} />
+        <p className="pp-note">
+          {pillarsAreAuto(d)
+            ? 'Automatic: they change with the services you tick. Edit any of them to use your own instead.'
+            : <>Your own pillars, kept whatever you tick. <button type="button" className="pp-link" onClick={() => up({ pillars: [] })}>Back to automatic</button></>}
+        </p>
+        <Items value={pillarsFor(d)} onChange={(v) => up({ pillars: v })} what="Pillar" max={4} />
       </Sec>
       <Sec k="scope" title="Scope" {...sp}>
         <label className="pp-f"><span>Scope & Process pages</span>
@@ -642,7 +677,7 @@ function Preview({ d, pageRefs }: { d: ProposalData; pageRefs: React.MutableRefO
     <div className="pp-prev" ref={box}>
       {!list.length && <p className="note">Every page is hidden. Switch one on in the side panel.</p>}
       {list.map((e, i) => (
-        <div key={e.key} className="pp-slot" ref={(el) => { pageRefs.current[e.key] = el }} style={{ height: PAGE_H * scale + 22 }}>
+        <div key={e.key} data-k={e.key} className="pp-slot" ref={(el) => { pageRefs.current[e.key] = el }} style={{ height: PAGE_H * scale + 22 }}>
           <span className="pp-slot-l">{i + 1} · {e.label}{overSet.has(e.key) && <b className="pp-over"> · Too much for one page: the bottom is cut off</b>}</span>
           <div className="pp-scale" style={{ transform: `scale(${scale})` }}>{e.node(e.n!)}</div>
         </div>
@@ -784,13 +819,13 @@ function Page({ k, d, n }: { k: PageKey; d: ProposalData; n: number }) {
   if (k === 'strategy') return (
     <section className="pg black">
       <Head d={d} n={n} />
-      <Fit max={168} dep={d.strategyTitle} className="pg-title">{d.strategyTitle}<Dot c="lime" /></Fit>
-      <p className="pg-intro">{d.strategyIntro}</p>
+      <Fit key={strategyTitleFor(d)} max={168} lines={2} dep={strategyTitleFor(d)} className="pg-title pg-fade">{strategyTitleFor(d)}<Dot c="lime" /></Fit>
+      <p key={strategyIntroFor(d)} className="pg-intro pg-fade">{strategyIntroFor(d)}</p>
       <div className="pg-core">
-        <div><small>{d.coreLabel}</small><Fit max={84} dep={d.coreWord} className="pg-core-w">{d.coreWord}</Fit></div>
-        <p>{d.coreText}</p>
+        <div><small>{d.coreLabel}</small><Fit key={coreWordFor(d)} max={84} dep={coreWordFor(d)} className="pg-core-w pg-fade">{coreWordFor(d)}</Fit></div>
+        <p key={coreTextFor(d)} className="pg-fade">{coreTextFor(d)}</p>
       </div>
-      <Rows items={d.pillars} cls="pillars" />
+      <Rows key={pillarsFor(d).map((p) => p.title).join('|')} items={pillarsFor(d)} cls="pillars pg-fade-rows" />
     </section>
   )
   if (k === 'scope') return (
