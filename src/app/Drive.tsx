@@ -20,6 +20,19 @@ export const DRIVE_ICON = (
 const kindOf = (m: string) =>
   isFolder({ mimeType: m }) ? '📁' : /^video\//.test(m) ? '🎬' : /^image\//.test(m) ? '🖼️' : /pdf/.test(m) ? '📄'
     : /spreadsheet|excel|sheet/.test(m) ? '📊' : /presentation|slides/.test(m) ? '📽️' : /document|word|text/.test(m) ? '📝' : '📎'
+/** A pasted Google Drive, Docs, Sheets or Slides link: its file id, or null when it is not one. */
+function fromLink(raw: string): { id: string; folder: boolean; mime: string } | null {
+  let u: URL
+  try { u = new URL(raw.trim()) } catch { return null }
+  if (!/(^|\.)(drive|docs)\.google\.com$/.test(u.hostname)) return null
+  const id = u.pathname.match(/\/(?:d|folders)\/([\w-]{10,})/)?.[1] || u.searchParams.get('id')
+  if (!id) return null
+  const folder = /\/folders\//.test(u.pathname)
+  const app = u.pathname.match(/^\/(document|spreadsheets|presentation)\//)?.[1]
+  const mime = folder ? 'application/vnd.google-apps.folder' : app === 'document' ? 'application/vnd.google-apps.document'
+    : app === 'spreadsheets' ? 'application/vnd.google-apps.spreadsheet' : app === 'presentation' ? 'application/vnd.google-apps.presentation' : ''
+  return { id, folder, mime }
+}
 const when = (s?: string) => (s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '')
 const errText = (e: unknown) => (e as Error)?.message || 'Something went wrong with Google Drive.'
 
@@ -282,6 +295,8 @@ export function DriveAttachments({ kind, id, client, canEdit }: { kind: 'task' |
   const [browse, setBrowse] = useState(false)
   const [busy, setBusy] = useState('')
   const [access, setAccess] = useState<'not_connected' | 'no_drive' | null>(null)
+  const [link, setLink] = useState('')
+  const [adding, setAdding] = useState(false)
   const fileIn = useRef<HTMLInputElement>(null)
   const key = client.trim().toLowerCase().replace(/\s+/g, ' ')
   const [folder] = useClientFolder(key)
@@ -305,6 +320,21 @@ export function DriveAttachments({ kind, id, client, canEdit }: { kind: 'task' |
       load()
     } catch (e) { if (e instanceof DriveAccessError) setAccess(e.reason); else toast(errText(e)) } finally { setBusy(''); if (fileIn.current) fileIn.current.value = '' }
   }
+  /** Paste a Drive link: attach it by name when this account can open it, else as "Drive file". */
+  async function addLink() {
+    const raw = link.trim()
+    const p = fromLink(raw)
+    if (!p) { toast('Paste a Google Drive link, e.g. drive.google.com/file/d/…'); return }
+    setAdding(true)
+    try {
+      let f: DriveFile
+      try { f = await drive.fileInfo(p.id) } catch { f = { id: p.id, name: p.folder ? 'Drive folder' : 'Drive file', mimeType: p.mime, webViewLink: raw } }
+      await drive.attach(kind, id, f)
+      setLink('')
+      toast('Added ' + f.name + '.')
+      load()
+    } catch (e) { toast(errText(e)) } finally { setAdding(false) }
+  }
   async function remove(a: Attachment) {
     try { await drive.detach(a.id); load() } catch { toast('Could not remove it. Only the person who added it, or a team head, can.') }
   }
@@ -327,6 +357,13 @@ export function DriveAttachments({ kind, id, client, canEdit }: { kind: 'task' |
       ) : <p className="sub">Attach the video, design or script from Google Drive.</p>}
       {access && <AllowDrive reason={access} compact />}
       {busy && <p className="dv-busy">{busy}</p>}
+      {canEdit && (
+        <div className="rf-add dv-link">
+          <input type="url" inputMode="url" aria-label="Drive link" placeholder="Paste a Google Drive link" value={link} disabled={adding}
+            onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addLink() } }} />
+          <button type="button" className="btn ghost" disabled={adding || !link.trim()} onClick={() => addLink()}>{adding ? 'Adding…' : 'Add link'}</button>
+        </div>
+      )}
       {canEdit && (
         <div className="dv-acts">
           <button type="button" className="btn ghost" onClick={() => setBrowse(true)}>Attach from Drive</button>
