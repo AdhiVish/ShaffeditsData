@@ -453,6 +453,11 @@ export async function updateMeeting(id: number, m: Partial<MeetingInput>) {
   const d = must(await sb.from('meetings').update(m).eq('id', id).select('id'))
   if (!d || !d.length) throw new Error('Not allowed')
 }
+/** May this person set up meetings? People named in meeting_makers (34_meeting_makers.sql) can, whatever their role. */
+export async function canMakeMeetings(): Promise<boolean> {
+  const r = await sb.rpc('can_make_meetings')
+  return !r.error && r.data === true
+}
 export async function deleteMeeting(id: number) { must(await sb.from('meetings').delete().eq('id', id)) }
 export async function getMeeting(id: number): Promise<MeetingRow | null> {
   return must(await sb.from('meetings').select(MEETING_FIELDS).eq('id', id).maybeSingle()) as MeetingRow | null

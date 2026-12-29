@@ -1,4 +1,4 @@
-// Meetings: the Founder, Developer and Content Manager set them up; they go to Google Calendar
+// Meetings: full access, the coordinator and anyone in meeting_makers set them up; they go to Google Calendar
 // as invites (with a Google Meet link) for everyone attending.
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
@@ -103,6 +103,14 @@ function MeetingForm({ m, onDone }: { m?: MeetingRow; onDone: (changed: boolean)
 
 export default function Meetings() {
   const { me, assigner, full, names, cal } = useStore()
+  const [allowed, setAllowed] = useState(false)
+  useEffect(() => {
+    if (assigner) return
+    let live = true
+    api.canMakeMeetings().then((ok) => { if (live) setAllowed(ok) }).catch(() => { /* stays hidden */ })
+    return () => { live = false }
+  }, [assigner, me.id])
+  const maker = assigner || allowed
   const { rows, err, reload } = useMeetings()
   const [edit, setEdit] = useState<MeetingRow | 'new' | null>(null)
   const [past, setPast] = useState(false)
@@ -129,13 +137,13 @@ export default function Meetings() {
   return (
     <>
       <div className="filters">
-        {assigner && <button className="btn" onClick={() => setEdit('new')}>+ New meeting</button>}
+        {maker && <button className="btn" onClick={() => setEdit('new')}>+ New meeting</button>}
         <div className="seg2 dark" role="group" aria-label="Show">
           {([false, true] as const).map((p) => <button key={String(p)} aria-pressed={past === p} onClick={() => setPast(p)}>{past === p && <motion.span layoutId="mt-tab" className="seg2-pill" />}<span>{p ? 'Past' : 'Upcoming'}</span></button>)}
         </div>
       </div>
       {!rows && !err ? <p className="empty" style={{ color: 'var(--mute-inv)' }}>Loading…</p> : err ? <p className="empty" style={{ color: 'var(--mute-inv)' }}>Could not load meetings. Check your connection.</p> : !list.length ? (
-        <p className="empty" style={{ color: 'var(--mute-inv)' }}>{past ? 'No past meetings.' : assigner ? 'No meetings coming up. Tap + New meeting to schedule one.' : 'No meetings coming up.'}</p>
+        <p className="empty" style={{ color: 'var(--mute-inv)' }}>{past ? 'No past meetings.' : maker ? 'No meetings coming up. Tap + New meeting to schedule one.' : 'No meetings coming up.'}</p>
       ) : (
         <div className="meet-list">
           <AnimatePresence initial={false}>
