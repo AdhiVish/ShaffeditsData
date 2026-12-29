@@ -30,6 +30,7 @@ function useMeetings() {
   return { rows, err, reload: () => setTick((t) => t + 1) }
 }
 
+const FOUNDER_NAME = 'Shafeeq'
 /** The team plus the Founder. Before 35_meeting_people.sql is run: the names the tracker already has. */
 function usePeople(): MeetingPerson[] {
   const { me, names, members } = useStore()
@@ -42,8 +43,9 @@ function usePeople(): MeetingPerson[] {
   return useMemo(() => {
     const l = [...(list || Object.entries(names.idByName).map(([full_name, id]) => ({ id, full_name, role_title: names.roleById[id] || '', founder: false })))]
     if (!list) members.filter((m) => m.is_owner && m.status === 'approved' && api.isCalendarOwner(m)).forEach((m) => l.push({ id: m.id, full_name: m.full_name, role_title: m.role_title, founder: true }))
-    if (!l.some((p) => p.id === me.id)) l.push({ id: me.id, full_name: me.full_name, role_title: me.role_title, founder: me.is_owner })
-    return l.sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : +b.founder - +a.founder || a.full_name.localeCompare(b.full_name)))
+    if (!l.some((p) => p.id === me.id)) l.push({ id: me.id, full_name: me.full_name, role_title: me.role_title, founder: api.isCalendarOwner(me) })
+    // The Founder's account carries the company's name; in meetings he goes by his own.
+    return l.map((p) => (p.founder ? { ...p, full_name: FOUNDER_NAME } : p)).sort((a, b) => (a.id === me.id ? -1 : b.id === me.id ? 1 : +b.founder - +a.founder || a.full_name.localeCompare(b.full_name)))
   }, [list, names, members, me])
 }
 
