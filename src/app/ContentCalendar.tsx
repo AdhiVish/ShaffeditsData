@@ -119,7 +119,7 @@ function LookOnly() {
       <p className="note clc-private">You can look at the client calendars. Only hi@shaffedits.com can change them.</p>
       {!c ? <p className="empty" style={{ color: 'var(--mute-inv)' }}>No client calendars yet.</p> : <>
         <div className="filters"><ClientLogo name={c.client_name} size={40} /><select aria-label="Client calendar" value={c.id} onChange={(e) => setId(+e.target.value)}>
-          {list.map((x) => <option key={x.id} value={x.id}>{x.client_name} · {x.months || 3} months from {cal.monthName(x.start_month, 1)}</option>)}
+          {list.map((x) => <option key={x.id} value={x.id}>{x.client_name} · {cal.monthsText(x.months || 3)} from {cal.monthName(x.start_month, 1)}</option>)}
         </select></div>
         {items ? <ClientView client={c.client_name} start={c.start_month} items={items} months={c.months} /> : <p className="note">Loading…</p>}
       </>}
