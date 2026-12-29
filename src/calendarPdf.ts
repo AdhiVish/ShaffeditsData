@@ -1,6 +1,6 @@
 // "Download Calendar PDF": draws the saved calendar onto A4 pages and wraps them in a PDF file.
 // Pages are drawn on a canvas so any language, symbol or emoji comes out as it does on screen.
-import { dayLabel, monthName, monthNos, typeLabel, type CalItem, type SharedCalendar } from './calendar'
+import { dayLabel, monthName, monthNos, isPlanned, type CalItem, type SharedCalendar } from './calendar'
 
 const W = 595, H = 842 // A4 in PDF points
 const SCALE = 2.5 // 180 dpi
@@ -50,13 +50,13 @@ function wrap(g: CanvasRenderingContext2D, text: string, font: string, color: st
   return out
 }
 
-function cellLines(g: CanvasRenderingContext2D, week: CalItem[], it: CalItem): Line[] {
-  const out = wrap(g, typeLabel(week, it).toUpperCase(), `500 7.5px ${BODY}`, MUTED, 11)
+function cellLines(g: CanvasRenderingContext2D, it: CalItem): Line[] {
+  const out = wrap(g, it.content_type.toUpperCase(), `500 7.5px ${BODY}`, MUTED, 11)
   if (it.title) out.push(...wrap(g, it.title, `700 10px ${BODY}`, '#fff', 13))
   if (it.post_date) out.push(...wrap(g, dayLabel(it.post_date), `500 9px ${BODY}`, LIME, 12))
   if (it.caption) out.push(...wrap(g, it.caption, `400 8.5px ${BODY}`, '#e6e6e6', 11))
   if (it.notes) out.push(...wrap(g, it.notes, `400 8.5px ${BODY}`, '#c4c4c4', 11))
-  if (it.title || it.post_date || it.caption || it.notes || it.status !== 'Planned') out.push(...wrap(g, it.status, `500 7.5px ${BODY}`, MUTED, 11))
+  out.push(...wrap(g, it.status, `500 7.5px ${BODY}`, MUTED, 11))
   return out
 }
 
@@ -121,10 +121,11 @@ export async function drawCalendarPages(data: SharedCalendar): Promise<string[]>
       top = y = tableHead(g, label + ' (continued)', M + 14)
     }
     // Row n holds the n-th post of each week (weeks can have 1 to 10 posts).
-    const weeks = [1, 2, 3, 4].map((w) => data.items.filter((i) => i.month_no === month && i.week_no === w).sort((a, b) => a.slot - b.slot))
+    const weeks = [1, 2, 3, 4].map((w) => data.items.filter((i) => i.month_no === month && i.week_no === w && isPlanned(i)).sort((a, b) => a.slot - b.slot))
     const rowCount = Math.max(0, ...weeks.map((w) => w.length))
+    if (!rowCount) write(g, 'To be planned', M + PAD, y + PAD, `400 9px ${BODY}`, MUTED)
     for (let row = 0; row < rowCount; row++) {
-      let cells = weeks.map((week) => (week[row] ? cellLines(g, week, week[row]) : []))
+      let cells = weeks.map((week) => (week[row] ? cellLines(g, week[row]) : []))
       const tall = (c: Line[]) => c.reduce((s, l) => s + l.h, PAD * 2)
       // Keep a row whole when it fits on a page of its own.
       const need = Math.max(54, ...cells.map(tall))

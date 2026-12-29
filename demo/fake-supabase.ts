@@ -186,6 +186,41 @@ function table(name: string): any[] {
 const taskRefs: any[] = [] // 27_task_refs.sql
 const store = (name: string) => (name === 'task_refs' ? taskRefs : name === 'hr_documents' ? hrDocs : name === 'drive_files' ? driveFiles : name === 'client_drive' ? clientDrive : name === 'leads' ? leads : name === 'clients' ? clients : name === 'proposals' ? proposals : name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
 
+// 36_share_to_calendar.sql, shortened: a post's name and type are its task's, and sharing places it by due date.
+const key = (x: string) => (x || '').trim().toLowerCase().replace(/\s+/g, ' ')
+const typeOf = (t: any) => (t.format === 'Story' ? 'Stories' : t.format)
+const openSlot = (i: any) => !i.task_id && !i.title && !i.caption && !i.notes && !i.post_date && !i.reel_date && i.status === 'Planned'
+function followTask(t: any) {
+  if (t.status !== 'Shared with client' || t.delivery === 'Not delivered') t.shared_at = null
+  const it = calItems.find((i) => i.task_id === t.id)
+  if (!it) return
+  const c = calendars.find((x) => x.id === it.calendar_id)
+  if (key(c.client_name) !== key(t.client)) { Object.assign(it, { task_id: null, title: '', caption: '', notes: '', post_date: null, reel_date: null, status: 'Planned' }); t.shared_at = null; return }
+  it.title = t.title.trim() || it.title
+  it.content_type = typeOf(t) || it.content_type
+}
+function shareTaskDemo(id: number, format: string, create: (client: string, start: string) => number) {
+  const t = tasks.find((x) => x.id === id)
+  const [y, m, d] = t.due.split('-').map(Number)
+  const mine = calendars.filter((c) => key(c.client_name) === key(t.client))
+  const monthIn = (c: any) => { const [cy, cm] = c.start_month.split('-').map(Number); return (y - cy) * 12 + m - cm + 1 }
+  let c = mine.find((x) => monthIn(x) >= 1 && monthIn(x) <= x.months)
+  let it: any = null
+  if (format) {
+    if (!c && mine.length) throw new Error('The calendar for ' + t.client + ' does not cover this due date. Change the due date, or add a calendar for that month.')
+    if (!c) { const cid = create(t.client, t.due.slice(0, 7) + '-01'); c = calendars.find((x) => x.id === cid) }
+    const month_no = monthIn(c), week_no = Math.min(4, Math.floor((d - 1) / 7) + 1)
+    t.format = format
+    const week = calItems.filter((i) => i.calendar_id === c.id && i.month_no === month_no && i.week_no === week_no)
+    it = calItems.find((i) => i.task_id === id) || week.find((i) => !i.task_id && key(i.title) === key(t.title)) || week.find((i) => openSlot(i) && i.content_type === typeOf(t))
+    if (!it) { it = { calendar_id: c.id, month_no, week_no, slot: Math.max(0, ...week.map((i) => i.slot)) + 1, caption: '', notes: '', reel_date: null, status: 'Planned' }; calItems.push(it) }
+    Object.assign(it, { task_id: id, title: t.title, content_type: typeOf(t), post_date: t.due, status: 'Ready for review' })
+  } else c = c || mine[0]
+  if (t.status !== 'Shared with client') history.push({ id: nextId++, kind: 'task', item_id: id, from_status: t.status, to_status: 'Shared with client', changed_by: meId(), changed_at: new Date().toISOString() })
+  Object.assign(t, { status: 'Shared with client', delivery: 'Delivered to client', label: '', format, done_on: t.done_on || day(0), shared_at: new Date().toISOString() })
+  return { calendar_id: c?.id ?? null, month_no: it?.month_no ?? null, week_no: it?.week_no ?? null }
+}
+
 function from(name: string) {
   let op = 'select'
   let patch: any = null
@@ -238,6 +273,7 @@ function from(name: string) {
         if (op === 'update' && patch.status && (name === 'tasks' || name === 'content_entries')) rows.forEach((x) => { if (x.status !== patch.status) history.push({ id: nextId++, kind: name === 'tasks' ? 'task' : 'content', item_id: x.id, from_status: x.status, to_status: patch.status, changed_by: meId(), changed_at: new Date().toISOString() }) })
         if (op === 'update' && name === 'tasks') ((window as any).demoWrites ||= []).push(patch) // for checks
         if (op === 'update') rows.forEach((x) => Object.assign(x, patch, name === 'proposals' || name === 'clients' || name === 'leads' || name === 'hr_documents' ? { updated_at: new Date().toISOString() } : {}))
+        if (op === 'update' && name === 'tasks') rows.forEach(followTask)
         if (op === 'delete') { const s = store(name); rows.forEach((x) => s.splice(s.indexOf(x), 1)) }
         if (op === 'delete' && name === 'tasks') rows.forEach((x) => { for (let i = taskRefs.length - 1; i >= 0; i--) if (taskRefs[i].task_id === x.id) taskRefs.splice(i, 1) })
         data = one ? rows[0] || null : part ? rows.slice(part[0], part[1] + 1) : rows
@@ -270,7 +306,7 @@ export function createClient() {
         return { data: null, error: { message: 'Unknown action' } }
       },
     },
-    rpc: async (fn: string, args: any = {}) => {
+    rpc: async function rpc(fn: string, args: any = {}): Promise<any> {
       const p = me()
       const token = () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
       if ((fn === 'create_client_calendar' || fn === 'new_calendar_link' || fn === 'set_calendar_months') && !calOwner()) return { data: null, error: { message: 'Not allowed' } }
@@ -281,6 +317,12 @@ export function createClient() {
         for (let m = 1; m <= months; m++) for (let w = 1; w <= 4; w++) ['Reel', 'Static', 'Reel', 'Carousel', 'Stories'].forEach((type, i) =>
           calItems.push({ calendar_id: id, month_no: m, week_no: w, slot: i + 1, content_type: type, title: '', reel_date: null, post_date: null, caption: '', notes: '', status: 'Planned' }))
         return { data: id, error: null }
+      }
+      if (fn === 'share_task_to_calendar') {
+        if (!calOwner()) return { data: null, error: { code: 'P0001', message: 'Only hi@shaffedits.com can share to the client calendar' } }
+        try {
+          return { data: shareTaskDemo(args.p_task, args.p_format, (client, start) => { rpc('create_client_calendar', { p_client: client, p_start: start }); return calendars[calendars.length - 1].id }), error: null }
+        } catch (e) { return { data: null, error: { code: 'P0001', message: (e as Error).message } } }
       }
       if (fn === 'set_calendar_months') {
         const c = calendars.find((x) => x.id === args.p_id)
@@ -294,7 +336,7 @@ export function createClient() {
       if (fn === 'shared_calendar') {
         const c = calendars.find((x) => x.share_token === args.p_token && x.share_enabled)
         // Like the database: no ids, no reel dates on the client link.
-        return { data: c ? { client_name: c.client_name, start_month: c.start_month, months: c.months, items: calItems.filter((i) => i.calendar_id === c.id).map(({ calendar_id: _c, reel_date: _r, id: _i, ...x }) => x) } : null, error: null }
+        return { data: c ? { client_name: c.client_name, start_month: c.start_month, months: c.months, items: calItems.filter((i) => i.calendar_id === c.id).map(({ calendar_id: _c, reel_date: _r, id: _i, task_id: _t, ...x }) => x) } : null, error: null }
       }
       if (fn === 'meeting_people') return { data: p ? people.filter((x) => x.status === 'approved').map((x) => ({ id: x.id, full_name: x.full_name, role_title: x.role_title, founder: x.is_owner })) : [], error: null }
       if (fn === 'can_make_meetings') return { data: !!p && (full(p) || p.id === 'coordinator' || p.id === 'video-editor'), error: null } // the video editor stands for someone in meeting_makers

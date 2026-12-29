@@ -57,6 +57,10 @@ export interface TaskRow {
   co_roles?: string[]
   /** Colour label (26_task_board.sql) */
   label?: string
+  /** Reel, Carousel, Static or Story; '' = not a post, null = nobody has said (36_share_to_calendar.sql) */
+  format?: string | null
+  /** When it went onto the client's calendar, or null (36_share_to_calendar.sql) */
+  shared_at?: string | null
 }
 
 export interface CommentRow {
@@ -93,6 +97,10 @@ export interface Task {
   status: string
   /** Finished and shared with the client (only the owner says so). False for a task that is only Completed. */
   delivered?: boolean
+  /** Shared through the client's calendar, which completes it: shown as Completed. */
+  shared?: boolean
+  /** Reel, Carousel, Static or Story; '' = not a post, null = nobody has said (see contentCode.formatOf). */
+  format?: string | null
   notes: string
   comments: Comment[]
   due: number

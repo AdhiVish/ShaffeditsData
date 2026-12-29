@@ -140,12 +140,15 @@ export let tasksHaveLabel = true
 export let tasksHaveTeam = true
 /** False until supabase/31_one_status.sql keeps Completed apart from Shared with client. */
 export let tasksHaveDelivery = true
+/** False until supabase/36_share_to_calendar.sql connects tasks to the client calendars. */
+export let tasksHaveShare = true
 export async function listTasks(): Promise<TaskRow[]> {
   for (;;) {
-    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '') + (tasksHaveLabel ? ', label' : '') + (tasksHaveTeam ? ', co_owner_ids, co_roles' : '') + (tasksHaveDelivery ? ', delivery' : '')
+    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '') + (tasksHaveLabel ? ', label' : '') + (tasksHaveTeam ? ', co_owner_ids, co_roles' : '') + (tasksHaveDelivery ? ', delivery' : '') + (tasksHaveShare ? ', format, shared_at' : '')
     const r = await sb.from('tasks').select(TASK_FIELDS + extra).order('created_at', { ascending: false })
     if (!r.error) return (r.data as unknown as TaskRow[]) || []
     // Judge by what this request asked for: another load running at the same time may already have switched the flag off.
+    if (extra.includes('shared_at') && /shared_at|tasks\.format/i.test(r.error.message)) { tasksHaveShare = false; continue }
     if (extra.includes('delivery') && /delivery/i.test(r.error.message)) { tasksHaveDelivery = false; continue }
     if (extra.includes('co_roles') && /co_owner_ids|co_roles/.test(r.error.message)) { tasksHaveTeam = false; continue }
     if (extra.includes('label') && /label/i.test(r.error.message)) { tasksHaveLabel = false; continue } // first: the time check below matches any missing column

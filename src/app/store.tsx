@@ -1,7 +1,9 @@
 // The tracker's data and actions: who is signed in, tasks, content, members, and screen state.
-import { codedList, CODED, isAutoTitle, nextCode, withNumber } from './contentCode'
+import { codedList, CODED, formatOf, isAutoTitle, nextCode, withNumber } from './contentCode'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as api from '../supa'
+import { monthName, shareTask as shareToCalendar } from '../calendar'
+import { clientKey } from './clientData'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
 import { COMPLETED, copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
@@ -35,6 +37,8 @@ export interface UI {
   docSub: DocSub
   ovTab: OvTab
   from: Tab | null
+  /** Client calendar: where to open after a task was shared (id null = that client has no calendar yet). */
+  calFocus: { id: number | null; client: string; month: number | null; week: number | null } | null
   /** 't12' or 'c34' while a just-created task/entry is still a draft (shows Cancel + Assign/Save). */
   fresh: string | null
   /** Bumped to replay the entrance animation. */
@@ -78,7 +82,7 @@ function useStoreValue(me: Profile) {
   if ((start.taskSub === 'load' || start.taskSub === 'perf') && !full) start.taskSub = 'list'
   if (start.tab === 'clients' && !calOwner) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
-    viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, grp: '', delArm: false, from: null, fresh: null, anim: 1,
+    viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, grp: '', delArm: false, from: null, calFocus: null, fresh: null, anim: 1,
   })
 
   // Keep the address bar in step with the screen, and follow Back/Forward.
@@ -162,6 +166,7 @@ function useStoreValue(me: Profile) {
     due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, created: tsToOff(r.created_at), cadence: r.cadence,
     time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
     stage: r.stage || '', contentId: r.content_id ?? null, label: r.label || '', createdAt: r.created_at,
+    format: r.format ?? null, shared: !!r.shared_at,
   }), [])
 
   const boxOn = useRef<{ task: (id: number) => void; content: () => void; reloadTasks: () => void; reloadContent: () => void } | null>(null)
@@ -358,6 +363,7 @@ function useStoreValue(me: Profile) {
 
   /** Completed and Shared with client are both finished; only Shared with client is delivered. Sets n.delivered and returns what to save. */
   const delivery = (t: Task, n: Task, onlyCompleted: boolean): Partial<TaskRow> => {
+    if (!isDone(n) || onlyCompleted) n.shared = false
     if (!isDone(n)) { n.delivered = false; return api.tasksHaveDelivery && isDone(t) ? { delivery: null } : {} }
     n.delivered = !onlyCompleted
     if (!api.tasksHaveDelivery || (isDone(t) && t.delivered === n.delivered)) return {}
@@ -394,6 +400,7 @@ function useStoreValue(me: Profile) {
         patch = { reminder_minutes: +v }
       } else {
         (n as unknown as Record<string, string>)[f] = v
+        if (f === 'client' && clientKey(v) !== clientKey(t.client)) n.shared = false // as in the database
         patch = { [f]: v } as Partial<TaskRow>
       }
       queueT(n.id, patch)
@@ -448,6 +455,45 @@ function useStoreValue(me: Profile) {
       return n
     }))
   }, [canEditT, queueT])
+
+  /** Only the calendar owner's "Shared with client" goes through the client calendar; before 36_share_to_calendar.sql nobody's does. */
+  const sharesToCalendar = calOwner && api.tasksHaveShare
+  /** Put one task on its client's calendar and complete it. Throws a message to show; then nothing was changed. */
+  const shareOne = useCallback(async (id: number) => {
+    const t = tasksRef.current.find((x) => x.id === id)
+    if (!t) throw new Error('This task no longer exists.')
+    const format = formatOf(t)
+    if (format === null) throw new Error('Choose the Format first (Reel, Carousel, Static or Story, or Not a post).')
+    try {
+      const to = await shareToCalendar(id, format)
+      const n: Task = { ...t, status: STAT[4], delivered: true, shared: true, done: isDone(t) && t.done !== null ? t.done : 0, label: '', format }
+      setTasks((l) => l.map((x) => (x.id === id ? { ...x, status: n.status, delivered: true, shared: true, done: n.done, label: '', format } : x)))
+      linkRef.current.fromTask(n, n.status)
+      syncSoon('task', id)
+      return { ...to, task: n }
+    } catch (e) {
+      const { code, message } = e as { code?: string; message?: string }
+      throw new Error(code === 'P0001' && message ? message.replace(/\.?$/, '.') : 'Could not share it, so it is not completed. Check your connection and try again.')
+    }
+  }, [syncSoon])
+  const sharing = useRef(false)
+  /** "Shared with client": share the task, then open that client's calendar on its week. False (with the reason on screen) when it did not work. */
+  const shareTask = useCallback(async (id: number): Promise<boolean> => {
+    if (sharing.current) return false
+    sharing.current = true
+    try {
+      await new Promise((r) => setTimeout(r, 0)) // let the last edit land, then save it: the calendar takes the name from the database
+      if (!(await flushT())) return false // the reason is already on screen
+      const { task: t, calendar_id, month_no, week_no } = await shareOne(id)
+      setUI((s) => ({
+        ...s, ...FILTERS_OFF, tab: 'clients', taskEdit: null, editId: null, delArm: false, fresh: null, from: null, anim: s.anim + 1,
+        calFocus: { id: calendar_id, client: t.client.trim(), month: month_no, week: week_no },
+      }))
+      window.scrollTo(0, 0)
+      toast(week_no ? `“${t.title.trim()}” is on the calendar: ${monthName(iso(t.due), 1)}, W${week_no}. Task completed.` : 'Task completed. It is not a post, so nothing was added to the calendar.')
+      return true
+    } catch (e) { toast((e as Error).message); return false } finally { sharing.current = false }
+  }, [flushT, shareOne])
 
   // A "Write copy" task and its copy always show the same stage (lib.COPY_TO_TASK): changing one changes the other.
   tasksRef.current = rawTasks
@@ -656,7 +702,7 @@ function useStoreValue(me: Profile) {
   return {
     me, full, assigner, calOwner, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
-    tasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, newTask, codeNow, codeFor, isBlankDraft, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
+    tasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, sharesToCalendar, shareOne, shareTask, newTask, codeNow, codeFor, isBlankDraft, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, statusLog, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,

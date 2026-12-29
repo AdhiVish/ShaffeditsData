@@ -3,7 +3,7 @@
 // earlier codes), and never less than their count of ideas in that format. MMYYYY is the month the idea was made.
 // A title someone typed themselves is never replaced.
 import type { ContentEntry, Task } from '../types'
-import { FORMATS } from './lib'
+import { FORMATS, isCopyTask } from './lib'
 
 const CODE_RE = new RegExp('^([A-Za-z0-9]+)_(' + FORMATS.join('|') + ')(\\d{2,})_(\\d{6})$')
 
@@ -31,6 +31,17 @@ const numberIn = (title: string, format: string) => {
 export const CODED: Record<string, string> = { Content: 'Reel', Video: 'Reel', Design: 'Static' }
 /** The format in a code ('' when the title is not a code). */
 export const codeFormat = (title: string) => CODE_RE.exec(title.trim())?.[2] || ''
+/** What a task becomes on the client's calendar: a format, '' when it is not a post (a website, ads, writing the copy),
+ *  or null when nobody has said and its name does not tell. */
+export function formatOf(t: Task): string | null {
+  if (!CODED[t.service] || isCopyTask(t) || t.contentId) return ''
+  const code = codeFormat(t.title)
+  if (code) return code
+  if (t.format !== null && t.format !== undefined) return t.format
+  const has = (re: RegExp) => re.test(t.title)
+  return has(/\bcarousels?\b/i) ? 'Carousel' : has(/\breels?\b/i) ? 'Reel' : has(/\bstor(y|ies)\b/i) ? 'Story'
+    : t.service === 'Video' ? 'Reel' : has(/\b(static|posters?|posts?)\b(?!-)/i) ? 'Static' : null
+}
 /** A code with another number, never lower than the one it has. */
 export const withNumber = (code: string, n: number) => code.replace(CODE_RE, (_, c, f, was, m) => c + '_' + f + String(Math.max(n, +was)).padStart(2, '0') + '_' + m)
 

@@ -45,11 +45,13 @@ function CopyNote({ t }: { t: Task }) {
 
 /** "Share with client" for work that is approved and waiting. */
 function ShareBtn({ t }: { t: Task }) {
-  const { setStatus, canEditT, ui } = useStore()
+  const { setStatus, canEditT, ui, sharesToCalendar, shareTask } = useStore()
+  const [busy, setBusy] = useState(false)
   // Only the owner shares work with the client: approved work, or work someone marked Completed.
   if (!(t.status === 'Approved' || (isDone(t) && t.delivered === false)) || !canEditT(t) || ui.viewer !== 'Owner') return null
   return (
-    <button type="button" className="btn ov-share" onClick={(e) => {
+    <button type="button" className="btn ov-share" disabled={busy} onClick={(e) => {
+      if (sharesToCalendar) { setBusy(true); shareTask(t.id).finally(() => setBusy(false)); return }
       setStatus(t.id, 'Shared with client')
       burstAt(e.currentTarget)
       toast('Shared with the client. Great work' + (t.owners.length ? ', ' + joinNames(t.owners.map((n) => n.split(' ')[0])) : '') + '!')

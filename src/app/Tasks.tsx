@@ -3,13 +3,13 @@ import { useIsPresent } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { FOUNDER, ROLES, tasksHaveLabel, tasksHaveStage, tasksHaveTeam, tasksHaveTime } from '../supa'
 import type { Comment, Task } from '../types'
-import { CODED, codeFormat, codeMonth, isAutoTitle } from './contentCode'
+import { CODED, codeFormat, codeMonth, formatOf, isAutoTitle } from './contentCode'
 import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
 import MultiPick from './MultiPick'
-import { ago, burstAt, cheer, COMPLETED, FORMATS, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, toast } from './lib'
-import { tasksHaveDelivery } from '../supa'
+import { ago, burstAt, cheer, COMPLETED, FORMATS, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, statusOfStage, toast } from './lib'
+import { tasksHaveDelivery, tasksHaveShare } from '../supa'
 import { DriveAttachments } from './Drive'
 import TaskRefs from './TaskRefs'
 import { NO_CLIENT } from './nav'
@@ -101,7 +101,7 @@ export const REMINDERS: Array<[number, string]> = [[0, 'No reminder'], [10, '10 
 export const fmtTime = (hm: string) => { const [h, m] = hm.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm') }
 
 /** Label picker. Completed, Delivered and Work in progress also move the status, so the two never disagree. */
-function LabelPick({ t, ed }: { t: Task; ed: boolean }) {
+function LabelPick({ t, ed, onShare }: { t: Task; ed: boolean; onShare: (() => void) | null }) {
   const { setTField, ui } = useStore()
   const [open, setOpen] = useState(false)
   const now = labelFor(t.label, isDone(t), t.status)
@@ -111,6 +111,7 @@ function LabelPick({ t, ed }: { t: Task; ed: boolean }) {
     const done = name === 'Completed' || name === 'Deliverables'
     // Delivered means shared with the client: only the owner says so.
     if (name === 'Deliverables' && tasksHaveDelivery && ui.viewer !== 'Owner') { toast('Only the owner can mark it shared with the client. Pick Completed instead.'); return }
+    if (name === 'Deliverables' && onShare && !t.shared) { onShare(); return }
     if (name === 'Deliverables' && isDone(t) && t.delivered === false) setTField('status', STAT[4])
     else if (done && !isDone(t)) setTField('status', name === 'Completed' ? COMPLETED : STAT[4])
     else if (name === 'Work in progress' && t.status !== STAT[1]) setTField('status', STAT[1])
@@ -160,7 +161,8 @@ function CalNote({ t }: { t: Task }) {
 }
 
 function TaskEditor({ t }: { t: Task }) {
-  const { me, ui, set, assigner, canEditT, setTField, pickWho, waitsForMe, claimTask, removeTask, PEOPLE, flushT, closeEditor, postComment, names, codeNow, codeFor, isBlankDraft } = useStore()
+  const { me, ui, set, assigner, canEditT, setTField, pickWho, waitsForMe, claimTask, removeTask, PEOPLE, flushT, closeEditor, postComment, names, codeNow, codeFor, isBlankDraft, sharesToCalendar, shareTask } = useStore()
+  const [sharing, setSharing] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const settleRefs = useRef<(() => Promise<boolean>) | null>(null)
   const isNew = ui.fresh === 't' + t.id
@@ -220,12 +222,28 @@ function TaskEditor({ t }: { t: Task }) {
     }, 400)
     return () => clearTimeout(tm)
   }, [t.client, format]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Shared with client: goes on that client's calendar, which opens; the task is completed only if that worked. */
+  async function share() {
+    setSharing(true)
+    try {
+      if (settleRefs.current && !(await settleRefs.current())) return // a link or image still needs attention
+      await shareTask(t.id)
+    } finally { setSharing(false) }
+  }
+  // With their own name, tasks keep a format too: it is the content type on the client's calendar.
+  const ownFormat = tasksHaveShare && !auto
+  function rename(v: string) {
+    const was = auto ? format : formatOf(t) // a new name does not change what it is
+    if (tasksHaveShare && was && !isAutoTitle(v) && t.format !== was) setTField('format', was)
+    setTField('title', v)
+  }
   const pipe = pipeFor(t.service)
   const field = (f: 'service' | 'status', list: string[]) => {
     const cur = f === 'status' ? shownStatus(t) : t[f]
     return (
-    <select value={cur} disabled={!ed} onChange={(e) => {
+    <select value={cur} disabled={!ed || (f === 'status' && sharing)} onChange={(e) => {
       const el = e.target
+      if (f === 'status' && el.value === STAT[4] && sharesToCalendar) { share(); return }
       setTField(f, el.value)
       if (f === 'service') recode(t.client, el.value, CODED[el.value] || '')
       if (f === 'status') {
@@ -296,12 +314,13 @@ function TaskEditor({ t }: { t: Task }) {
         {doer && finishedAlready && !isDone(t) && (
           <div className="callout"><div><b>You marked this finished.</b><div className="sub">It is {t.status.toLowerCase()}{giver ? ' with ' + giver.split(' ')[0] : ''}. You can still add files below.</div></div></div>
         )}
-        <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => setTField('title', e.target.value)} /></label>
+        <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => rename(e.target.value)} /></label>
         <div className="fields">
           <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => { setTField('client', v); if (format) recode(v, t.service, format) }} /></label>
           <label>Service{field('service', SERV)}</label>
-          {CODED[t.service] && <label>Format<select value={auto ? format : ''} disabled={!ed || !auto} title={auto ? 'Names the task with a code' : 'This task has its own name. Clear the name to use a code.'} onChange={(e) => recode(t.client, t.service, e.target.value)}>
-            <option value="">{auto ? 'No code' : 'Own name'}</option>{FORMATS.map((x) => <option key={x}>{x}</option>)}</select></label>}
+          {CODED[t.service] && <label>Format<select value={auto ? format : ownFormat ? formatOf(t) ?? '?' : ''} disabled={!ed || !(auto || ownFormat)} title={auto ? 'Names the task with a code' : ownFormat ? 'The content type on the client calendar' : 'This task has its own name. Clear the name to use a code.'} onChange={(e) => (auto ? recode(t.client, t.service, e.target.value) : setTField('format', e.target.value))}>
+            {ownFormat && formatOf(t) === null && <option value="?" disabled>Choose…</option>}
+            <option value="">{auto ? 'No code' : ownFormat ? 'Not a post' : 'Own name'}</option>{FORMATS.map((x) => <option key={x}>{x}</option>)}</select></label>}
           <MultiPick label="For role" empty="No role" options={roles} on={t.roles} disabled={!pick} many={tasksHaveTeam} onToggle={(r) => pickWho('role', r)} />
           <MultiPick label="Assigned to" end empty={t.roles.length ? 'Anyone with ' + (t.roles.length > 1 ? 'these roles' : 'this role') : 'Unassigned'} options={everyone} on={t.owner_ids} disabled={!pick} many={tasksHaveTeam} onToggle={(id) => pickWho('person', id)} />
           <label>Due date<input type="date" value={iso(t.due)} disabled={!ed} onChange={(e) => setTField('due', e.target.value)} /></label>
@@ -311,6 +330,8 @@ function TaskEditor({ t }: { t: Task }) {
           </select></label>}
           {tasksHaveStage && pipe && <label>Stage<select value={stageOf(t)} disabled={!ed} onChange={(e) => {
             const el = e.target
+            // The last stage of a reel or design is delivery: the same as Shared with client.
+            if (sharesToCalendar && formatOf(t) && statusOfStage(t.service, el.value) === STAT[4]) { share(); return }
             setTField('stage', el.value)
             toast(el.value + ' · ' + (pipe.stages.find(([x]) => x === el.value)?.[1] || ''))
             if (el.value === pipe.stages[pipe.stages.length - 1][0]) burstAt(el)
@@ -318,7 +339,7 @@ function TaskEditor({ t }: { t: Task }) {
           <label>Status{field('status', statuses)}</label>
         </div>
         {t.owners.length > 0 && openRoles.length > 0 && <p className="cal-note">Nobody is picked for {joinNames(openRoles)}, so everyone with {openRoles.length > 1 ? 'those roles' : 'that role'} gets this task too.</p>}
-        {tasksHaveLabel && <LabelPick t={t} ed={ed} />}
+        {tasksHaveLabel && <LabelPick t={t} ed={ed && !sharing} onShare={sharesToCalendar ? share : null} />}
         {tasksHaveTime && t.owner_ids.length > 0 && <CalNote t={t} />}
         <label>Notes or brief<textarea style={{ minHeight: 160 }} placeholder="Add the brief, or anything the team should know." disabled={!ed} value={t.notes} onChange={(e) => setTField('notes', e.target.value)} /></label>
         <TaskRefs key={t.id} id={t.id} canEdit={ed} settle={settleRefs} />

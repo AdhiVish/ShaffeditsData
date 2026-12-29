@@ -21,6 +21,8 @@ export interface CalItem {
   caption?: string
   notes: string
   status: string
+  /** The task this post comes from (36_share_to_calendar.sql): its name and type are the task's. */
+  task_id?: number | null
 }
 
 export interface ClientCalendar {
@@ -57,8 +59,18 @@ export function monthName(start: string, monthNo: number): string {
 export const listCalendars = async () =>
   must(await sb.from('client_calendars').select(CAL).order('client_name')) as ClientCalendar[]
 
-export const listItems = async (calendarId: number) =>
-  must(await sb.from('calendar_items').select(ITEM).eq('calendar_id', calendarId)) as CalItem[]
+export async function listItems(calendarId: number): Promise<CalItem[]> {
+  const r = await sb.from('calendar_items').select(ITEM + ', task_id').eq('calendar_id', calendarId)
+  if (!r.error) return r.data as unknown as CalItem[]
+  if (!/task_id/.test(r.error.message)) throw r.error
+  return must(await sb.from('calendar_items').select(ITEM).eq('calendar_id', calendarId)) as CalItem[] // before 36_share_to_calendar.sql
+}
+
+/** Where a shared task went. calendar_id is null when the client has no calendar, month and week when it is not a post. */
+export interface SharedTo { calendar_id: number | null; month_no: number | null; week_no: number | null }
+/** Puts the task on its client's calendar and completes it, both or neither. `format` '' = not a post: only completed. */
+export const shareTask = async (taskId: number, format: string) =>
+  must(await sb.rpc('share_task_to_calendar', { p_task: taskId, p_format: format })) as SharedTo
 
 export const createCalendar = async (client: string, month: string, months: number) =>
   must(await sb.rpc('create_client_calendar', { p_client: client, p_start: month + '-01', p_months: months })) as number
@@ -68,9 +80,9 @@ export async function setMonths(id: number, months: number) {
   must(await sb.rpc('set_calendar_months', { p_id: id, p_months: months }))
 }
 
-/** Writes only the posts given, so other weeks and months are never touched. */
+/** Writes only the posts given, so other weeks and months are never touched. The link to a task is never written from here. */
 export async function saveItems(calendarId: number, items: CalItem[]) {
-  must(await sb.from('calendar_items').upsert(items.map((i) => ({ ...i, calendar_id: calendarId })), { onConflict: 'calendar_id,month_no,week_no,slot' }))
+  must(await sb.from('calendar_items').upsert(items.map(({ task_id: _t, ...i }) => ({ ...i, calendar_id: calendarId })), { onConflict: 'calendar_id,month_no,week_no,slot' }))
 }
 
 /** A new empty post at the end of a week. Returns it, or throws when the week is full. */
@@ -128,8 +140,5 @@ export function dayLabel(d: string) {
   return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-/** "Reel 1" and "Reel 2" when a week has more than one of a type. */
-export function typeLabel(week: CalItem[], it: CalItem) {
-  const same = week.filter((x) => x.content_type === it.content_type)
-  return same.length > 1 ? `${it.content_type} ${same.indexOf(it) + 1}` : it.content_type
-}
+/** Something is planned here. Places still open in the weekly plan are not shown to the client. */
+export const isPlanned = (it: CalItem) => !!(it.title || it.post_date || it.caption || it.notes || it.status !== 'Planned')

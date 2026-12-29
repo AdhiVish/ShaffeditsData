@@ -10,7 +10,9 @@ import { CalendarHeading, ClientView, MonthGrid, PostCard } from './CalendarGrid
 import { ClientInput } from './bits'
 import ClientLogo from './ClientLogo'
 import { SaveToDrive } from './Drive'
-import { iso, toast } from './lib'
+import { clientKey } from './clientData'
+import { formatOf } from './contentCode'
+import { iso, isDone, toast } from './lib'
 import { useClients, useStore } from './store'
 
 type View = 'month' | 'week' | 'day'
@@ -43,10 +45,10 @@ function PostEditor({ item, onDone, onClose, onDelete }: { item: CalItem; onDone
       <form className="editor" onSubmit={(e) => { e.preventDefault(); onDone(it) }}>
         <h2>Month {it.month_no} · Week {it.week_no}</h2>
         <div className="fields">
-          <label>Content type<select value={it.content_type} onChange={(e) => put({ content_type: e.target.value })}>{cal.TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label>Content type<select disabled={!!it.task_id} value={it.content_type} onChange={(e) => put({ content_type: e.target.value })}>{cal.TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
           <label>Status<select value={it.status} onChange={(e) => put({ status: e.target.value })}>{cal.POST_STATUS.map((t) => <option key={t}>{t}</option>)}</select></label>
         </div>
-        <label>Reel name / title<input value={it.title} maxLength={200} placeholder="e.g. Introduction video" onChange={(e) => put({ title: e.target.value })} /></label>
+        <label>Reel name / title{it.task_id ? ' (from the task: rename the task to change it)' : ''}<input disabled={!!it.task_id} value={it.title} maxLength={200} placeholder="e.g. Introduction video" onChange={(e) => put({ title: e.target.value })} /></label>
         <div className="fields">
           <label>Reel date (shoot / edit)<input type="date" value={it.reel_date || ''} onChange={(e) => put({ reel_date: e.target.value || null })} /></label>
           <label>Posting date<input type="date" value={it.post_date || ''} onChange={(e) => put({ post_date: e.target.value || null })} /></label>
@@ -97,22 +99,27 @@ export default function ContentCalendar() {
 
 function Calendars() {
   const clients = useClients()
+  const { ui, set, tasks, sharesToCalendar, shareOne } = useStore()
+  // Just shared a task: open on its client, month and week. Used once.
+  const [focus] = useState(ui.calFocus)
+  useEffect(() => { if (focus) set({ calFocus: null }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const noCal = useRef(!!focus && focus.id === null)
   const [list, setList] = useState<ClientCalendar[] | null>(null)
-  const [id, setId] = useState<number | null>(lastPicked)
+  const [id, setId] = useState<number | null>(focus ? focus.id : lastPicked)
   const [saved, setSaved] = useState<CalItem[]>([])
   const [loadedFor, setLoadedFor] = useState<number | null>(null)
   const [, setTick] = useState(0)
-  const [view, setViewState] = useState<View>(lastView)
-  const [month, setMonth] = useState(1)
-  const [week, setWeek] = useState(1)
+  const [view, setViewState] = useState<View>(focus ? 'month' : lastView)
+  const [month, setMonth] = useState(focus?.month || 1)
+  const [week, setWeek] = useState(focus?.week || 1)
   const [day, setDay] = useState(iso(0))
   const [edit, setEdit] = useState<CalItem | null>(null)
   const [preview, setPreview] = useState(false)
   const [pdf, setPdf] = useState<{ pages: string[]; client: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
+  const [adding, setAdding] = useState(noCal.current)
+  const [name, setName] = useState(noCal.current ? focus!.client : '')
   const [start, setStart] = useState(iso(0).slice(0, 7))
   const [length, setLength] = useState(3)
   // Shortening deletes posts, so it waits for a second tap.
@@ -135,7 +142,7 @@ function Calendars() {
     try {
       const l = await cal.listCalendars()
       setList(l)
-      setId((cur) => (l.some((x) => x.id === cur) ? cur : l[0]?.id ?? null))
+      setId((cur) => (l.some((x) => x.id === cur) ? cur : noCal.current ? null : l[0]?.id ?? null))
       setErr('')
     } catch (e) { setList([]); setErr(failed(e) ? SETUP : 'Could not load calendars. Check your connection and refresh.') }
   }, [])
@@ -151,6 +158,21 @@ function Calendars() {
     cal.listItems(id).then((r) => { if (live) { setSaved(r); setLoadedFor(id) } }, (e) => { if (live) setErr(failed(e) ? SETUP : 'Could not load this calendar. Refresh to try again.') })
     return () => { live = false }
   }, [id])
+
+  // Tasks were reloaded or shared: their names and places may have changed on the calendar too.
+  useEffect(() => {
+    if (id === null || loadedFor !== id) return
+    let live = true
+    cal.listItems(id).then((r) => {
+      if (!live) return
+      setSaved(r)
+      // A shared task took a place that had unsaved edits: those edits were for another post.
+      const d = drafts.get(id)
+      const gone = r.filter((i) => d?.has(cal.itemKey(i)) && (d.get(cal.itemKey(i))!.task_id ?? null) !== (i.task_id ?? null))
+      if (gone.length) { gone.forEach((i) => d!.delete(cal.itemKey(i))); toast('A shared task took a place you were editing, so that unsaved edit was dropped.') }
+    }, () => {})
+    return () => { live = false }
+  }, [tasks, loadedFor]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Day view starts on today when it falls inside this calendar, otherwise on its first day.
   useEffect(() => {
@@ -248,6 +270,18 @@ function Calendars() {
     } catch { toast('Could not make the PDF. Check your connection and try again.') } finally { setBusy(false) }
   }
 
+  // Reels, statics, carousels and stories already shared with this client but not on the calendar (e.g. shared before it was connected).
+  const missing = sharesToCalendar && c
+    ? tasks.filter((t) => isDone(t) && t.delivered !== false && !t.shared && clientKey(t.client) === clientKey(c.client_name) && formatOf(t) && iso(t.due) >= first && iso(t.due) <= last)
+    : []
+  async function addMissing() {
+    setBusy(true)
+    let added = 0, why = ''
+    for (const t of missing) { try { await shareOne(t.id); added++ } catch (e) { why = (e as Error).message } }
+    setBusy(false)
+    toast(why ? `${added} of ${missing.length} added. ${why}` : `${added} added to the calendar.`)
+  }
+
   async function run(job: () => Promise<unknown>, done: string) {
     try { await job(); await loadList(); toast(done) } catch { toast('That did not work. Check your connection and try again.') }
   }
@@ -270,7 +304,6 @@ function Calendars() {
   const dayItems = items
     .filter((i) => i.post_date === day || i.reel_date === day)
     .sort((a, b) => a.month_no - b.month_no || a.week_no - b.week_no || a.slot - b.slot)
-  const weekOf = (it: CalItem) => items.filter((i) => i.month_no === it.month_no && i.week_no === it.week_no).sort((a, b) => a.slot - b.slot)
   const when = (it: CalItem) => it.post_date === day && it.reel_date === day ? 'Reel date + posting' : it.post_date === day ? 'Posting' : 'Reel date'
 
   return (
@@ -279,12 +312,14 @@ function Calendars() {
       <p className="note clc-private">Private: only hi@shaffedits.com can see and edit client calendars.</p>
       <div className="filters">
         {list.length > 0 && (
-          <>{c && <ClientLogo name={c.client_name} size={40} />}<select aria-label="Client calendar" value={id ?? ''} onChange={(e) => { setId(+e.target.value); setMonth(1); setWeek(1) }}>
+          <>{c && <ClientLogo name={c.client_name} size={40} />}<select aria-label="Client calendar" value={id ?? ''} onChange={(e) => { noCal.current = false; setId(+e.target.value); setMonth(1); setWeek(1); setAdding(false) }}>
+            {id === null && <option value="" disabled>Choose a calendar</option>}
             {list.map((x) => <option key={x.id} value={x.id}>{x.client_name} · {x.months || 3} months from {cal.monthName(x.start_month, 1)}</option>)}
           </select></>
         )}
         {!err && <button className="btn ghost" onClick={() => setAdding(!adding)}>+ New calendar</button>}
       </div>
+      {adding && noCal.current && id === null && <p className="note" style={{ marginBottom: 12 }}>{focus!.client ? focus!.client + ' has no calendar yet. You can create one here.' : 'That task has no client, so there is no calendar to open.'}</p>}
       {adding && (
         <form className="editor clc-new" onSubmit={create}>
           <div className="fields">
@@ -310,6 +345,7 @@ function Calendars() {
               return pagesToPdf(await drawCalendarPages({ client_name: now.client_name, start_month: now.start_month, months: now.months, items: rows }))
             }} />
             <button className="btn ghost" onClick={share} disabled={busy}>Share with client</button>
+            {missing.length > 0 && <button className="btn ghost" onClick={addMissing} disabled={busy}>Add {missing.length} already shared {missing.length === 1 ? 'post' : 'posts'}</button>}
             <label className="clc-length">Length<select value={shorten ?? months} disabled={busy} onChange={(e) => resize(+e.target.value)}>{cal.LENGTHS.map((n) => <option key={n} value={n}>{n} months</option>)}</select></label>
           </div>
           {shorten !== null && (
@@ -364,7 +400,7 @@ function Calendars() {
             <section className="clc-list" aria-label={`${cal.monthName(c.start_month, month)}, week ${week}`}>
               <h2>{cal.monthName(c.start_month, month)} · Week {week} <span>{weekItems.length} {weekItems.length === 1 ? 'post' : 'posts'}</span></h2>
               <div className="clc-cards">
-                {weekItems.map((it) => <PostCard key={it.slot} week={weekItems} it={it} onPick={setEdit} changed={changed.has(cal.itemKey(it))} />)}
+                {weekItems.map((it) => <PostCard key={it.slot} it={it} onPick={setEdit} changed={changed.has(cal.itemKey(it))} />)}
               </div>
               {weekItems.length < cal.MAX_SLOTS && <button className="btn ghost clc-addbtn" disabled={busy} onClick={() => addPost(month, week)}>+ Add post to week {week}</button>}
             </section>
@@ -374,7 +410,7 @@ function Calendars() {
             <section className="clc-list" aria-label={cal.longDay(day)}>
               <h2>{cal.longDay(day)} <span>{dayItems.length} {dayItems.length === 1 ? 'post' : 'posts'}</span></h2>
               {dayItems.length
-                ? <div className="clc-cards">{dayItems.map((it) => <PostCard key={cal.itemKey(it)} week={weekOf(it)} it={it} onPick={setEdit} changed={changed.has(cal.itemKey(it))} label={`${when(it)} · Month ${it.month_no}, W${it.week_no}`} />)}</div>
+                ? <div className="clc-cards">{dayItems.map((it) => <PostCard key={cal.itemKey(it)} it={it} onPick={setEdit} changed={changed.has(cal.itemKey(it))} label={`${when(it)} · Month ${it.month_no}, W${it.week_no}`} />)}</div>
                 : <p className="empty" style={{ color: 'var(--mute-inv)' }}>Nothing is posting or being shot on this day. Set a posting date or reel date on a post (Week or Month view) to see it here.</p>}
             </section>
           )}
