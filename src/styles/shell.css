@@ -517,23 +517,61 @@ main { padding-top: 6px; }
 .seg2.dark { background: #15181e; }
 .seg2.dark button { color: var(--mute-inv); }
 .seg2.dark button[aria-pressed="true"] { color: #000; }
-.meet-list { display: grid; gap: 10px; }
-.meet { display: grid; grid-template-columns: 64px 1fr; gap: 14px; padding: 14px; border-radius: 18px; background: var(--white); color: var(--ink); }
-.meet.live { box-shadow: 0 0 0 2px var(--lime); }
-.meet-date { display: grid; justify-items: center; align-content: start; padding: 8px 0; border-radius: 14px; background: #f1f4ff; color: #1d3aa8; line-height: 1.1; }
-.meet-date b { font: 800 24px var(--display); }
-.meet-date span { font-size: 12px; font-weight: 700; text-transform: uppercase; }
-.meet-date em { font-style: normal; font-size: 11px; color: var(--muted); margin-top: 3px; }
-.meet-body { display: grid; gap: 6px; min-width: 0; }
-.meet-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
-.meet-top h3 { margin: 0; font-size: 16.5px; }
-.meet-people { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.meet-people .mp { width: 24px; height: 24px; border-radius: 8px; background: #000; color: var(--lime); display: grid; place-items: center; font: 700 11px var(--display); }
-.meet-people .sub { margin-left: 6px; font-size: 12.5px; }
-.meet-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-.meet-acts .btn.ghost { color: var(--ink); border-color: #c9ccd6; }
-.meet-acts .btn.ghost.danger { color: var(--bad); }
-.meet-join { background: #1a73e8; color: #fff; text-decoration: none; display: inline-flex; align-items: center; }
+/* Meetings page. Its own mtg- names: .live and .mp are used by other pages. */
+.mtg-page { display: grid; gap: 26px; }
+.mtg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.mtg-day { display: grid; gap: 10px; }
+.mtg-day h2 { display: flex; align-items: baseline; gap: 10px; margin: 0; font: 700 18px/1.2 var(--display); color: var(--mtg-on-page, #fff); }
+.mtg-day h2 span { font: 500 14px var(--body); color: var(--mute-inv); }
+.mtg-list { display: grid; gap: 10px; }
+.mtg { position: relative; overflow: hidden; display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 20px 22px; border-radius: 18px; background: var(--white); color: var(--ink); }
+.mtg-time { align-self: stretch; display: grid; align-content: center; gap: 3px; border-right: 1px solid var(--line); }
+.mtg-time b { font: 700 19px/1.15 var(--display); white-space: nowrap; }
+.mtg-time span { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.mtg-main { display: grid; gap: 7px; min-width: 0; }
+.mtg-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.mtg h3 { margin: 0; font: 700 18px/1.3 var(--display); color: var(--ink); overflow-wrap: anywhere; }
+.mtg-tag { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 99px; background: #0a0a0a; color: #aeff00; font: 700 12px/1.4 var(--body); white-space: nowrap; }
+.mtg-tag i { width: 7px; height: 7px; border-radius: 50%; background: #aeff00; animation: mtgpulse 1.6s ease-out infinite; }
+@keyframes mtgpulse { 0% { box-shadow: 0 0 0 0 rgba(174, 255, 0, .7); } 80%, 100% { box-shadow: 0 0 0 7px rgba(174, 255, 0, 0); } }
+.mtg-tag.soon { background: #eef1ff; color: #1d3aa8; }
+.mtg-people { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mtg-avs { display: flex; flex: none; }
+.mtg-avs span { display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--white); border-radius: 50%; background: #0a0a0a; color: #aeff00; font: 700 11px/1 var(--display); }
+.mtg-avs span + span { margin-left: -8px; }
+.mtg-avs .more { background: #e9ebf1; color: #0a0a0a; }
+.mtg-names { min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.mtg p { margin: 0; }
+.mtg-by { font-size: 13px; color: var(--muted); }
+.mtg-agenda { font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mtg-warn { font-size: 13px; color: #8a5a00; }
+.mtg-acts { display: grid; gap: 8px; min-width: 190px; }
+.mtg-acts:empty { display: none; }
+.mtg-btn { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border: 0; border-radius: 11px; background: var(--soft); color: var(--ink); font: 600 14px var(--body); text-decoration: none; cursor: pointer; }
+.mtg-btn.go { min-height: 44px; background: var(--blue); color: #fff; }
+.mtg-btn.bad { color: var(--bad); }
+.mtg-btn:hover { filter: brightness(.95); }
+.mtg-btn:disabled { opacity: .6; cursor: default; }
+.mtg-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.mtg-more { display: flex; gap: 8px; }
+.mtg-more .mtg-btn { flex: 1; white-space: nowrap; }
+.mtg-on { padding-bottom: 26px; }
+.mtg-bar { position: absolute; inset: auto 0 0; height: 6px; background: var(--line); }
+.mtg-bar i { display: block; height: 100%; background: #aeff00; }
+.mtg-past .mtg-time b, .mtg-past h3 { color: var(--muted); }
+.mtg-empty { display: grid; justify-items: center; gap: 4px; margin: 0; padding: 56px 20px; border: 1px dashed var(--line-inv); border-radius: 18px; color: var(--mute-inv); text-align: center; }
+.mtg-empty b { font: 700 17px var(--display); color: var(--mtg-on-page, #fff); }
+[data-theme="light"] .mtg-page { --mtg-on-page: #0a0a0a; }
+[data-theme="light"] .mtg { box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(16, 20, 40, .05); }
+.who em { padding: 1px 8px; border-radius: 99px; background: #0a0a0a; color: #aeff00; font: 700 11px/1.5 var(--body); }
+@media (max-width: 760px) {
+  .mtg { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px; }
+  .mtg-on { padding-bottom: 24px; }
+  .mtg-time { display: flex; align-items: baseline; gap: 6px; border: 0; }
+  .mtg-time b { font-size: 16px; }
+  .mtg-btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .mtg-tag i { animation: none; } }
 .meet-form .meet-who { display: grid; gap: 8px; font-size: 13px; }
 .who-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .who { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--white); cursor: pointer; font: 600 13px var(--body); color: var(--ink); }
@@ -544,7 +582,6 @@ main { padding-top: 6px; }
 .meet-toggle { display: flex !important; align-items: flex-start; gap: 10px; cursor: pointer; }
 .meet-toggle input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--blue); }
 .meet-toggle > span { display: grid; gap: 1px; color: var(--ink); font-size: 14px; }
-@media (max-width: 520px) { .meet { grid-template-columns: 52px 1fr; gap: 10px; padding: 12px; } .meet-acts .btn { flex: 1; justify-content: center; } }
 .gcal-btn svg, .gcal-on svg { flex-shrink: 0; }
 .gcal-btn.compact { padding: 0 10px; gap: 7px; font-size: 12.5px; }
 /* Light/dark switch beside the bell */

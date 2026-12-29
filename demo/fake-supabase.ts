@@ -296,6 +296,7 @@ export function createClient() {
         // Like the database: no ids, no reel dates on the client link.
         return { data: c ? { client_name: c.client_name, start_month: c.start_month, months: c.months, items: calItems.filter((i) => i.calendar_id === c.id).map(({ calendar_id: _c, reel_date: _r, id: _i, ...x }) => x) } : null, error: null }
       }
+      if (fn === 'meeting_people') return { data: p ? people.filter((x) => x.status === 'approved').map((x) => ({ id: x.id, full_name: x.full_name, role_title: x.role_title, founder: x.is_owner })) : [], error: null }
       if (fn === 'can_make_meetings') return { data: !!p && (full(p) || p.id === 'coordinator' || p.id === 'video-editor'), error: null } // the video editor stands for someone in meeting_makers
       if (fn === 'client_names') return { data: p ? clients.filter((c) => !c.hidden).map((c) => ({ name: c.name })) : [], error: null }
       if (fn === 'my_calendar') return { data: [{ connected: !!p && gcalOn.has(p.id), google_email: p && gcalOn.has(p.id) ? p.email : '' }], error: null }

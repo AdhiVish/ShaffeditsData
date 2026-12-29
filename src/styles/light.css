@@ -31,7 +31,6 @@
 [data-theme="light"] .tbl,
 [data-theme="light"] .editor,
 [data-theme="light"] .t-white,
-[data-theme="light"] .meet { box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(16, 20, 40, .05); }
 [data-theme="light"] .me-menu,
 [data-theme="light"] .punch-panel,
 [data-theme="light"] .rem { box-shadow: 0 0 0 1px var(--line), 0 18px 44px rgba(16, 20, 40, .16); }

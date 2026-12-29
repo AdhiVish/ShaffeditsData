@@ -453,6 +453,12 @@ export async function updateMeeting(id: number, m: Partial<MeetingInput>) {
   const d = must(await sb.from('meetings').update(m).eq('id', id).select('id'))
   if (!d || !d.length) throw new Error('Not allowed')
 }
+export interface MeetingPerson { id: string; full_name: string; role_title: string; founder: boolean }
+/** Everyone who can be invited: the team and the Founder. Null until 35_meeting_people.sql is run. */
+export async function meetingPeople(): Promise<MeetingPerson[] | null> {
+  const r = await sb.rpc('meeting_people')
+  return r.error ? null : ((r.data as MeetingPerson[]) || [])
+}
 /** May this person set up meetings? People named in meeting_makers (34_meeting_makers.sql) can, whatever their role. */
 export async function canMakeMeetings(): Promise<boolean> {
   const r = await sb.rpc('can_make_meetings')
