@@ -141,6 +141,8 @@ const full = (p: any) => p && (p.is_owner || p.role_title === 'Founder & Creativ
 // Client calendars: hi@shaffedits.com only, like the database rule (11_client_calendar.sql).
 const calOwner = () => { const p = me(); return !!p && p.is_owner && p.status === 'approved' && p.email === 'hi@shaffedits.com' }
 const CAL_TABLES = ['client_calendars', 'calendar_items']
+// 40_look_everywhere.sql: the web developer may look at everything.
+const looks = () => !OLD && meId() === 'web-developer'
 const sees = (t: any) => { const p = me(); if (!p) return false; return full(p) || t.owner_id === p.id || t.created_by === p.id || (t.assignee_role && t.assignee_role === p.role_title) || (t.co_owner_ids || []).includes(p.id) || (t.co_roles || []).includes(p.role_title) }
 const listeners: Array<(ev: string, s: any) => void> = []
 const session = () => (me() ? { user: { id: me().id, email: me().email } } : null)
@@ -174,12 +176,12 @@ function table(name: string): any[] {
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }
   if (name === 'member_invites') return full(me()) ? invites : []
   if (name === 'content_entries') return contentRows
-  if (name === 'client_calendars') return calOwner() ? calendars : []
-  if (name === 'calendar_items') return calOwner() ? calItems : []
+  if (name === 'client_calendars') return calOwner() || looks() ? calendars : []
+  if (name === 'calendar_items') return calOwner() || looks() ? calItems : []
   if (name === 'meetings') return full(me()) ? meetings : meetings.filter((m) => m.attendees.includes(meId()) || m.created_by === meId())
-  if (name === 'leave_requests') return me()?.is_owner ? leaves : leaves.filter((x) => x.user_id === meId())
-  if (name === 'attendance') return me()?.is_owner ? attendance : attendance.filter((x) => x.user_id === meId())
-  if (name === 'attendance_status') return me()?.is_owner ? attStatus : attStatus.filter((x) => x.user_id === meId())
+  if (name === 'leave_requests') return me()?.is_owner || looks() ? leaves : leaves.filter((x) => x.user_id === meId())
+  if (name === 'attendance') return me()?.is_owner || looks() ? attendance : attendance.filter((x) => x.user_id === meId())
+  if (name === 'attendance_status') return me()?.is_owner || looks() ? attStatus : attStatus.filter((x) => x.user_id === meId())
   if (name === 'member_sessions') return full(me()) ? sessions : sessions.filter((x) => x.user_id === meId())
   return []
 }
@@ -190,6 +192,31 @@ const store = (name: string) => (name === 'task_refs' ? taskRefs : name === 'hr_
 const key = (x: string) => (x || '').trim().toLowerCase().replace(/\s+/g, ' ')
 const typeOf = (t: any) => (t.format === 'Story' ? 'Stories' : t.format)
 const openSlot = (i: any) => !i.task_id && !i.title && !i.caption && !i.notes && !i.post_date && !i.reel_date && i.status === 'Planned'
+const offCal = (id: number) => { const it = calItems.find((i) => i.content_id === id); if (it) Object.assign(it, { content_id: null, title: '', caption: '', notes: '', post_date: null, reel_date: null, status: 'Planned' }) }
+/** 39_content_to_calendar.sql, shortened. */
+function placeDemo(id: number, week: number | null, month: string | null, create: (client: string, start: string) => void) {
+  const c = contentRows.find((x) => x.id === id)
+  if (week === null) { offCal(id); c.calendar_week = c.calendar_month = null; return { calendar_id: null, month: null } }
+  if (!c.client.trim()) throw new Error('Choose the client first')
+  if (!c.title.trim()) throw new Error('Give it a title first')
+  const mon = month!, [y, m] = mon.split('-').map(Number)
+  const no = (k: any) => { const [cy, cm] = k.start_month.split('-').map(Number); return (y - cy) * 12 + m - cm + 1 }
+  const mine = () => calendars.filter((k) => key(k.client_name) === key(c.client))
+  const now = day(0).slice(0, 7) + '-01', ahead = (y - +now.slice(0, 4)) * 12 + m - +now.slice(5, 7)
+  if (!mine().length) create(c.client, ahead > 0 && ahead < 3 ? now : mon)
+  const k = mine().find((x) => no(x) >= 1 && no(x) <= x.months)
+  if (!k) throw new Error('The calendar for ' + c.client + ' does not cover this month. Change the publish date, or ask the Founder to make the calendar longer')
+  const list = calItems.filter((i) => i.calendar_id === k.id && i.month_no === no(k) && i.week_no === week)
+  let it = list.find((i) => i.content_id === id)
+  if (!it) {
+    offCal(id)
+    it = list.find((i) => openSlot(i) && !i.content_id && i.content_type === typeOf(c))
+    if (!it) { it = { calendar_id: k.id, month_no: no(k), week_no: week, slot: Math.max(0, ...list.map((i) => i.slot)) + 1, caption: '', notes: '', reel_date: null, post_date: null, status: 'Planned' }; calItems.push(it) }
+  }
+  Object.assign(it, { content_id: id, title: c.title.trim(), content_type: typeOf(c) })
+  Object.assign(c, { calendar_week: week, calendar_month: mon })
+  return { calendar_id: k.id, month: mon }
+}
 function followTask(t: any) {
   if (t.status !== 'Shared with client' || t.delivery === 'Not delivered') t.shared_at = null
   const it = calItems.find((i) => i.task_id === t.id)
@@ -253,6 +280,7 @@ function from(name: string) {
       let data: any
       if (OLD && name === 'tasks' && (/co_roles/.test(cols) || (patch && 'co_roles' in patch))) return Promise.resolve({ data: null, error: { code: '42703', message: 'column tasks.co_owner_ids does not exist' } }).then(res, rej)
       if (op === 'update' && patch && 'id' in patch) return Promise.resolve({ data: null, error: { code: '428C9', message: 'column "id" can only be updated to DEFAULT' } }).then(res, rej) // like the real database
+      if (OLD && /calendar_week|content_id/.test(cols) && name !== 'tasks') return Promise.resolve({ data: null, error: { code: '42703', message: 'column calendar_week or content_id does not exist' } }).then(res, rej)
       if (OLD && name === 'task_refs') return Promise.resolve({ data: null, error: { code: '42P01', message: 'relation public.task_refs does not exist' } }).then(res, rej)
       if (OLD && (name === 'client_logos' || name === 'status_history' || (name === 'tasks' && (/label/.test(cols) || (patch && 'label' in patch))))) return Promise.resolve({ data: null, error: { code: '42703', message: name === 'tasks' ? 'column tasks.label does not exist' : 'relation public.' + name + ' does not exist' } }).then(res, rej)
       if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {
@@ -274,6 +302,8 @@ function from(name: string) {
         if (op === 'update' && name === 'tasks') ((window as any).demoWrites ||= []).push(patch) // for checks
         if (op === 'update') rows.forEach((x) => Object.assign(x, patch, name === 'proposals' || name === 'clients' || name === 'leads' || name === 'hr_documents' ? { updated_at: new Date().toISOString() } : {}))
         if (op === 'update' && name === 'tasks') rows.forEach(followTask)
+        if (op === 'update' && name === 'content_entries') rows.forEach((x) => { const it = calItems.find((i) => i.content_id === x.id); if (!it) return; if ('client' in patch) { offCal(x.id); x.calendar_week = x.calendar_month = null } else { it.title = x.title.trim() || it.title; it.content_type = typeOf(x) } })
+        if (op === 'delete' && name === 'content_entries') rows.forEach((x) => offCal(x.id))
         if (op === 'delete') { const s = store(name); rows.forEach((x) => s.splice(s.indexOf(x), 1)) }
         if (op === 'delete' && name === 'tasks') rows.forEach((x) => { for (let i = taskRefs.length - 1; i >= 0; i--) if (taskRefs[i].task_id === x.id) taskRefs.splice(i, 1) })
         data = one ? rows[0] || null : part ? rows.slice(part[0], part[1] + 1) : rows
@@ -317,6 +347,16 @@ export function createClient() {
         for (let m = 1; m <= months; m++) for (let w = 1; w <= 4; w++) ['Reel', 'Static', 'Reel', 'Carousel', 'Stories'].forEach((type, i) =>
           calItems.push({ calendar_id: id, month_no: m, week_no: w, slot: i + 1, content_type: type, title: '', reel_date: null, post_date: null, caption: '', notes: '', status: 'Planned' }))
         return { data: id, error: null }
+      }
+      if (fn === 'can_look_everywhere') return OLD ? { data: null, error: { code: 'PGRST202', message: 'not found' } } : { data: looks(), error: null }
+      if (fn === 'place_content_on_calendar') {
+        if (!p || !(full(p) || /^Content & Social/.test(p.role_title))) return { data: null, error: { code: 'P0001', message: 'Only the content team can put content on the calendar' } }
+        const create = (client: string, start: string) => {
+          const id = nextId++
+          calendars.push({ id, client_name: client.trim(), start_month: start, months: 3, share_token: token(), share_enabled: false })
+          for (let m = 1; m <= 3; m++) for (let w = 1; w <= 4; w++) ['Reel', 'Static', 'Reel', 'Carousel', 'Stories'].forEach((type, i) => calItems.push({ calendar_id: id, month_no: m, week_no: w, slot: i + 1, content_type: type, title: '', reel_date: null, post_date: null, caption: '', notes: '', status: 'Planned' }))
+        }
+        try { return { data: placeDemo(args.p_copy, args.p_week, args.p_month, create), error: null } } catch (e) { return { data: null, error: { code: 'P0001', message: (e as Error).message } } }
       }
       if (fn === 'share_task_to_calendar') {
         if (!calOwner()) return { data: null, error: { code: 'P0001', message: 'Only hi@shaffedits.com can share to the client calendar' } }

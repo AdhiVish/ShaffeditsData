@@ -144,7 +144,7 @@ export function ApplyLeave() {
 
 /** Founder (owner accounts): approve or deny requests. */
 export function LeaveRequests() {
-  const { members, leaveChanged, syncSoon } = useStore()
+  const { me, members, leaveChanged, syncSoon } = useStore()
   const { rows, err } = useLeave({})
   const [tab, setTab] = useState<'Pending' | 'Approved' | 'Denied' | 'all'>('Pending')
   const [note, setNote] = useState<Record<number, string>>({})
@@ -201,9 +201,9 @@ export function LeaveRequests() {
                   <div className="lv-when"><span className="lv-tag">{r.leave_type}</span> {fmtRange(r.start_date, r.end_date)} · <b className="num">{n}</b> day{n === 1 ? '' : 's'}</div>
                   <p className="lv-reason">{r.reason}</p>
                   {also.length > 0 && r.status === 'Pending' && <p className="lv-warn">Also off on these dates: {also.join(', ')}</p>}
-                  {r.decision_note && r.status !== 'Pending' && <p className="lv-note"><b>Your note:</b> {r.decision_note}</p>}
+                  {r.decision_note && r.status !== 'Pending' && <p className="lv-note"><b>{me.is_owner ? 'Your note' : 'Note'}:</b> {r.decision_note}</p>}
                   <div className="lv-foot"><span className="sub">Sent {ago(Date.parse(r.created_at))}</span></div>
-                  {r.status === 'Pending' && (
+                  {r.status === 'Pending' && me.is_owner && (
                     <>
                       <AnimatePresence>
                         {denyOpen === r.id && (

@@ -57,20 +57,21 @@ const WORK_SUBS = [['list', 'Tasks'], ['load', 'Team load'], ['perf', 'Performan
 const TEAM_SUBS: Array<[TeamSub, string]> = [['people', 'People'], ['approvals', 'Approvals'], ['activity', 'Activity']]
 const ATT_OWNER: Array<[AttSub, string]> = [['today', 'Today'], ['calendars', 'Calendars'], ['requests', 'Leave requests']]
 const ATT_TEAM: Array<[AttSub, string]> = [['me', 'My attendance'], ['leave', 'Leave']]
+const ATT_LOOK: Array<[AttSub, string]> = [...ATT_TEAM, ['today', 'Team today'], ['calendars', 'Team calendars'], ['requests', 'Leave requests']]
 const SPRING = { type: 'spring', stiffness: 520, damping: 40 } as const
 const IconMenu = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
 const IconClose = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
 
 /** The sections this person can open, with their counts (tasks due, people waiting, leave requests). */
 function useNav() {
-  const { me, ui, tasks, members, leavePending, calOwner } = useStore()
+  const { me, ui, tasks, members, leavePending, seesCal } = useStore()
   const g = remGroups(tasks)
   const badge: Partial<Record<Tab, number>> = {
     tasks: g.late.length + g.today.length,
     team: members.filter((m) => m.status === 'pending').length,
     attendance: leavePending,
   }
-  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || calOwner) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads' && s.tab !== 'documents' && s.tab !== 'business') || canSeeProposals(me)) && (s.tab !== 'business' || api.canSeeBusiness(me)))
+  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || seesCal) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads' && s.tab !== 'documents' && s.tab !== 'business') || canSeeProposals(me)) && (s.tab !== 'business' || api.canSeeBusiness(me)))
   const total = list.reduce((n, s) => n + (badge[s.tab] || 0), 0)
   return { list, badge, total, late: g.late.length > 0 }
 }
@@ -110,7 +111,7 @@ function Skeleton() {
 }
 
 function App() {
-  const { me, full, calOwner, loadContent, cMode, leavePending, loadLeavePending, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
+  const { me, full, look, seesCal, loadContent, cMode, leavePending, loadLeavePending, ui, set, tasksErr, loadTasks, refreshMembers, setDirectory, hasPending, members } = useStore()
   const [ready, setReady] = useState(false)
   const [menu, setMenu] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -215,14 +216,14 @@ function App() {
   const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub + (ui.taskEdit === null ? ui.fClient : '') : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : isWork(ui.tab) ? 'Tasks' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : isWork(ui.tab) ? 'Tasks' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner || (look && ui.attSub !== 'me' && ui.attSub !== 'leave') ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
   else if (ui.tab === 'tasks') page = ui.taskSub === 'meetings' ? <Meetings /> : ui.taskSub === 'load' && full ? <WorkLoad /> : ui.taskSub === 'perf' && full ? <Performance /> : <Tasks />
   else if (ui.tab === 'content') page = <Content />
-  else if (ui.tab === 'clients') page = calOwner ? <ContentCalendar /> : <Overview />
-  else if (ui.tab === 'attendance') page = !me.is_owner ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
+  else if (ui.tab === 'clients') page = seesCal ? <ContentCalendar /> : <Overview />
+  else if (ui.tab === 'attendance') page = !me.is_owner && (!look || ui.attSub === 'me' || ui.attSub === 'leave') ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
   else if (ui.tab === 'proposals') page = <Proposals />
   else if (ui.tab === 'business') page = api.canSeeBusiness(me) ? <Suspense fallback={null}><Business /></Suspense> : <Overview />
   else if (ui.tab === 'leads') page = canSeeProposals(me) ? <Leads /> : <Overview />
@@ -299,7 +300,7 @@ function App() {
 
           {ui.tab === 'attendance' && ready && (
             <div className="subnav" role="tablist" aria-label="Attendance pages">
-              {(me.is_owner ? ATT_OWNER : ATT_TEAM).map(([k, label]) => (
+              {(me.is_owner ? ATT_OWNER : look ? ATT_LOOK : ATT_TEAM).map(([k, label]) => (
                 <button key={k} role="tab" aria-selected={ui.attSub === k} onClick={() => set({ attSub: k, from: null }, true)}>
                   {ui.attSub === k && <motion.span layoutId="sub-pill" className="sub-pill" transition={SPRING} />}
                   <span className="sub-l">{label}{k === 'requests' && leavePending > 0 && <i className="sub-b">{leavePending}</i>}</span>

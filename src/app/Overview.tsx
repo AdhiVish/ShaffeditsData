@@ -504,7 +504,7 @@ function useTopHeight() {
 }
 
 export default function Overview() {
-  const { tasks: L, ui, set, PEOPLE, me } = useStore()
+  const { look, tasks: L, ui, set, PEOPLE, me } = useStore()
   const mine = ui.viewer !== 'Owner'
   const people = Object.keys(PEOPLE)
   const tab: OvTab = mine && ui.ovTab === 'team' ? 'today' : ui.ovTab
@@ -532,7 +532,7 @@ export default function Overview() {
             <Attention L={L} />
             <Today L={L} />
           </div>
-          {me.is_owner && <WhoIsIn />}
+          {(me.is_owner || look) && <WhoIsIn />}
           <RecentComments L={L} />
         </>}
         {tab === 'planner' && <>
@@ -546,7 +546,7 @@ export default function Overview() {
         </>}
         {tab === 'pipeline' && <PipelineView L={L} />}
         {tab === 'team' && <>
-          {me.is_owner && <WhoIsIn />}
+          {(me.is_owner || look) && <WhoIsIn />}
           <motion.div {...rise.item} className="tl-wrap"><TeamLoad L={L} people={people} /></motion.div>
         </>}
       </motion.div>

@@ -4,3 +4,9 @@
 .logo .logo-b { display: none; }
 [data-theme="light"] .logo:not(.logo-on-dark) .logo-w { display: none; }
 [data-theme="light"] .logo:not(.logo-on-dark) .logo-b { display: block; }
+
+/* The mouse pointer over text boxes: black with a white outline, so it shows on every background. The system one can vanish. */
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="button"], [type="submit"]):not(:disabled),
+textarea:not(:disabled) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke-linecap='round'%3E%3Cpath d='M8 3c2 0 4 .5 4 2.5V18.5c0 2-2 2.5-4 2.5M16 3c-2 0-4 .5-4 2.5M16 21c-2 0-4-.5-4-2.5' stroke='%23fff' stroke-width='4.5'/%3E%3Cpath d='M8 3c2 0 4 .5 4 2.5V18.5c0 2-2 2.5-4 2.5M16 3c-2 0-4 .5-4 2.5M16 21c-2 0-4-.5-4-2.5' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") 12 12, text;
+}

@@ -319,9 +319,15 @@ export async function myOpenPunch(userId: string) {
 export interface ContentRow {
   id: number; kind: 'ideation' | 'copy'; title: string; client: string; format: string; platform: string; author: string
   publish_date: string | null; status: string; body: string; links: string[]; idea_id: number | null; label?: string; created_at?: string
+  calendar_week?: number | null; calendar_month?: string | null
 }
+/** False until 39_content_to_calendar.sql has been run: then the Week 1-4 choice is hidden. */
+export let contentHasWeek = false
 const CONTENT_FIELDS = 'id, kind, title, client, format, platform, author, publish_date, status, body, links, idea_id, created_at'
 export async function listContent(): Promise<ContentRow[]> {
+  const w = await sb.from('content_entries').select(CONTENT_FIELDS + ', label, calendar_week, calendar_month').order('created_at', { ascending: false })
+  contentHasWeek = !w.error
+  if (!w.error) return ((w.data as unknown) as ContentRow[]) || []
   // With the colour label once 21_content_label.sql has added it; without it until then.
   const r = await sb.from('content_entries').select(CONTENT_FIELDS + ', label').order('created_at', { ascending: false })
   if (!r.error) return ((r.data as unknown) as ContentRow[]) || []
@@ -365,6 +371,12 @@ export async function listLogos(): Promise<Record<string, string>> {
 export async function saveLogo(client_key: string, logo: string) {
   const r = await sb.from('client_logos').upsert({ client_key, logo, updated_at: new Date().toISOString() })
   if (r.error) throw r.error
+}
+/** Looking only: attendance, leave and client calendars of everyone (40_look_everywhere.sql). False until that has been run. */
+export async function canLookEverywhere(): Promise<boolean> {
+  const { data, error } = await sb.rpc('can_look_everywhere')
+  if (error && error.code !== 'PGRST202') throw error // offline: keep what was known
+  return data === true
 }
 export async function deleteContent(id: number) {
   must(await sb.from('content_entries').delete().eq('id', id))

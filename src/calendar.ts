@@ -25,6 +25,8 @@ export interface CalItem {
   status: string
   /** The task this post comes from (36_share_to_calendar.sql): its name and type are the task's. */
   task_id?: number | null
+  /** The copy this post comes from (39_content_to_calendar.sql): its name and type are the copy's. */
+  content_id?: number | null
 }
 
 export interface ClientCalendar {
@@ -62,6 +64,9 @@ export const listCalendars = async () =>
   must(await sb.from('client_calendars').select(CAL).order('client_name')) as ClientCalendar[]
 
 export async function listItems(calendarId: number): Promise<CalItem[]> {
+  const w = await sb.from('calendar_items').select(ITEM + ', task_id, content_id').eq('calendar_id', calendarId)
+  if (!w.error) return w.data as unknown as CalItem[]
+  if (!/content_id/.test(w.error.message)) throw w.error
   const r = await sb.from('calendar_items').select(ITEM + ', task_id').eq('calendar_id', calendarId)
   if (!r.error) return r.data as unknown as CalItem[]
   if (!/task_id/.test(r.error.message)) throw r.error
@@ -74,6 +79,20 @@ export interface SharedTo { calendar_id: number | null; month_no: number | null;
 export const shareTask = async (taskId: number, format: string) =>
   must(await sb.rpc('share_task_to_calendar', { p_task: taskId, p_format: format })) as SharedTo
 
+/** Puts a copy in Week 1-4 of a month on its client's calendar, or takes it off (week null). Content team only. */
+export const placeContent = async (copyId: number, week: number | null, month: string | null) =>
+  must(await sb.rpc('place_content_on_calendar', { p_copy: copyId, p_week: week, p_month: month })) as { calendar_id: number | null; month: string | null }
+
+/** The calendar week of a yyyy-mm-dd date: days 1-7 = 1, 8-14 = 2, 15-21 = 3, the rest = 4 (as in the database). */
+export const weekOf = (d: string) => Math.min(4, Math.floor((+d.slice(8, 10) - 1) / 7) + 1)
+/** The month a chosen week falls in: the publish date's month; without one this month, or the next when that week is over. */
+export function monthFor(date: string, week: number): string {
+  if (date) return date.slice(0, 7) + '-01'
+  const now = new Date(), over = week < 4 && now.getDate() > week * 7
+  const d = new Date(now.getFullYear(), now.getMonth() + (over ? 1 : 0), 1)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01'
+}
+
 export const createCalendar = async (client: string, month: string, months: number) =>
   must(await sb.rpc('create_client_calendar', { p_client: client, p_start: month + '-01', p_months: months })) as number
 
@@ -84,7 +103,7 @@ export async function setMonths(id: number, months: number) {
 
 /** Writes only the posts given, so other weeks and months are never touched. The link to a task is never written from here. */
 export async function saveItems(calendarId: number, items: CalItem[]) {
-  must(await sb.from('calendar_items').upsert(items.map(({ task_id: _t, ...i }) => ({ ...i, calendar_id: calendarId })), { onConflict: 'calendar_id,month_no,week_no,slot' }))
+  must(await sb.from('calendar_items').upsert(items.map(({ task_id: _t, content_id: _c, ...i }) => ({ ...i, calendar_id: calendarId })), { onConflict: 'calendar_id,month_no,week_no,slot' }))
 }
 
 /** A new empty post at the end of a week. Returns it, or throws when the week is full. */

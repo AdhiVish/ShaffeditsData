@@ -2,13 +2,14 @@
 import { useIsPresent } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { FOUNDER, ROLES, tasksHaveLabel, tasksHaveStage, tasksHaveTeam, tasksHaveTime } from '../supa'
-import type { Comment, Task } from '../types'
+import type { Comment, ContentKind, Task } from '../types'
 import { CODED, codeFormat, codeMonth, formatOf, isAutoTitle } from './contentCode'
 import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
 import MultiPick from './MultiPick'
-import { ago, burstAt, cheer, COMPLETED, FORMATS, iso, isDone, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, statusOfStage, toast } from './lib'
+import { ago, burstAt, cheer, COMPLETED, CSTAT, FORMATS, isCopyTask, iso, isDone, ISTAT, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, statusOfStage, TEMPLATE, toast } from './lib'
+import { clientKey } from './clientData'
 import { tasksHaveDelivery, tasksHaveShare } from '../supa'
 import { DriveAttachments } from './Drive'
 import TaskRefs from './TaskRefs'
@@ -157,6 +158,36 @@ function CalNote({ t }: { t: Task }) {
       {mine && !has(me.id) && <>Connect your Google Calendar to see this in your calendar. </>}
       {off.length > 0 && <>{joinNames(off)} {off.length > 1 ? 'have' : 'has'} not connected Google Calendar yet, so this will not show in their calendar.</>}
     </p>
+  )
+}
+
+/** On a Content task: write its idea or its copy, with the task's client, name and format filled in. */
+function IdeateOrWrite({ t }: { t: Task }) {
+  const { content, createC, set, flushT, canEditC, ownerName, ui } = useStore()
+  const [busy, setBusy] = useState(false)
+  if (!canEditC || t.service !== 'Content' || t.contentId || isCopyTask(t) || !t.title.trim()) return null
+  const same = (kind: ContentKind) => content.find((c) => c.kind === kind && c.title.trim().toLowerCase() === t.title.trim().toLowerCase() && clientKey(c.client) === clientKey(t.client))
+  const idea = same('ideation'), copy = same('copy')
+  const show = (id: number, kind: ContentKind) => { set({ tab: 'content', editId: id, cDiv: kind, cClient: t.client.trim() || NO_CLIENT, taskEdit: null, delArm: false, from: 'tasks' }, true); window.scrollTo(0, 0) }
+  async function start(kind: ContentKind) {
+    setBusy(true)
+    try {
+      if (!(await flushT())) return
+      const format = formatOf(t) || FORMATS[0]
+      const e = await createC({
+        kind, title: t.title.trim(), client: t.client, format, platform: 'Instagram', author: ui.viewer === 'Owner' ? ownerName : ui.viewer, date: iso(t.due),
+        status: kind === 'copy' ? CSTAT[0] : ISTAT[0], body: kind === 'copy' ? TEMPLATE[format] : '', links: [], ideaId: null, label: '',
+      })
+      show(e.id, kind)
+    } catch { toast('Could not start it. Check your connection and try again.') } finally { setBusy(false) }
+  }
+  return (
+    <div className="callout">
+      <div><b>{copy ? 'This has its copywriting.' : idea ? 'This has its ideation.' : 'Ideate or write the copy?'}</b><div className="sub">{copy || idea ? 'Open it to carry on.' : 'Copywriting goes on the client calendar, in the week you choose.'}</div></div>
+      {idea && <button className={'btn' + (copy ? ' ghost' : '')} onClick={() => show(idea.id, 'ideation')}>Open ideation →</button>}
+      {copy && <button className="btn" onClick={() => show(copy.id, 'copy')}>Open copywriting →</button>}
+      {!idea && !copy && <><button className="btn" disabled={busy} onClick={() => start('ideation')}>Ideate</button><button className="btn ghost" disabled={busy} onClick={() => start('copy')}>Copywrite</button></>}
+    </div>
   )
 }
 
@@ -314,6 +345,7 @@ function TaskEditor({ t }: { t: Task }) {
         {doer && finishedAlready && !isDone(t) && (
           <div className="callout"><div><b>You marked this finished.</b><div className="sub">It is {t.status.toLowerCase()}{giver ? ' with ' + giver.split(' ')[0] : ''}. You can still add files below.</div></div></div>
         )}
+        {!isNew && <IdeateOrWrite t={t} />}
         <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => rename(e.target.value)} /></label>
         <div className="fields">
           <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => { setTField('client', v); if (format) recode(v, t.service, format) }} /></label>

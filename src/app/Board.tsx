@@ -238,7 +238,7 @@ export default function Board() {
       </div>}
       <div key="add" className="tb-row tb-add">
         <button type="button" className="btn" disabled={busy} onClick={addTask}>+ New task</button>
-        {canEditC && folder && <><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('ideation')}>+ New idea</button><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('copy')}>+ New copy</button></>}
+        {canEditC && <><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('ideation')}>+ New idea</button><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('copy')}>+ New copy</button></>}
         {search}
       </div>
       {board}
@@ -256,7 +256,9 @@ export default function Board() {
   }
   return (
     <div className="tb">
-      <div key="add" className="tb-row tb-add"><button type="button" className="btn" disabled={busy} onClick={addTask}>+ New task</button>{search}</div>
+      <div key="add" className="tb-row tb-add"><button type="button" className="btn" disabled={busy} onClick={addTask}>+ New task</button>
+        {canEditC && <><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('ideation')}>+ New idea</button><button type="button" className="btn ghost" disabled={busy} onClick={() => addEntry('copy')}>+ New copy</button></>}
+        {search}</div>
       <div className="tb-faces">
         {folders.map((n) => face(n, n))}
         {items.some((x) => x.open && !x.client.trim()) && face(NO_CLIENT, 'No client')}

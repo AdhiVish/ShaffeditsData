@@ -33,6 +33,7 @@ const linkFor = (c: ClientCalendar) => absUrl('share') + '#' + c.share_token
 
 function PostEditor({ item, onDone, onClose, onDelete }: { item: CalItem; onDone: (i: CalItem) => void; onClose: () => void; onDelete: (i: CalItem) => Promise<void> }) {
   const [it, setIt] = useState<CalItem>({ reel_date: null, caption: '', ...item })
+  const linked = !!(it.task_id || it.content_id)
   const [arm, setArm] = useState(false)
   const [busy, setBusy] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
@@ -48,10 +49,10 @@ function PostEditor({ item, onDone, onClose, onDelete }: { item: CalItem; onDone
       <form className="editor" onSubmit={(e) => { e.preventDefault(); onDone(it) }}>
         <h2>Month {it.month_no} · Week {it.week_no}</h2>
         <div className="fields">
-          <label>Content type<select disabled={!!it.task_id} value={it.content_type} onChange={(e) => put({ content_type: e.target.value })}>{cal.TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label>Content type<select disabled={linked} value={it.content_type} onChange={(e) => put({ content_type: e.target.value })}>{cal.TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
           <label>Status<select value={it.status} onChange={(e) => put({ status: e.target.value })}>{cal.POST_STATUS.map((t) => <option key={t}>{t}</option>)}</select></label>
         </div>
-        <label>Reel name / title{it.task_id ? ' (from the task: rename the task to change it)' : ''}<input disabled={!!it.task_id} value={it.title} maxLength={200} placeholder="e.g. Introduction video" onChange={(e) => put({ title: e.target.value })} /></label>
+        <label>Reel name / title{it.task_id ? ' (from the task: rename the task to change it)' : linked ? ' (from the copywriting: rename it there)' : ''}<input disabled={linked} value={it.title} maxLength={200} placeholder="e.g. Introduction video" onChange={(e) => put({ title: e.target.value })} /></label>
         <div className="fields">
           <label>Reel date (shoot / edit)<input type="date" value={it.reel_date || ''} onChange={(e) => put({ reel_date: e.target.value || null })} /></label>
           <label>Posting date<input type="date" value={it.post_date || ''} onChange={(e) => put({ post_date: e.target.value || null })} /></label>
@@ -93,9 +94,43 @@ function Preview({ c, items, onClose }: { c: ClientCalendar; items: CalItem[]; o
   )
 }
 
-/** Only hi@shaffedits.com gets the page. (The database refuses everyone else in any case.) */
+/** Someone who may look at everything but change nothing: the client's page of each calendar. */
+function LookOnly() {
+  const { ui, set } = useStore()
+  const [focus] = useState(ui.calFocus)
+  useEffect(() => { if (focus) set({ calFocus: null }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [list, setList] = useState<ClientCalendar[] | null>(null)
+  const [id, setId] = useState<number | null>(focus?.id ?? null)
+  const [items, setItems] = useState<CalItem[] | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => { cal.listCalendars().then((l) => { setList(l); setId((x) => (l.some((c) => c.id === x) ? x : l[0]?.id ?? null)) }, () => setErr('Could not load calendars. Check your connection and refresh.')) }, [])
+  useEffect(() => {
+    if (id === null) return
+    let live = true
+    setItems(null)
+    cal.listItems(id).then((r) => { if (live) setItems(r) }, () => { if (live) setErr('Could not load this calendar. Refresh to try again.') })
+    return () => { live = false }
+  }, [id])
+  const c = list?.find((x) => x.id === id)
+  if (err) return <p className="note" role="alert">{err}</p>
+  if (!list) return <p className="note">Loading calendars…</p>
+  return (
+    <>
+      <p className="note clc-private">You can look at the client calendars. Only hi@shaffedits.com can change them.</p>
+      {!c ? <p className="empty" style={{ color: 'var(--mute-inv)' }}>No client calendars yet.</p> : <>
+        <div className="filters"><ClientLogo name={c.client_name} size={40} /><select aria-label="Client calendar" value={c.id} onChange={(e) => setId(+e.target.value)}>
+          {list.map((x) => <option key={x.id} value={x.id}>{x.client_name} · {x.months || 3} months from {cal.monthName(x.start_month, 1)}</option>)}
+        </select></div>
+        {items ? <ClientView client={c.client_name} start={c.start_month} items={items} months={c.months} /> : <p className="note">Loading…</p>}
+      </>}
+    </>
+  )
+}
+
+/** Only hi@shaffedits.com can edit here. (The database refuses everyone else in any case.) */
 export default function ContentCalendar() {
-  const { calOwner } = useStore()
+  const { calOwner, look } = useStore()
+  if (!calOwner && look) return <LookOnly />
   if (!calOwner) return <p className="note" role="alert">This page is not available for your account.</p>
   return <Calendars />
 }
@@ -171,7 +206,7 @@ function Calendars() {
       setSaved(r)
       // A shared task took a place that had unsaved edits: those edits were for another post.
       const d = drafts.get(id)
-      const gone = r.filter((i) => d?.has(cal.itemKey(i)) && (d.get(cal.itemKey(i))!.task_id ?? null) !== (i.task_id ?? null))
+      const gone = r.filter((i) => d?.has(cal.itemKey(i)) && (d.get(cal.itemKey(i))!.task_id ?? null) !== (i.task_id ?? null) || (d?.get(cal.itemKey(i))?.content_id ?? null) !== (i.content_id ?? null) && !!d?.has(cal.itemKey(i)))
       if (gone.length) { gone.forEach((i) => d!.delete(cal.itemKey(i))); toast('A shared task took a place you were editing, so that unsaved edit was dropped.') }
     }, () => {})
     return () => { live = false }
@@ -312,7 +347,7 @@ function Calendars() {
   return (
     <>
       {err && <p className="note" role="alert" style={{ color: 'var(--bad)', marginBottom: 12 }}>{err}</p>}
-      <p className="note clc-private">Private: only hi@shaffedits.com can see and edit client calendars.</p>
+      <p className="note clc-private">Private: only hi@shaffedits.com can edit client calendars. The content team can add posts from copywriting.</p>
       <div className="filters">
         {list.length > 0 && (
           <>{c && <ClientLogo name={c.client_name} size={40} />}<select aria-label="Client calendar" value={id ?? ''} onChange={(e) => { noCal.current = false; setId(+e.target.value); setMonth(1); setWeek(1); setAdding(false) }}>

@@ -2,7 +2,7 @@
 import { codedList, CODED, formatOf, isAutoTitle, nextCode, withNumber } from './contentCode'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as api from '../supa'
-import { monthName, shareTask as shareToCalendar } from '../calendar'
+import { monthFor, monthName, placeContent, shareTask as shareToCalendar } from '../calendar'
 import { clientKey } from './clientData'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
@@ -59,7 +59,8 @@ function loadC(): ContentEntry[] {
 }
 
 /** Teammates have My attendance + Leave; owner accounts have Today, Calendars and Leave requests. */
-function fixAtt(a: AttSub, owner: boolean): AttSub {
+function fixAtt(a: AttSub, owner: boolean, look: boolean): AttSub {
+  if (look && !owner) return a // their own pages, and everyone's to look at
   if (owner) return a === 'calendars' || a === 'requests' ? a : 'today'
   return a === 'leave' ? 'leave' : 'me'
 }
@@ -73,14 +74,25 @@ function useStoreValue(me: Profile) {
   const assigner = api.canAssign(me)
   // Client calendar: hi@shaffedits.com only. Anyone else opening /client-calendar lands on Overview.
   const calOwner = api.isCalendarOwner(me)
+  // May look at (not change) what is otherwise the Founder's: the database decides (40_look_everywhere.sql). Remembered so a reload stays on the page.
+  const LOOK = 'shaff-look-' + me.id
+  const [look, setLook] = useState(() => !me.is_owner && localStorage.getItem(LOOK) === '1')
+  useEffect(() => {
+    if (me.is_owner || !full) return
+    api.canLookEverywhere().then((y) => {
+      setLook(y)
+      try { if (y) localStorage.setItem(LOOK, '1'); else localStorage.removeItem(LOOK) } catch { /* storage blocked */ }
+    }).catch(() => {})
+  }, [me.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const seesCal = calOwner || look
   // Where you are comes from the address bar (/tasks/12, /team/activity, ...).
   const start = parsePath()
   if (start.tab === 'team' && !full) start.tab = 'overview'
   if ((start.tab === 'proposals' || start.tab === 'clientList' || start.tab === 'leads' || start.tab === 'documents') && !canSeeProposals(me)) start.tab = 'overview'
-  start.attSub = fixAtt(start.attSub, me.is_owner)
+  start.attSub = fixAtt(start.attSub, me.is_owner, look)
   if (start.ovTab === 'team' && !full) start.ovTab = 'today'
   if ((start.taskSub === 'load' || start.taskSub === 'perf') && !full) start.taskSub = 'list'
-  if (start.tab === 'clients' && !calOwner) start.tab = 'overview'
+  if (start.tab === 'clients' && !seesCal) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
     viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, grp: '', delArm: false, from: null, calFocus: null, fresh: null, anim: 1,
   })
@@ -95,16 +107,16 @@ function useStoreValue(me: Profile) {
       const p = parsePath()
       if (p.tab === 'team' && !full) p.tab = 'overview'
       if ((p.tab === 'proposals' || p.tab === 'clientList' || p.tab === 'leads' || p.tab === 'documents') && !canSeeProposals(me)) p.tab = 'overview'
-      p.attSub = fixAtt(p.attSub, me.is_owner)
+      p.attSub = fixAtt(p.attSub, me.is_owner, look)
       if (p.ovTab === 'team' && !full) p.ovTab = 'today'
       if ((p.taskSub === 'load' || p.taskSub === 'perf') && !full) p.taskSub = 'list'
-      if (p.tab === 'clients' && !calOwner) p.tab = 'overview'
+      if (p.tab === 'clients' && !seesCal) p.tab = 'overview'
       const moved = p.tab !== 'tasks' || p.fClient !== s.fClient || p.taskSub !== s.taskSub
       return { ...s, ...(moved && p.taskEdit === null ? FILTERS_OFF : {}), ...p, from: s.from === 'tasks' ? null : s.from, delArm: false, anim: s.anim + 1 }
     })
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
-  }, [full, me.is_owner, calOwner])
+  }, [full, me.is_owner, seesCal, look])
   // Tasks as loaded; `owners` (the people's names) is filled in from owner_ids when read.
   const [rawTasks, setTasks] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')
@@ -268,13 +280,14 @@ function useStoreValue(me: Profile) {
 
   const fromCRow = (r: api.ContentRow): ContentEntry => ({
     id: r.id, kind: r.kind, title: r.title, client: r.client, format: r.format, platform: r.platform, author: r.author,
-    date: r.publish_date || '', status: normStatus(r.kind, r.status), body: r.body, links: r.links || [], ideaId: r.idea_id, label: r.label || '', createdAt: r.created_at,
+    date: r.publish_date || '', status: normStatus(r.kind, r.status), body: r.body, links: r.links || [], ideaId: r.idea_id, label: r.label || '', week: r.calendar_week ?? null, calMonth: r.calendar_month || '', createdAt: r.created_at,
     created: r.created_at ? iso(isoToOff(new Date(r.created_at).toLocaleDateString('en-CA'))) : '',
   })
   const toCRow = (c: Partial<ContentEntry>): Partial<api.ContentRow> => {
     const r: Partial<api.ContentRow> = {}
     for (const [k, v] of Object.entries(c)) {
-      if (k === 'id' || k === 'created' || k === 'createdAt') continue
+      if (k === 'id' || k === 'created' || k === 'createdAt' || k === 'calMonth') continue
+      if (k === 'week') { if (api.contentHasWeek && v) r.calendar_week = v as number; continue }
       if (k === 'date') r.publish_date = (v as string) || null
       else if (k === 'ideaId') r.idea_id = v as number | null
       else (r as Record<string, unknown>)[k] = v
@@ -329,6 +342,19 @@ function useStoreValue(me: Profile) {
     if (cModeRef.current !== 'db') return
     cBox.current!.queue(id, toCRow(patch), 'status' in patch || 'label' in patch ? 50 : 500)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Put a copy on its client's calendar (week 1-4), or take it off (null). Gives back what to tell the person; throws the reason when it did not work. */
+  const placeC = useCallback(async (id: number, week: number | null, date: string, month = ''): Promise<string> => {
+    if (cModeRef.current !== 'db' || !api.contentHasWeek) return ''
+    if (!(await flushC())) throw new Error('the last change could not be saved.') // the calendar takes the name, client and format from the database
+    try {
+      const to = await placeContent(id, week, week ? (!date && month) || monthFor(date, week) : null)
+      setContent((l) => l.map((c) => (c.id === id ? { ...c, week, calMonth: to.month || '' } : c)))
+      return week ? `On the calendar: ${monthName(to.month!, 1)}, Week ${week}.` : 'Taken off the calendar.'
+    } catch (e) {
+      const { code, message } = e as { code?: string; message?: string }
+      throw new Error(code === 'P0001' && message ? message.replace(/\.?$/, '.') : 'check your connection and try again.')
+    }
+  }, [flushC])
   const removeC = useCallback(async (id: number) => {
     if (cModeRef.current === 'db') { cBox.current!.drop(id); await api.deleteContent(id) }
     setContent((l) => l.filter((c) => c.id !== id))
@@ -338,8 +364,8 @@ function useStoreValue(me: Profile) {
     ui.viewer === 'Owner' || t.owner_ids.includes(me.id) || t.created_by === me.id || t.roles.includes(me.role_title), [ui.viewer, me])
 
   const set = useCallback((p: Partial<UI>, animate = false) => {
-    setUI((s) => ({ ...s, ...p, ...(p.tab === 'clients' && !calOwner ? { tab: s.tab } : {}), anim: animate ? s.anim + 1 : s.anim }))
-  }, [calOwner])
+    setUI((s) => ({ ...s, ...p, ...(p.tab === 'clients' && !seesCal ? { tab: s.tab } : {}), anim: animate ? s.anim + 1 : s.anim }))
+  }, [seesCal])
 
   /** Drill down from a number or label to the matching list (or open one task/entry). */
   const go = useCallback((tab: Tab, p: GoParams = {}, keepFrom = true) => {
@@ -350,14 +376,14 @@ function useStoreValue(me: Profile) {
       if (rest.cDiv) rest.fService = rest.cDiv === 'copy' ? 'Copywriting' : 'Ideation'
     }
     setUI((s) => ({
-      ...s, ...FILTERS_OFF, ...rest, tab: tab === 'clients' && !calOwner ? 'overview' : tab,
+      ...s, ...FILTERS_OFF, ...rest, tab: tab === 'clients' && !seesCal ? 'overview' : tab,
       taskSub: rest.taskSub ?? (tab === 'tasks' ? 'list' : s.taskSub),
       taskEdit: open ?? null, editId: edit ?? null, delArm: false,
       from: keepFrom && (s.tab === 'overview' || s.tab === 'team') ? s.tab : null,
       anim: s.anim + 1,
     }))
     window.scrollTo(0, 0)
-  }, [calOwner])
+  }, [seesCal])
 
   const resetFilters = useCallback(() => setUI((s) => ({ ...s, ...FILTERS_OFF })), [])
 
@@ -700,7 +726,7 @@ function useStoreValue(me: Profile) {
   }, [loadPunch])
 
   return {
-    me, full, assigner, calOwner, ownerName, ui, set, go, resetFilters,
+    me, full, assigner, calOwner, look, seesCal, placeC, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
     tasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, sharesToCalendar, shareOne, shareTask, newTask, codeNow, codeFor, isBlankDraft, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, statusLog, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,

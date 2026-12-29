@@ -138,6 +138,10 @@ export interface ContentEntry {
   ideaId: number | null
   /** Colour label (lib.LABELS name) or '' (21_content_label.sql). */
   label: string
+  /** Week 1-4 on the client's calendar (39_content_to_calendar.sql). An idea: the week chosen for later. A copy: where its post is. */
+  week?: number | null
+  /** First day of the month its post is in; only on a copy that is on the calendar. */
+  calMonth?: string
   /** yyyy-mm-dd it was added ('' if not known). */
   created?: string
   /** When it was added (timestamp). */
