@@ -9,7 +9,7 @@ export function CalendarHeading({ client, months = 3 }: { client: string; months
       <div className="clc-meta"><span>Shaff Edits</span><span>{client}</span></div>
       <h1>Calendar<i>.</i></h1>
       <p className="clc-tag">A steady schedule that keeps your brand in sight.</p>
-      <div className="clc-x3"><b>x{months}</b><span>Same weekly plan repeats<br />every week, for all {months} months</span></div>
+      <div className="clc-x3"><b>x{months}</b><span>Same weekly plan repeats<br />every week, for {months === 1 ? 'the month' : `all ${months} months`}</span></div>
     </header>
   )
 }

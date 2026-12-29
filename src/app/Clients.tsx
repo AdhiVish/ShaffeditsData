@@ -324,7 +324,7 @@ function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
               <h2>Client calendar</h2>
               <div className="cl-rows">{work.calendars.map((c) => (
                 <button key={c.id} className="cl-row" onClick={() => { set({ tab: 'clients', cliId: null }, true); window.scrollTo(0, 0) }}>
-                  <span className="cl-row-t"><b>{c.client_name}</b><span className="sub">{c.months} months{c.share_enabled ? ' · shared with client' : ''}</span></span>
+                  <span className="cl-row-t"><b>{c.client_name}</b><span className="sub">{c.months === 1 ? '1 month' : c.months + ' months'}{c.share_enabled ? ' · shared with client' : ''}</span></span>
                   <span className="sub">Open →</span>
                 </button>
               ))}</div>

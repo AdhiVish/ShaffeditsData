@@ -3,11 +3,13 @@
 import { sb } from './supa'
 
 export const TYPES = ['Reel', 'Static', 'Carousel', 'Stories'] as const
-export const POST_STATUS = ['Planned', 'In progress', 'Ready for review', 'Approved', 'Posted'] as const
+export const POST_STATUS = ['Planned', 'In progress', 'Ready for review', 'Approved', 'Delivered', 'Posted'] as const
 /** Posts in one week: 5 to start, up to this many (the database allows the same). */
 export const MAX_SLOTS = 10
 /** Calendar lengths the owner can pick (the database allows the same). */
-export const LENGTHS = [3, 6, 9, 12] as const
+export const LENGTHS = Array.from({ length: 12 }, (_, i) => i + 1)
+/** '1 month', '6 months'. */
+export const monthsText = (n: number) => n + (n === 1 ? ' month' : ' months')
 
 export interface CalItem {
   month_no: number
@@ -29,7 +31,7 @@ export interface ClientCalendar {
   id: number
   client_name: string
   start_month: string
-  /** 3, 6, 9 or 12 */
+  /** 1 to 12 */
   months: number
   share_token: string
   share_enabled: boolean

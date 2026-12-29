@@ -198,7 +198,7 @@ begin
     -- Shared before: it stays where it is.
     select id into item from public.calendar_items where task_id = p_task;
     if item is null then item := public.calendar_place(p_task, true); end if;
-    update public.calendar_items set status = case when status in ('Planned', 'In progress') then 'Ready for review' else status end
+    update public.calendar_items set status = case when status = 'Posted' then status else 'Delivered' end
     where id = item returning * into it;
     if it.id is null then raise exception 'The post could not be added to the calendar'; end if;
     cid := it.calendar_id;

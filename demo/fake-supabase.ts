@@ -214,7 +214,7 @@ function shareTaskDemo(id: number, format: string, create: (client: string, star
     const week = calItems.filter((i) => i.calendar_id === c.id && i.month_no === month_no && i.week_no === week_no)
     it = calItems.find((i) => i.task_id === id) || week.find((i) => !i.task_id && key(i.title) === key(t.title)) || week.find((i) => openSlot(i) && i.content_type === typeOf(t))
     if (!it) { it = { calendar_id: c.id, month_no, week_no, slot: Math.max(0, ...week.map((i) => i.slot)) + 1, caption: '', notes: '', reel_date: null, status: 'Planned' }; calItems.push(it) }
-    Object.assign(it, { task_id: id, title: t.title, content_type: typeOf(t), post_date: t.due, status: 'Ready for review' })
+    Object.assign(it, { task_id: id, title: t.title, content_type: typeOf(t), post_date: t.due, status: 'Delivered' })
   } else c = c || mine[0]
   if (t.status !== 'Shared with client') history.push({ id: nextId++, kind: 'task', item_id: id, from_status: t.status, to_status: 'Shared with client', changed_by: meId(), changed_at: new Date().toISOString() })
   Object.assign(t, { status: 'Shared with client', delivery: 'Delivered to client', label: '', format, done_on: t.done_on || day(0), shared_at: new Date().toISOString() })

@@ -88,7 +88,7 @@ function heading(g: CanvasRenderingContext2D, months: number) {
   g.fillRect(M, 170, tx - M + 190, 58)
   write(g, 'x' + months, M + 14, 178, `700 36px ${DISPLAY}`, '#000')
   write(g, 'SAME WEEKLY PLAN REPEATS', tx, 187, `500 9.5px ${BODY}`, '#000')
-  write(g, `EVERY WEEK, FOR ALL ${months} MONTHS`, tx, 200, `500 9.5px ${BODY}`, '#000')
+  write(g, months === 1 ? 'EVERY WEEK, FOR THE MONTH' : `EVERY WEEK, FOR ALL ${months} MONTHS`, tx, 200, `500 9.5px ${BODY}`, '#000')
   return 252
 }
 

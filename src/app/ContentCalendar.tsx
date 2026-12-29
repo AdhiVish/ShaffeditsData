@@ -1,4 +1,4 @@
-// Client calendar, in the side rail (owner only: hi@shaffedits.com). Edit each client's 3, 6, 9 or 12-month calendar by
+// Client calendar, in the side rail (owner only: hi@shaffedits.com). Edit each client's 1 to 12-month calendar by
 // month, week or day, preview it and share it. Edits stay a draft until "Save changes"; adding or
 // deleting a post saves at once. The database refuses every other account (11_client_calendar.sql).
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -26,6 +26,9 @@ window.addEventListener('beforeunload', (e) => { if ([...drafts.values()].some((
 
 const SETUP = 'Client calendars are not set up yet. Run supabase/11_client_calendar.sql in the Supabase SQL Editor, then reload.'
 const failed = (e: unknown) => /client_calendar|calendar_items|schema cache|does not exist|reel_date|caption/i.test(String((e as Error)?.message))
+/** The database still only takes 3, 6, 9 or 12 months. */
+const LENGTH_STEP = 'This length needs the database step 37_calendar_lengths.sql first.'
+const oldLengths = (e: unknown) => /Length must be 3/.test(String((e as Error)?.message))
 const linkFor = (c: ClientCalendar) => absUrl('share') + '#' + c.share_token
 
 function PostEditor({ item, onDone, onClose, onDelete }: { item: CalItem; onDone: (i: CalItem) => void; onClose: () => void; onDelete: (i: CalItem) => Promise<void> }) {
@@ -240,8 +243,8 @@ function Calendars() {
       setSaved(rows)
       setMonth((m) => Math.min(m, n))
       setShorten(null)
-      toast(`Calendar is now ${n} months.`)
-    } catch (e) { toast(failed(e) || /set_calendar_months|schema cache/i.test(String((e as Error)?.message)) ? SETUP : 'Could not change the length. Try again.') } finally { setBusy(false) }
+      toast(`Calendar is now ${cal.monthsText(n)}.`)
+    } catch (e) { toast(oldLengths(e) ? LENGTH_STEP : failed(e) || /set_calendar_months|schema cache/i.test(String((e as Error)?.message)) ? SETUP : 'Could not change the length. Try again.') } finally { setBusy(false) }
   }
 
   async function copy(link: string) {
@@ -294,7 +297,7 @@ function Calendars() {
       const nid = await cal.createCalendar(name, start, length)
       await loadList()
       setId(nid); setMonth(1); setWeek(1); setAdding(false); setName('')
-    } catch (x) { toast(failed(x) ? SETUP : 'Could not create the calendar. Try again.') } finally { setBusy(false) }
+    } catch (x) { toast(oldLengths(x) ? LENGTH_STEP : failed(x) ? SETUP : 'Could not create the calendar. Try again.') } finally { setBusy(false) }
   }
 
   if (!list) return <p className="note">Loading calendars…</p>
@@ -314,7 +317,7 @@ function Calendars() {
         {list.length > 0 && (
           <>{c && <ClientLogo name={c.client_name} size={40} />}<select aria-label="Client calendar" value={id ?? ''} onChange={(e) => { noCal.current = false; setId(+e.target.value); setMonth(1); setWeek(1); setAdding(false) }}>
             {id === null && <option value="" disabled>Choose a calendar</option>}
-            {list.map((x) => <option key={x.id} value={x.id}>{x.client_name} · {x.months || 3} months from {cal.monthName(x.start_month, 1)}</option>)}
+            {list.map((x) => <option key={x.id} value={x.id}>{x.client_name} · {cal.monthsText(x.months || 3)} from {cal.monthName(x.start_month, 1)}</option>)}
           </select></>
         )}
         {!err && <button className="btn ghost" onClick={() => setAdding(!adding)}>+ New calendar</button>}
@@ -325,7 +328,7 @@ function Calendars() {
           <div className="fields">
             <label>Client<ClientInput value={name} clients={clients} onChange={setName} /></label>
             <label>First month<input type="month" required value={start} onChange={(e) => setStart(e.target.value)} /></label>
-            <label>Length<select value={length} onChange={(e) => setLength(+e.target.value)}>{cal.LENGTHS.map((n) => <option key={n} value={n}>{n} months</option>)}</select></label>
+            <label>Length<select value={length} onChange={(e) => setLength(+e.target.value)}>{cal.LENGTHS.map((n) => <option key={n} value={n}>{cal.monthsText(n)}</option>)}</select></label>
           </div>
           <div className="acts"><button className="btn" disabled={busy || !name.trim()}>Create {length}-month calendar</button></div>
         </form>
@@ -346,13 +349,13 @@ function Calendars() {
             }} />
             <button className="btn ghost" onClick={share} disabled={busy}>Share with client</button>
             {missing.length > 0 && <button className="btn ghost" onClick={addMissing} disabled={busy}>Add {missing.length} already shared {missing.length === 1 ? 'post' : 'posts'}</button>}
-            <label className="clc-length">Length<select value={shorten ?? months} disabled={busy} onChange={(e) => resize(+e.target.value)}>{cal.LENGTHS.map((n) => <option key={n} value={n}>{n} months</option>)}</select></label>
+            <label className="clc-length">Length<select value={shorten ?? months} disabled={busy} onChange={(e) => resize(+e.target.value)}>{cal.LENGTHS.map((n) => <option key={n} value={n}>{cal.monthsText(n)}</option>)}</select></label>
           </div>
           {shorten !== null && (
             <div className="clc-warn" role="alert">
-              <span>Shorten to {shorten} months? Everything planned in {label(shorten + 1)} to {label(months)} will be deleted.</span>
+              <span>Shorten to {cal.monthsText(shorten)}? Everything planned in {label(shorten + 1)}{shorten + 1 < months ? ' to ' + label(months) : ''} will be deleted.</span>
               <button className="btn" disabled={busy} onClick={() => resize(shorten)}>Shorten and delete</button>
-              <button className="btn ghost" disabled={busy} onClick={() => setShorten(null)}>Keep {months} months</button>
+              <button className="btn ghost" disabled={busy} onClick={() => setShorten(null)}>Keep {cal.monthsText(months)}</button>
             </div>
           )}
           {c.share_enabled && (

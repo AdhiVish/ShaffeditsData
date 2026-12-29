@@ -11,7 +11,7 @@
 --     calendar, shared_calendar(token) returns that calendar's client-facing fields (no ids, no
 --     reel dates, no staff details). Sharing is off by default and "Stop sharing" cuts it off.
 --
--- Layout: 3, 6, 9 or 12 months (the owner picks, and can change it later) x 4 weeks, 5 posts a week
+-- Layout: 1 to 12 months (the owner picks, and can change it later) x 4 weeks, 5 posts a week
 -- to start (Reel, Static, Reel, Carousel, Stories);
 -- the owner can add up to 10 posts in a week and delete any post.
 
@@ -62,7 +62,7 @@ create table if not exists public.calendar_items (
   post_date date,
   notes text not null default '' check (length(notes) <= 2000),
   status text not null default 'Planned'
-    check (status in ('Planned', 'In progress', 'Ready for review', 'Approved', 'Posted')),
+    check (status in ('Planned', 'In progress', 'Ready for review', 'Approved', 'Delivered', 'Posted')),
   updated_at timestamptz not null default now(),
   unique (calendar_id, month_no, week_no, slot)
 );
@@ -72,10 +72,10 @@ alter table public.calendar_items add column if not exists reel_date date;
 alter table public.calendar_items add column if not exists caption text not null default '';
 alter table public.calendar_items drop constraint if exists calendar_items_caption_check;
 alter table public.calendar_items add constraint calendar_items_caption_check check (length(caption) <= 2200);
--- Calendar length: 3, 6, 9 or 12 months (was always 3). Changed only through set_calendar_months().
+-- Calendar length: 1 to 12 months (was always 3). Changed only through set_calendar_months().
 alter table public.client_calendars add column if not exists months int not null default 3;
 alter table public.client_calendars drop constraint if exists client_calendars_months_check;
-alter table public.client_calendars add constraint client_calendars_months_check check (months in (3, 6, 9, 12));
+alter table public.client_calendars add constraint client_calendars_months_check check (months between 1 and 12);
 alter table public.calendar_items drop constraint if exists calendar_items_month_no_check;
 alter table public.calendar_items add constraint calendar_items_month_no_check check (month_no between 1 and 12);
 -- Up to 10 posts in a week (was 5).
@@ -131,7 +131,7 @@ as $$
 declare new_id bigint;
 begin
   if not public.is_calendar_owner() then raise exception 'Not allowed'; end if;
-  if p_months is null or p_months not in (3, 6, 9, 12) then raise exception 'Length must be 3, 6, 9 or 12 months'; end if;
+  if p_months is null or p_months not between 1 and 12 then raise exception 'Length must be 1 to 12 months'; end if;
   insert into public.client_calendars (client_name, start_month, months)
   values (trim(p_client), date_trunc('month', p_start)::date, p_months)
   returning id into new_id;
@@ -154,7 +154,7 @@ set search_path = public
 as $$
 begin
   if not public.is_calendar_owner() then raise exception 'Not allowed'; end if;
-  if p_months is null or p_months not in (3, 6, 9, 12) then raise exception 'Length must be 3, 6, 9 or 12 months'; end if;
+  if p_months is null or p_months not between 1 and 12 then raise exception 'Length must be 1 to 12 months'; end if;
   update public.client_calendars set months = p_months where id = p_id;
   if not found then raise exception 'Calendar not found'; end if;
   delete from public.calendar_items where calendar_id = p_id and month_no > p_months;
