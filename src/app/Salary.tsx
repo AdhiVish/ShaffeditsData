@@ -10,7 +10,7 @@ import { listClients, type Client } from './clientData'
 import { iso, now, toast } from './lib'
 import {
   addEntries, addMonths, blankEntry, blankPerson, byCategory, EXPENSE_CATS, history, INCOME_CATS, jump, listEntries, listPeople, missing, monthLabel, monthOf,
-  NotSetUp, PERSON_KINDS, removeRow, saveEntry, savePerson, split, sum, totals, type Entry, type EntryFields, type Person, type PersonFields,
+  NotSetUp, OTHER_CATS, PERSON_KINDS, removeRow, saveEntry, savePerson, split, sum, totals, type Entry, type EntryFields, type Person, type PersonFields,
 } from './salaryData'
 import { useStore } from './store'
 
@@ -86,21 +86,22 @@ export default function Salary() {
     } catch (e) { toast('Could not make the file: ' + why(e)) } finally { setBusy(false) }
   }
 
+  const line = (e: Entry) => (
+    <div key={e.id} className="sal-row">
+      <button type="button" className="sal-main" onClick={() => show({ t: 'entry', id: e.id, start: e })}>
+        <span><b>{e.label}</b><small>{e.category}{e.repeats ? ' · every month' : ''}</small></span>
+        <span className="num">{inr(e.amount)}</span>
+      </button>
+      <button type="button" className="sal-paid" aria-pressed={!!e.paid_on} disabled={busy} onClick={() => flip(e)}
+        aria-label={e.label + ': ' + (e.kind === 'income' ? 'received' : 'paid')}>{e.kind === 'income' ? (e.paid_on ? '✓ Received' : 'To receive') : e.paid_on ? '✓ Paid' : 'To pay'}</button>
+    </div>
+  )
   const rows = (title: string, list: Entry[], kind: Entry['kind'], none: string, start?: Partial<EntryFields>) => (
     <section className="panel sal-list">
       <div className="sal-h"><h2>{title}</h2><b className="num">{inr(sum(list))}</b></div>
-      {list.map((e) => (
-        <div key={e.id} className="sal-row">
-          <button type="button" className="sal-main" onClick={() => show({ t: 'entry', id: e.id, start: e })}>
-            <span><b>{e.label}</b><small>{e.category}{e.repeats ? ' · every month' : ''}</small></span>
-            <span className="num">{inr(e.amount)}</span>
-          </button>
-          <button type="button" className="sal-paid" aria-pressed={!!e.paid_on} disabled={busy} onClick={() => flip(e)}
-            aria-label={e.label + ': ' + (kind === 'income' ? 'received' : 'paid')}>{kind === 'income' ? (e.paid_on ? '✓ Received' : 'To receive') : e.paid_on ? '✓ Paid' : 'To pay'}</button>
-        </div>
-      ))}
+      {list.map(line)}
       {!list.length && <Empty>{none}</Empty>}
-      <button type="button" className="btn ghost sal-add" onClick={() => show({ t: 'entry', id: null, start: { ...blankEntry(month, kind), ...start } })}>+ Add {kind === 'income' ? 'income' : start ? 'pay' : 'expense'}</button>
+      <button type="button" className="btn ghost sal-add" onClick={() => show({ t: 'entry', id: null, start: { ...blankEntry(month, kind), ...start } })}>+ Add {kind === 'income' ? 'income' : 'pay'}</button>
     </section>
   )
 
@@ -142,7 +143,19 @@ export default function Salary() {
         <div className="sal-grid">
           {rows('Income', s.income, 'income', 'No income in this month yet.')}
           {rows('Team pay', s.pay, 'expense', 'No pay in this month yet. Set monthly pay in Team pay, then tap Fill in.', { category: 'Freelancers' })}
-          {rows('Other expenses', s.other, 'expense', 'Rent, shoots, props, software, travel, food and anything else.')}
+          <section className="panel sal-list">
+            <div className="sal-h"><h2>Shoots, office and other expenses</h2><b className="num">{inr(sum(s.other))}</b></div>
+            {OTHER_CATS.map(([k, hint]) => {
+              const list = s.other.filter((e) => e.category === k)
+              return (
+                <div key={k} className="sal-cat">
+                  <div className="sal-cat-h"><span><b>{k}</b><small>{hint}</small></span><span className={'num' + (list.length ? '' : ' zero')}>{inr(sum(list))}</span>
+                    <button type="button" aria-label={'Add to ' + k} onClick={() => show({ t: 'entry', id: null, start: { ...blankEntry(month, 'expense'), category: k, label: k } })}>+ Add</button></div>
+                  {list.map(line)}
+                </div>
+              )
+            })}
+          </section>
           <section className="panel"><h2>Where the money went</h2>
             <HBars rows={byCategory(entries, month)} fmt={inr} empty={<Empty>No expenses in this month yet.</Empty>} /></section>
         </div>

@@ -10,8 +10,13 @@ const PAY_OF: Record<string, string> = {
 }
 export const payCategory = (kind: string) => PAY_OF[kind] || 'Salaries'
 export const PAY_CATS = ['Salaries', 'Part-time pay', 'Stipends', 'Freelancers']
-export const EXPENSE_CATS = [...PAY_CATS, 'Models and talent', 'Shoot expenses', 'Shoot props', 'Office rent', 'Office maintenance',
-  'Software and subscriptions', 'Travel allowance', 'Food allowance', 'Equipment', 'Other expenses']
+/** Everything that is not team pay, with what belongs in it. Each is listed on the month page, even at ₹0. */
+export const OTHER_CATS: Array<[string, string]> = [
+  ['Models and talent', 'Models or anyone hired for a shoot'], ['Shoot expenses', 'Location, equipment hire, crew'], ['Shoot props', 'Props, costumes, sets'],
+  ['Office rent', 'Monthly rent'], ['Office maintenance', 'Electricity, internet, cleaning, repairs'], ['Software and subscriptions', 'Editing apps, AI tools, stock, hosting'],
+  ['Travel allowance', 'Fuel, cabs, tickets'], ['Food allowance', 'Team and shoot meals'], ['Equipment', 'Cameras, lights, computers'], ['Other expenses', 'Anything else'],
+]
+export const EXPENSE_CATS = [...PAY_CATS, ...OTHER_CATS.map(([k]) => k)]
 export const INCOME_CATS = ['Client retainers', 'One-off projects', 'Other income']
 
 export interface Person {
