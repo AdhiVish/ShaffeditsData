@@ -159,6 +159,10 @@ Setup (once):
 
 The Google permission (refresh token) is stored only in `google_tokens`, which the browser cannot read.
 
+## Chat box
+
+The round button in the corner answers questions from the tracker's own data: tasks, ideas and copy, clients, leads, meetings, leave, attendance, proposals and the team. `src/app/chatAnswers.ts` works out the answer in the browser by recognising names, dates, statuses and topics. There is no AI service, key, cost or setup, and nothing is sent out. It reads with the signed-in person's own access, cannot change anything, does not look at salaries or expenses, and says so when something is not in the tracker. To teach it new words, edit the lists at the top of that file.
+
 ## Phone app and notifications
 
 The tracker installs like an app (home screen icon, full screen) and sends push notifications,

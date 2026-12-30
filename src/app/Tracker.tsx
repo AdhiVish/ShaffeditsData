@@ -14,6 +14,7 @@ import { MyAttendance, TeamCalendars, TeamToday } from './Attendance'
 import { ApplyLeave, LeaveRequests } from './Leave'
 import Meetings from './Meetings'
 import Punch from './Punch'
+import Chat from './Chat'
 import { CalendarConnect, useFinishCalendarConnect } from './CalendarConnect'
 import Content from './Content'
 import ContentCalendar from './ContentCalendar'
@@ -348,6 +349,7 @@ function App() {
         </div>
 
         <Dock onPick={pick} />
+        {ready && <Chat hidden={detail} />}
 
         <AnimatePresence>
           {drawer && (
