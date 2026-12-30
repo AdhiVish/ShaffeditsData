@@ -379,7 +379,7 @@ function TaskEditor({ t }: { t: Task }) {
         {!isNew && <TimeTracking t={t} />}
         <Comments t={t} />
         {ed && (
-          <div className="confirm-bar">
+          <div className="confirm-bar in-flow">
             {canDelete && !isNew && <button className="btn ghost danger" disabled={deleting} onClick={del}>{ui.delArm ? 'Tap again to delete' : 'Delete task'}</button>}
             {isNew ? <button className="btn ghost" disabled={finishing} onClick={discard}>Cancel</button> : <span className="sub cb-hint">Changes save as you type.</span>}
             <button className="btn cb-go" disabled={finishing} onClick={(e) => finish(e.currentTarget)}>
