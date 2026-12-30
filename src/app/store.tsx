@@ -121,6 +121,8 @@ function useStoreValue(me: Profile) {
   }, [full, me.is_owner, seesCal, look])
   // Tasks as loaded; `owners` (the people's names) is filled in from owner_ids when read.
   const [rawTasks, setTasks] = useState<Task[]>([])
+  /** Deleted a month after completion: only for counting, never to open or change. */
+  const [rawPast, setPast] = useState<Task[]>([])
   const [tasksErr, setTasksErr] = useState('')
   const [content, setContent] = useState<ContentEntry[]>([])
   // Status changes of every task and entry (time tracking, Performance); loaded with the tasks.
@@ -168,10 +170,16 @@ function useStoreValue(me: Profile) {
   }, [full, members, directory, me])
   const namesRef = useRef(names)
   namesRef.current = names
-  const tasks = useMemo(() => rawTasks.map((t) => {
+  const named = useCallback((t: Task) => {
     const owners = t.owner_ids.map((id) => names.nameById[id] || 'Former member')
     return owners.join('|') === t.owners.join('|') ? t : { ...t, owners }
-  }), [rawTasks, names])
+  }, [names])
+  const tasks = useMemo(() => rawTasks.map(named), [rawTasks, named])
+  /** Tasks plus what is kept of deleted ones: for reports and totals. */
+  const allTasks = useMemo(() => {
+    const here = new Set(tasks.map((t) => t.id))
+    return [...tasks, ...rawPast.filter((t) => !here.has(t.id)).map(named)]
+  }, [tasks, rawPast, named])
 
   const fromRow = useCallback((r: TaskRow): Task => ({
     id: r.id, title: r.title || '', client: r.client || '', service: r.service,
@@ -208,6 +216,7 @@ function useStoreValue(me: Profile) {
       setTasks(list)
       setTasksErr('')
       api.allHistory().then(setStatusLog).catch(() => {})
+      if (api.tasksHaveClear) api.listPastTasks().then((l) => { if (l) setPast(l.map((r) => ({ ...fromRow(r), delivered: true }))) }).catch(() => {})
     } catch {
       setTasksErr('Could not load tasks. Check your connection and refresh the page.')
     }
@@ -247,7 +256,7 @@ function useStoreValue(me: Profile) {
     }, wait)
   }, [])
 
-  // Tasks deleted 48 hours after completion: take their events out of Google Calendar too (once per visit).
+  // Tasks deleted a month after completion: take their events out of Google Calendar too (once per visit).
   const swept = useRef(false)
   useEffect(() => {
     if (swept.current || !cal.ready || !assigner) return
@@ -741,7 +750,7 @@ function useStoreValue(me: Profile) {
   return {
     me, full, assigner, calOwner, look, seesCal, placeC, ownerName, ui, set, go, resetFilters,
     closeEditor, flushT, flushC, names, cal, loadCal, syncSoon,
-    tasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, sharesToCalendar, shareOne, shareTask, newTask, codeNow, codeFor, isBlankDraft, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
+    tasks, allTasks, tasksErr, loadTasks, canEditT, setTField, pickWho, waitsForMe, setStatus, sharesToCalendar, shareOne, shareTask, newTask, codeNow, codeFor, isBlankDraft, assignTask, claimTask, removeTask, postComment, removeComment, hasPending,
     content, statusLog, setCField, loadContent, createC, patchC, removeC, canEditC, cMode,
     members, membersErr, invites, refreshMembers, setDirectory,
     PEOPLE, saved,

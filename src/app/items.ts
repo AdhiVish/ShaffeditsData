@@ -92,9 +92,10 @@ function times(created: string | undefined, doneNow: boolean, doneOff: number | 
 type Hist = Map<string, api.HistoryRow[]>
 
 /** Every task, idea and copy the person can see. A copy and its "Write copy" task are one item (the copy);
- *  tasksOnly = just the tasks, for lists opened from an Overview number. */
-export function useItems(tasksOnly = false): Item[] {
-  const { tasks, content, canEditC, PEOPLE, members, statusLog } = useStore()
+ *  tasksOnly = just the tasks, for lists opened from an Overview number. withPast = count deleted tasks too (reports). */
+export function useItems(tasksOnly = false, withPast = false): Item[] {
+  const { tasks: current, allTasks, content, canEditC, PEOPLE, members, statusLog } = useStore()
+  const tasks = withPast ? allTasks : current
   return useMemo(() => {
     const roleOf = (n: string) => PEOPLE[n] || members.find((m) => m.full_name === n)?.role_title || ''
     const hist: Hist = statusLog

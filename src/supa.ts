@@ -145,7 +145,7 @@ export let tasksHaveTeam = true
 export let tasksHaveDelivery = true
 /** False until supabase/36_share_to_calendar.sql connects tasks to the client calendars. */
 export let tasksHaveShare = true
-/** False until supabase/43_clear_completed.sql deletes completed tasks after 48 hours. */
+/** False until supabase/43_clear_completed.sql deletes completed tasks after one month. */
 export let tasksHaveClear = true
 export async function listTasks(): Promise<TaskRow[]> {
   for (;;) {
@@ -181,6 +181,18 @@ export async function updateTask(id: number, patch: Partial<TaskRow>) {
 export async function nextCodeNumber(client: string, format: string, except: string): Promise<number | null> {
   const r = await sb.rpc('next_code_number', { p_client: client, p_format: format, p_except: except })
   return r.error || typeof r.data !== 'number' ? null : r.data
+}
+
+/** What the reports keep of tasks deleted automatically (43_clear_completed.sql); null when it cannot be read. */
+export async function listPastTasks(): Promise<TaskRow[] | null> {
+  const out: TaskRow[] = []
+  for (let at = 0; ; at += 1000) {
+    const r = await sb.from('past_tasks').select('id, title, client, service, status, owner_id, co_owner_ids, assignee_role, co_roles, created_by, content_id, due, done_on, created_at, completed_at').order('id').range(at, at + 999)
+    if (r.error) return null
+    const rows = (r.data as unknown as TaskRow[]) || []
+    out.push(...rows)
+    if (rows.length < 1000) return out
+  }
 }
 
 /** Tasks that were deleted automatically but still have an event in someone's Google Calendar. */

@@ -504,7 +504,7 @@ function useTopHeight() {
 }
 
 export default function Overview() {
-  const { look, tasks: L, ui, set, PEOPLE, me } = useStore()
+  const { look, allTasks: L, ui, set, PEOPLE, me } = useStore()
   const mine = ui.viewer !== 'Owner'
   const people = Object.keys(PEOPLE)
   const tab: OvTab = mine && ui.ovTab === 'team' ? 'today' : ui.ovTab

@@ -16,7 +16,7 @@ function useTeam(items: Item[]): Array<{ name: string; role: string }> {
 
 export function WorkLoad() {
   const { go } = useStore()
-  const items = useItems()
+  const items = useItems(false, true)
   const team = useTeam(items)
   const rows = team.map((p) => {
     const m = items.filter((x) => x.people.includes(p.name) && !x.dropped), timed = m.filter((x) => x.done && x.end)
@@ -126,7 +126,7 @@ async function makePdf(list: Report[], file: string) {
 }
 
 export default function Performance() {
-  const items = useItems()
+  const items = useItems(false, true)
   const team = useTeam(items)
   const [mode, setMode] = useState<Mode>('week')
   const [off, setOff] = useState(0)

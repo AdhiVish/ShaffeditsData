@@ -1,10 +1,11 @@
--- Step 43: a completed task is deleted for good 48 hours after it was completed.
--- Run once in a NEW, EMPTY query. Safe to run again (tasks already counting down keep their time).
+-- Step 43: a completed task is deleted for good one month after it was completed. The progress numbers stay.
+-- Run once in a NEW, EMPTY query. Safe to run again. If you ran the first version (48 hours), this replaces it.
 --
 -- * WARNING: this deletes data and cannot be undone. With a task go its notes, comments, reference links and images,
---   file links, alerts, status history and any kept copy. Weekly and monthly reports stop counting it.
--- * Tasks that are completed already get 48 hours from the moment you run this.
--- * Opening a task again within the 48 hours stops the countdown. "To be uploaded" is not completed yet, so it waits.
+--   file links, alerts and any kept copy.
+-- * Kept for the reports (Performance, Team load, Overview): the task's name, client, service, people, dates and status history.
+-- * Tasks that are completed already get one month from the moment you run this.
+-- * Opening a task again within the month stops the countdown. "To be uploaded" is not completed yet, so it waits.
 -- * Not deleted: ideas, copy, posts on client calendars, and the files themselves in Google Drive.
 -- * To switch it off: select cron.unschedule('clear-completed-tasks');
 
@@ -60,14 +61,28 @@ end $fn$;
 revoke all on function public.next_code_number(text, text, text) from public, anon;
 grant execute on function public.next_code_number(text, text, text) to authenticated;
 
--- 3. Delete what was completed over 48 hours ago -------------------------------------------------------
+-- 3. What the reports need from a deleted task. Seen by the same people who could see the task -----------
+create table if not exists public.past_tasks (
+  id bigint primary key, title text, client text, service text not null, status text not null,
+  owner_id uuid, co_owner_ids uuid[] not null default '{}', assignee_role text, co_roles text[] not null default '{}',
+  created_by uuid, content_id bigint, due date not null, done_on date, created_at timestamptz not null, completed_at timestamptz not null
+);
+alter table public.past_tasks enable row level security;
+drop policy if exists "past_tasks: read" on public.past_tasks;
+create policy "past_tasks: read" on public.past_tasks for select to authenticated
+  using (public.is_owner() or (public.is_approved() and (owner_id = auth.uid() or created_by = auth.uid()
+    or assignee_role = public.my_role() or auth.uid() = any (co_owner_ids) or public.my_role() = any (co_roles))));
+revoke all on public.past_tasks from anon, authenticated;
+grant select on public.past_tasks to authenticated;
+
+-- 4. Delete what was completed over a month ago ---------------------------------------------------------
 create or replace function public.clear_completed_tasks()
 returns integer language plpgsql security definer set search_path = public as $fn$
 declare ids bigint[];
 begin
   select array_agg(id) into ids from (
     select id from public.tasks
-    where completed_at < now() - interval '48 hours' and status = 'Shared with client' and coalesce(label, '') <> 'To be uploaded'
+    where completed_at + interval '1 month' <= now() and status = 'Shared with client' and coalesce(label, '') <> 'To be uploaded'
     order by completed_at limit 500 for update skip locked) x;
   if ids is null then return 0; end if;
 
@@ -82,13 +97,15 @@ begin
   group by k, f
   on conflict (client_key, format) do update set top = greatest(c.top, excluded.top);
 
+  insert into public.past_tasks (id, title, client, service, status, owner_id, co_owner_ids, assignee_role, co_roles, created_by, content_id, due, done_on, created_at, completed_at)
+  select id, title, client, service, status, owner_id, coalesce(co_owner_ids, '{}'), assignee_role, coalesce(co_roles, '{}'), created_by, content_id, due, done_on, created_at, completed_at
+  from public.tasks where id = any (ids)
+  on conflict (id) do nothing;
+
   delete from public.tasks where id = any (ids); -- comments and references go with it
 
   if to_regclass('public.drive_files') is not null then
     delete from public.drive_files where item_kind = 'task' and item_id = any (ids);
-  end if;
-  if to_regclass('public.status_history') is not null then
-    delete from public.status_history where kind = 'task' and item_id = any (ids);
   end if;
   if to_regclass('public.notifications') is not null then
     delete from public.notifications where url in (select 'tasks/' || x from unnest(ids) x);
@@ -100,7 +117,7 @@ begin
 end $fn$;
 revoke all on function public.clear_completed_tasks() from public, anon, authenticated;
 
--- 4. Google Calendar events left by deleted tasks: the app asks for these and has Google remove them.
+-- 5. Google Calendar events left by deleted tasks: the app asks for these and has Google remove them.
 create or replace function public.leftover_task_events()
 returns setof bigint language sql stable security definer set search_path = public as $fn$
   select distinct e.source_id from public.calendar_events e
@@ -110,7 +127,7 @@ $fn$;
 revoke all on function public.leftover_task_events() from public, anon;
 grant execute on function public.leftover_task_events() to authenticated;
 
--- 5. Check every 15 minutes ---------------------------------------------------------------------------
+-- 6. Check every 15 minutes ---------------------------------------------------------------------------
 do $cron$ begin
   perform cron.schedule('clear-completed-tasks', '*/15 * * * *', 'select public.clear_completed_tasks()');
 end $cron$;

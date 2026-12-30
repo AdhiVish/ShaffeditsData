@@ -8,7 +8,7 @@ import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
 import MultiPick from './MultiPick'
-import { CLEAR_AFTER, isCleared, ago, burstAt, cheer, COMPLETED, CSTAT, FORMATS, isCopyTask, iso, isDone, ISTAT, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, statusOfStage, TEMPLATE, toast } from './lib'
+import { clearsAt, isCleared, ago, burstAt, cheer, COMPLETED, CSTAT, FORMATS, isCopyTask, iso, isDone, ISTAT, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, statusOfStage, TEMPLATE, toast } from './lib'
 import { clientKey } from './clientData'
 import { tasksHaveClear, tasksHaveDelivery, tasksHaveShare } from '../supa'
 import { DriveAttachments } from './Drive'
@@ -351,8 +351,8 @@ function TaskEditor({ t }: { t: Task }) {
           <div className="callout"><div><b>You marked this finished.</b><div className="sub">It is {t.status.toLowerCase()}{giver ? ' with ' + giver.split(' ')[0] : ''}. You can still add files below.</div></div></div>
         )}
         {tasksHaveClear && isCleared(t) && (
-          <div className="callout"><div><b>Completed. This task will be deleted{t.completedAt ? ' on ' + new Date(Date.parse(t.completedAt) + CLEAR_AFTER).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ' 48 hours after it was completed'}.</b>
-            <div className="sub">Its notes, comments, reference images and file links go with it, and cannot be brought back. To keep it, change the status. Files in Google Drive are not deleted.</div></div></div>
+          <div className="callout"><div><b>Completed. This task will be deleted{t.completedAt ? ' on ' + clearsAt(t.completedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ' one month after it was completed'}.</b>
+            <div className="sub">Its notes, comments, reference images and file links go with it, and cannot be brought back. It still counts in the team's progress. To keep the task, change its status. Files in Google Drive are not deleted.</div></div></div>
         )}
         {!isNew && <IdeateOrWrite t={t} />}
         <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => rename(e.target.value)} />

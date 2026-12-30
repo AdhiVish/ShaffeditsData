@@ -170,6 +170,8 @@ const moneyRows: any[] = [1, 2].flatMap((back) => {
     E('expense', 'Office rent', 'Studio rent', 15000, { repeats: true }), E('expense', 'Software and subscriptions', 'Editing software', 4500, { repeats: true }), E('expense', 'Models and talent', 'Model, sample shoot', 5000, { paid_on: null })]
 })
 const driveFiles: any[] = []
+// ?demo-past: two tasks already deleted a month after completion (43_clear_completed.sql).
+const pastTasks: any[] = ['Old reel edit', 'Old teaser edit'].map((t) => ({ ...T(t, 'Sample client A', 'Video', 'video-editor', null, 'founder', 'Shared with client', -1), id: nextId++, created_at: new Date(Date.now() - 3 * 864e5).toISOString(), done_on: day(-1), completed_at: new Date(Date.now() - 864e5).toISOString() }))
 const clientDrive: any[] = []
 function table(name: string): any[] {
   if (name === 'drive_files') return driveFiles
@@ -183,6 +185,7 @@ function table(name: string): any[] {
   if (name === 'money_entries') return calOwner() ? moneyRows : []
   if (name === 'profiles') return full(me()) ? people : people.filter((p) => p.id === meId())
   if (name === 'tasks') return tasks.filter(sees)
+  if (name === 'past_tasks') return new URLSearchParams(location.search).has('demo-past') ? pastTasks.filter(sees) : []
   if (name === 'client_logos') return logos
   if (name === 'status_history') return history
   if (name === 'task_comments') { const ids = new Set(tasks.filter(sees).map((t) => t.id)); return comments.filter((c) => ids.has(c.task_id)) }

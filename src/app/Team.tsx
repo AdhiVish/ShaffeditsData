@@ -171,7 +171,7 @@ export function Approvals() {
 
 /** Team > People: each approved member's open work. */
 export function People() {
-  const { PEOPLE, tasks, set } = useStore()
+  const { PEOPLE, allTasks: tasks, set } = useStore()
   const people = Object.keys(PEOPLE)
   if (!people.length) return (
     <section className="panel"><h2>Team</h2><p className="empty">No approved team members yet. Approve sign-ups under Approvals and they will appear here.</p>

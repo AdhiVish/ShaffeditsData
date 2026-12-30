@@ -61,7 +61,7 @@ export interface TaskRow {
   format?: string | null
   /** When it went onto the client's calendar, or null (36_share_to_calendar.sql) */
   shared_at?: string | null
-  /** When it was completed, or null; deleted 48 hours later (43_clear_completed.sql) */
+  /** When it was completed, or null; deleted a month later (43_clear_completed.sql) */
   completed_at?: string | null
 }
 
