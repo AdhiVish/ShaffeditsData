@@ -562,8 +562,8 @@ function useStoreValue(me: Profile) {
 
   // What a new task looked like when it was opened: left with only its automatic code, it is thrown away.
   const draftRef = useRef('')
-  const draftSnap = (t: Task) => JSON.stringify([t.id, t.client, t.service, t.owner_ids, t.roles, t.due, t.time, t.notes, t.label, t.status])
-  const isBlankDraft = useCallback((t: Task) => !t.title.trim() || (isAutoTitle(t.title) && draftSnap(t) === draftRef.current), [])
+  const draftSnap = (t: Task) => JSON.stringify([t.id, t.title, t.client, t.service, t.owner_ids, t.roles, t.due, t.time, t.notes, t.label, t.status])
+  const isBlankDraft = useCallback((t: Task) => !t.title.trim() || draftSnap(t) === draftRef.current, [])
 
   /** Start a new task, for the given client or the one in the filters. */
   const newTask = useCallback(async (folderClient?: string) => {

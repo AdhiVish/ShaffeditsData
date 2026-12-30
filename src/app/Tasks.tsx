@@ -235,11 +235,14 @@ function TaskEditor({ t }: { t: Task }) {
   const [wanted, setWanted] = useState(CODED[t.service] || '')
   const format = codeFormat(t.title) || (t.client.trim() ? '' : wanted)
   const recoded = useRef(false)
+  /** Typed by hand here, even if it still looks like a code: never replaced, until the box is emptied or a format is picked. */
+  const [typed, setTyped] = useState(false)
   const now = useRef(t)
   now.current = t
   function recode(client: string, service: string, f: string) {
     setWanted(f)
     if (!auto) return
+    setTyped(false)
     recoded.current = true
     setTField('title', CODED[service] && f ? codeNow(client, f, 't' + t.id, codeMonth(t.title) || undefined) : '')
   }
@@ -249,7 +252,7 @@ function TaskEditor({ t }: { t: Task }) {
     const tm = window.setTimeout(async () => {
       const code = await codeFor(t.client, format, 't' + t.id, codeMonth(t.title) || undefined)
       const n = now.current
-      if (n.id === t.id && n.client === t.client && codeFormat(n.title) === format && code && code !== n.title) setTField('title', code)
+      if (recoded.current && n.id === t.id && n.client === t.client && codeFormat(n.title) === format && code && code !== n.title) setTField('title', code)
     }, 400)
     return () => clearTimeout(tm)
   }, [t.client, format]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -266,6 +269,8 @@ function TaskEditor({ t }: { t: Task }) {
   function rename(v: string) {
     const was = auto ? format : formatOf(t) // a new name does not change what it is
     if (tasksHaveShare && was && !isAutoTitle(v) && t.format !== was) setTField('format', was)
+    recoded.current = false
+    setTyped(!!v.trim())
     setTField('title', v)
   }
   const pipe = pipeFor(t.service)
@@ -276,7 +281,7 @@ function TaskEditor({ t }: { t: Task }) {
       const el = e.target
       if (f === 'status' && el.value === STAT[4] && sharesToCalendar) { share(); return }
       setTField(f, el.value)
-      if (f === 'service') recode(t.client, el.value, CODED[el.value] || '')
+      if (f === 'service' && !typed) recode(t.client, el.value, CODED[el.value] || '')
       if (f === 'status') {
         toast(el.value === COMPLETED ? 'Marked completed. Great work' + (t.owners.length ? ', ' + joinNames(t.owners.map((n) => n.split(' ')[0])) : '') + '!' : cheer(el.value, joinNames(t.owners)))
         if (el.value === STAT[4] || el.value === COMPLETED) burstAt(el)
@@ -292,7 +297,7 @@ function TaskEditor({ t }: { t: Task }) {
     setFinishing(true)
     try {
       if (settleRefs.current && !(await settleRefs.current())) return // a link or image still needs attention
-      if (isNew && codeFormat(t.title)) { // last check that nobody took this number meanwhile
+      if (isNew && !typed && codeFormat(t.title)) { // last check that nobody took this number meanwhile
         const code = await codeFor(t.client, format, 't' + t.id, codeMonth(t.title) || undefined)
         if (code && code !== t.title) { setTField('title', code); await new Promise((r) => setTimeout(r, 0)) }
       }
@@ -346,9 +351,10 @@ function TaskEditor({ t }: { t: Task }) {
           <div className="callout"><div><b>You marked this finished.</b><div className="sub">It is {t.status.toLowerCase()}{giver ? ' with ' + giver.split(' ')[0] : ''}. You can still add files below.</div></div></div>
         )}
         {!isNew && <IdeateOrWrite t={t} />}
-        <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => rename(e.target.value)} /></label>
+        <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => rename(e.target.value)} />
+          {ed && !!codeFormat(t.title) && <span className="sub">{typed ? 'Your own code. It will not be changed.' : 'Made by the app. Type here to change the name or number.'}</span>}</label>
         <div className="fields">
-          <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => { setTField('client', v); if (format) recode(v, t.service, format) }} /></label>
+          <label>Client<ClientInput value={t.client} disabled={!ed} clients={clients} onChange={(v) => { setTField('client', v); if (format && !typed) recode(v, t.service, format) }} /></label>
           <label>Service{field('service', SERV)}</label>
           {CODED[t.service] && <label>Format<select value={auto ? format : ownFormat ? formatOf(t) ?? '?' : ''} disabled={!ed || !(auto || ownFormat)} title={auto ? 'Names the task with a code' : ownFormat ? 'The content type on the client calendar' : 'This task has its own name. Clear the name to use a code.'} onChange={(e) => (auto ? recode(t.client, t.service, e.target.value) : setTField('format', e.target.value))}>
             {ownFormat && formatOf(t) === null && <option value="?" disabled>Choose…</option>}
