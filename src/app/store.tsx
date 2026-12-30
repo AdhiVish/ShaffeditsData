@@ -93,6 +93,7 @@ function useStoreValue(me: Profile) {
   if (start.ovTab === 'team' && !full) start.ovTab = 'today'
   if ((start.taskSub === 'load' || start.taskSub === 'perf') && !full) start.taskSub = 'list'
   if (start.tab === 'clients' && !seesCal) start.tab = 'overview'
+  if (start.tab === 'salary' && !api.canSeeSalary(me)) start.tab = 'overview'
   const [ui, setUI] = useState<UI>({
     viewer: full ? 'Owner' : me.full_name, ...FILTERS_OFF, ...start, grp: '', delArm: false, from: null, calFocus: null, fresh: null, anim: 1,
   })
@@ -111,6 +112,7 @@ function useStoreValue(me: Profile) {
       if (p.ovTab === 'team' && !full) p.ovTab = 'today'
       if ((p.taskSub === 'load' || p.taskSub === 'perf') && !full) p.taskSub = 'list'
       if (p.tab === 'clients' && !seesCal) p.tab = 'overview'
+      if (p.tab === 'salary' && !api.canSeeSalary(me)) p.tab = 'overview'
       const moved = p.tab !== 'tasks' || p.fClient !== s.fClient || p.taskSub !== s.taskSub
       return { ...s, ...(moved && p.taskEdit === null ? FILTERS_OFF : {}), ...p, from: s.from === 'tasks' ? null : s.from, delArm: false, anim: s.anim + 1 }
     })

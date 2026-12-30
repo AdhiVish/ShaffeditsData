@@ -16,6 +16,8 @@ export const IconProposal = () => <I d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h1
 /** Documents (HR letters): a page with a signature line. */
 export const IconDocs = () => <I d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h5M8 16h8M8 19.5c1-1.2 1.8-1.2 2.4 0s1.4 1.2 2.4 0" />
 /** Clients: a briefcase. */
+/** Salary: a rupee sign. */
+export const IconSalary = () => <I d="M6 3h12M6 8h12M6 3h4a5 5 0 0 1 0 10H6l9 8" />
 /** Leads: a target. */
 export const IconLeads = () => <I d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />
 export const IconClients = () => <I d="M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M2 13h20" />

@@ -1,0 +1,53 @@
+/* Salary page, and the money pages on Business. */
+.sal-month { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 14px; }
+.sal-month h3 { min-width: 180px; text-align: center; font-size: 19px; }
+.sal-month .icon-btn { width: 42px; height: 42px; font-size: 22px; line-height: 1; }
+.sal-month .icon-btn:disabled { opacity: .35; cursor: default; }
+.sal-fill { margin-bottom: 14px; background: var(--white); color: var(--ink); }
+.sal-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+@media (min-width: 1000px) { .sal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sal-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.sal-h h2 { margin: 0; }
+.sal-h > b { font-size: 16px; white-space: nowrap; }
+.sal-row { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); }
+.sal-row.off { opacity: .55; }
+.sal-main { flex: 1; min-width: 0; min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.sal-main:hover b { color: var(--blue); }
+.sal-main > span:first-child { min-width: 0; display: grid; }
+.sal-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sal-main small { color: var(--muted); font-size: 12.5px; }
+.sal-main .num { font-weight: 700; white-space: nowrap; }
+.sal-none { color: var(--blue); font-weight: 600; font-size: 13.5px; white-space: nowrap; }
+.sal-paid { flex: none; width: 96px; min-height: 36px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sal-paid[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: #000; }
+.panel .sal-add { color: var(--ink); border-color: var(--line); }
+.sal-add { margin-top: 10px; }
+.sal-past table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sal-past :is(th, td) { padding: 10px 4px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+/* Stay a real table on phones, where the app turns other tables into cards. */
+.sal-past table { display: table; }
+.sal-past thead { display: table-header-group; }
+.sal-past tbody { display: table-row-group; }
+.sal-past table tr { display: table-row; padding: 0; border: 0; }
+.sal-past table :is(th, td) { display: table-cell; width: auto; }
+.sal-past table td::before, .sal-past table td::after { content: none; }
+.sal-past thead th { border-top: 0; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.sal-past :is(th, td):first-child { text-align: left; }
+.sal-past td button { border: 0; background: none; padding: 0; color: var(--blue); font-weight: 600; cursor: pointer; }
+.editor label.sal-check { display: flex; align-items: center; gap: 10px; }
+.editor .sal-check input { width: 20px; height: 20px; flex: none; accent-color: var(--blue); }
+
+/* Business > Summary, Income, Expenses */
+.sal-nav { padding-left: 0; padding-right: 0; margin-bottom: 12px; }
+.sal-seg { max-width: 520px; margin: 0 auto 12px; }
+.sal-seg .sw { display: flex; }
+.sal-seg .sw button { flex: 1 1 0; min-width: 0; padding: 11px 2px; }
+.sal-total { margin-bottom: 14px; }
+.sal-total small { color: var(--muted); font-size: 13px; }
+.sal-total > .num { font: 800 clamp(32px, 9vw, 44px)/1.1 var(--figure); letter-spacing: -.04em; }
+.sal-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 10px; }
+.sal-two button { display: grid; gap: 2px; padding: 12px; border: 0; border-radius: 12px; background: var(--soft); text-align: left; cursor: pointer; }
+.sal-two b { font-size: 18px; }
+.sal-main.still { cursor: default; }
+.sal-main.still:hover b { color: inherit; }
+.sal-nav ~ .sal-past { margin-bottom: 26px; }

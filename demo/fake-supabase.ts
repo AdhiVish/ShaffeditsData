@@ -140,7 +140,7 @@ const me = () => people.find((p) => p.id === meId()) || null
 const full = (p: any) => p && (p.is_owner || p.role_title === 'Founder & Creative Director' || p.role_title === 'Web Developer & Search Marketing Specialist')
 // Client calendars: hi@shaffedits.com only, like the database rule (11_client_calendar.sql).
 const calOwner = () => { const p = me(); return !!p && p.is_owner && p.status === 'approved' && p.email === 'hi@shaffedits.com' }
-const CAL_TABLES = ['client_calendars', 'calendar_items']
+const CAL_TABLES = ['client_calendars', 'calendar_items', 'salary_people', 'money_entries']
 // 40_look_everywhere.sql: the web developer may look at everything.
 const looks = () => !OLD && meId() === 'web-developer'
 const sees = (t: any) => { const p = me(); if (!p) return false; return full(p) || t.owner_id === p.id || t.created_by === p.id || (t.assignee_role && t.assignee_role === p.role_title) || (t.co_owner_ids || []).includes(p.id) || (t.co_roles || []).includes(p.role_title) }
@@ -159,6 +159,16 @@ const clients: any[] = [
     .map(([name, fee, status, services]) => ({ id: nextId++, name, contact_person: '', phone: '', email: '', instagram: '', website: '', location: 'Chennai', services: [...services], monthly_fee: fee, start_date: '2026-09-01', status, notes: '', updated_at: new Date().toISOString() })),
 ]
 const hrDocs: any[] = []
+// 41_salary.sql: made-up pay and expenses.
+const salaryPeople: any[] = [['coordinator', 'Content & Social Media Coordinator', 'Full-time', 28000], ['video-editor', 'Video Editor', 'Full-time', 25000], ['content-intern', 'Content & Social Media Intern', 'Part-time intern', 6000], [null, 'Sample freelancer', 'Freelancer', null]]
+  .map(([profile_id, name, kind, monthly_pay]) => ({ id: nextId++, profile_id, name, kind, monthly_pay, start_month: null, active: true, notes: '' }))
+const moneyRows: any[] = [1, 2].flatMap((back) => {
+  const d = new Date(); const m = new Date(d.getFullYear(), d.getMonth() - back, 1); const month = m.getFullYear() + '-' + String(m.getMonth() + 1).padStart(2, '0') + '-01'
+  const E = (kind: string, category: string, label: string, amount: number, x: any = {}) => ({ id: nextId++, month, kind, category, label, amount, person_id: null, client_id: null, paid_on: month, repeats: false, source_key: null, notes: '', ...x })
+  return [E('income', 'Client retainers', 'Sample client B', 38000), E('income', 'One-off projects', 'Sample brand film', back === 1 ? 60000 : 20000),
+    ...salaryPeople.filter((p) => p.monthly_pay).map((p) => E('expense', p.kind === 'Full-time' ? 'Salaries' : 'Stipends', p.name, p.monthly_pay, { person_id: p.id, source_key: 'pay:' + p.id })),
+    E('expense', 'Office rent', 'Studio rent', 15000, { repeats: true }), E('expense', 'Software and subscriptions', 'Editing software', 4500, { repeats: true }), E('expense', 'Models and talent', 'Model, sample shoot', 5000, { paid_on: null })]
+})
 const driveFiles: any[] = []
 const clientDrive: any[] = []
 function table(name: string): any[] {
@@ -169,6 +179,8 @@ function table(name: string): any[] {
   if (name === 'leads') return full(me()) ? leads : []
   if (name === 'hr_documents') return full(me()) ? hrDocs : []
   if (name === 'clients') return full(me()) ? clients : []
+  if (name === 'salary_people') return calOwner() ? salaryPeople : []
+  if (name === 'money_entries') return calOwner() ? moneyRows : []
   if (name === 'profiles') return full(me()) ? people : people.filter((p) => p.id === meId())
   if (name === 'tasks') return tasks.filter(sees)
   if (name === 'client_logos') return logos
@@ -186,7 +198,7 @@ function table(name: string): any[] {
   return []
 }
 const taskRefs: any[] = [] // 27_task_refs.sql
-const store = (name: string) => (name === 'task_refs' ? taskRefs : name === 'hr_documents' ? hrDocs : name === 'drive_files' ? driveFiles : name === 'client_drive' ? clientDrive : name === 'leads' ? leads : name === 'clients' ? clients : name === 'proposals' ? proposals : name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
+const store = (name: string) => (name === 'task_refs' ? taskRefs : name === 'salary_people' ? salaryPeople : name === 'money_entries' ? moneyRows : name === 'hr_documents' ? hrDocs : name === 'drive_files' ? driveFiles : name === 'client_drive' ? clientDrive : name === 'leads' ? leads : name === 'clients' ? clients : name === 'proposals' ? proposals : name === 'meetings' ? meetings : name === 'content_entries' ? contentRows : name === 'client_calendars' ? calendars : name === 'calendar_items' ? calItems : name === 'profiles' ? people : name === 'tasks' ? tasks : name === 'task_comments' ? comments : invites)
 
 // 36_share_to_calendar.sql, shortened: a post's name and type are its task's, and sharing places it by due date.
 const key = (x: string) => (x || '').trim().toLowerCase().replace(/\s+/g, ' ')
@@ -286,6 +298,7 @@ function from(name: string) {
       if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {
         return Promise.resolve({ data: null, error: { message: 'new row violates row-level security policy' } }).then(res, rej)
       }
+      if (op === 'insert' && Array.isArray(patch)) { patch.forEach((x: any) => store(name).push({ id: nextId++, ...x })); return Promise.resolve({ data: null, error: null }).then(res, rej) }
       if (op === 'insert') {
         const p = me()
         data = name === 'task_comments'

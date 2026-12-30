@@ -80,6 +80,9 @@ export function canSeeBusiness(p: Profile | null): boolean {
   return !!p && p.status === 'approved' && BUSINESS_EMAILS.includes(p.email.trim().toLowerCase())
 }
 
+/** Salary page: hi@shaffedits.com only, not Adhi. The database enforces it (41_salary.sql). */
+export const canSeeSalary = isCalendarOwner
+
 /** Full access and the Content & Social Media Coordinator: can give tasks to anyone. */
 export function canAssign(p: Profile | null): boolean {
   return !!p && (p.is_owner || ASSIGNERS.includes(p.role_title))

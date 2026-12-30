@@ -4,7 +4,7 @@ import type { ContentKind } from '../types'
 
 /** 'clients' is Client calendar: hi@shaffedits.com only (store.tsx sends anyone else to Overview). */
 /** 'clientList' is Clients: each client's details and work (Founder and Developer). */
-export type Tab = 'overview' | 'tasks' | 'content' | 'leads' | 'clientList' | 'clients' | 'attendance' | 'team' | 'proposals' | 'documents' | 'business'
+export type Tab = 'overview' | 'tasks' | 'content' | 'leads' | 'clientList' | 'clients' | 'attendance' | 'team' | 'proposals' | 'documents' | 'business' | 'salary'
 /** Attendance subpages; 'today' and 'calendars' are for owner accounts only. */
 export type AttSub = 'today' | 'calendars' | 'requests' | 'me' | 'leave'
 const ATT_PAGES: AttSub[] = ['calendars', 'requests', 'me', 'leave']
@@ -47,7 +47,7 @@ export const NO_CLIENT = '-'
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
 
 /** Order of the main sections, used to slide pages left or right. */
-export const ORDER: Tab[] = ['overview', 'business', 'tasks', 'content', 'leads', 'clientList', 'clients', 'attendance', 'team', 'proposals', 'documents']
+export const ORDER: Tab[] = ['overview', 'business', 'salary', 'tasks', 'content', 'leads', 'clientList', 'clients', 'attendance', 'team', 'proposals', 'documents']
 
 export function pathFor(p: Place): string {
   let s = ''
@@ -55,6 +55,7 @@ export function pathFor(p: Place): string {
   else if (p.tab === 'tasks') s = 'tasks' + (p.taskSub === 'meetings' ? '/meetings' : p.taskSub === 'load' ? '/team-load' : p.taskSub === 'perf' ? '/performance' : p.taskEdit !== null ? '/' + p.taskEdit : p.fClient ? '/client/' + encodeURIComponent(p.fClient) : '')
   else if (p.tab === 'content') s = 'content/' + (p.cClient ? 'client/' + encodeURIComponent(p.cClient) + '/' : '') + (p.cDiv === 'copy' ? 'copy' : 'ideas') + (p.editId !== null ? '/' + p.editId : '')
   else if (p.tab === 'business') s = 'business'
+  else if (p.tab === 'salary') s = 'salary'
   else if (p.tab === 'leads') s = 'leads' + (p.leadId !== null ? '/' + p.leadId : '')
   else if (p.tab === 'clientList') s = 'clients' + (p.cliId !== null ? '/' + p.cliId : '')
   else if (p.tab === 'clients') s = 'client-calendar'
@@ -73,6 +74,7 @@ export function parsePath(path = window.location.pathname): Place {
   else if (parts[0] === 'tasks') { place.tab = 'tasks'; if (parts[1] === 'meetings') place.taskSub = 'meetings'; else if (parts[1] === 'team-load') place.taskSub = 'load'; else if (parts[1] === 'performance') place.taskSub = 'perf'; else if (parts[1] === 'client' && parts[2]) { try { place.fClient = decodeURIComponent(parts[2]) } catch { /* bad address: the logos */ } } else place.taskEdit = num(parts[1]) }
   else if (parts[0] === 'meetings') { place.tab = 'tasks'; place.taskSub = 'meetings' }
   else if (parts[0] === 'business') place.tab = 'business'
+  else if (parts[0] === 'salary') place.tab = 'salary'
   else if (parts[0] === 'leads') { place.tab = 'leads'; place.leadId = num(parts[1]) }
   else if (parts[0] === 'clients') { place.tab = 'clientList'; place.cliId = num(parts[1]) }
   else if (parts[0] === 'client-calendar' || (parts[0] === 'content' && parts[1] === 'calendar')) place.tab = 'clients' // old address too

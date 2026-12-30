@@ -19,7 +19,7 @@ import Content from './Content'
 import ContentCalendar from './ContentCalendar'
 import { PhoneAppButtons } from './PhoneApp'
 import { Logo } from '../brand'
-import { IconCalendar, IconChart, IconClientCal, IconClients, IconLeads, IconDocs, IconHome, IconMoon, IconOut, IconProposal, IconSun, IconTasks, IconTeam } from './icons'
+import { IconCalendar, IconChart, IconClientCal, IconClients, IconLeads, IconDocs, IconHome, IconMoon, IconOut, IconProposal, IconSalary, IconSun, IconTasks, IconTeam } from './icons'
 import { canSeeProposals } from './proposalData'
 import Proposals from './Proposals'
 import Clients from './Clients'
@@ -27,6 +27,7 @@ import Leads from './Leads'
 // Documents loads its PDF engine and fonts only when opened.
 const Documents = lazy(() => import('../docs/Documents'))
 const Business = lazy(() => import('./Business'))
+const Salary = lazy(() => import('./Salary'))
 import { getTheme, setTheme, type Theme } from '../theme'
 import { now, RM, toast } from './lib'
 import { ORDER, type AttSub, type Tab, type TeamSub } from './nav'
@@ -42,6 +43,7 @@ import { initVoice, stopVoice } from './voice'
 const SECTIONS: Array<{ tab: Tab; label: string; icon: ReactNode }> = [
   { tab: 'overview', label: 'Overview', icon: <IconHome /> },
   { tab: 'business', label: 'Business', icon: <IconChart /> },
+  { tab: 'salary', label: 'Salary', icon: <IconSalary /> },
   { tab: 'tasks', label: 'Tasks', icon: <IconTasks /> }, // also covers an open idea or copy ('content')
   { tab: 'leads', label: 'Leads', icon: <IconLeads /> },
   { tab: 'clientList', label: 'Clients', icon: <IconClients /> },
@@ -71,7 +73,7 @@ function useNav() {
     team: members.filter((m) => m.status === 'pending').length,
     attendance: leavePending,
   }
-  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || seesCal) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads' && s.tab !== 'documents' && s.tab !== 'business') || canSeeProposals(me)) && (s.tab !== 'business' || api.canSeeBusiness(me)))
+  const list = SECTIONS.filter((s) => (s.tab !== 'team' || ui.viewer === 'Owner') && (s.tab !== 'clients' || seesCal) && ((s.tab !== 'proposals' && s.tab !== 'clientList' && s.tab !== 'leads' && s.tab !== 'documents' && s.tab !== 'business') || canSeeProposals(me)) && (s.tab !== 'business' || api.canSeeBusiness(me)) && (s.tab !== 'salary' || api.canSeeSalary(me)))
   const total = list.reduce((n, s) => n + (badge[s.tab] || 0), 0)
   return { list, badge, total, late: g.late.length > 0 }
 }
@@ -238,7 +240,7 @@ function App() {
   const pageKey = ui.tab + ':' + (ui.tab === 'tasks' ? ui.taskSub + (ui.taskEdit === null ? ui.fClient : '') : ui.tab === 'attendance' ? ui.attSub : ui.tab === 'team' ? ui.teamSub : ui.tab === 'content' ? ui.cDiv : ui.tab === 'documents' ? ui.docSub : '') + ':' + (detail ? 'd' + (ui.taskEdit ?? ui.editId ?? ui.propId ?? ui.cliId ?? ui.leadId ?? ui.docId) : 'list')
   const dx = detail ? 36 : dir > 0 ? 28 : dir < 0 ? -28 : 0
 
-  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : isWork(ui.tab) ? 'Tasks' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner || (look && ui.attSub !== 'me' && ui.attSub !== 'leave') ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
+  const title = ui.tab === 'overview' ? 'Overview' : ui.tab === 'business' ? 'Business' : ui.tab === 'salary' ? 'Salary' : isWork(ui.tab) ? 'Tasks' : ui.tab === 'leads' ? 'Leads' : ui.tab === 'clientList' ? 'Clients' : ui.tab === 'clients' ? 'Client calendar' : ui.tab === 'attendance' ? (me.is_owner || (look && ui.attSub !== 'me' && ui.attSub !== 'leave') ? (ui.attSub === 'requests' ? 'Leave requests' : 'Team attendance') : ui.attSub === 'leave' ? 'Leave' : 'My attendance') : ui.tab === 'proposals' ? 'Proposals' : ui.tab === 'documents' ? 'Documents' : 'Team'
   const pending = members.filter((m) => m.status === 'pending').length
   let page: ReactNode
   if (ui.tab === 'overview') page = <Overview />
@@ -248,6 +250,7 @@ function App() {
   else if (ui.tab === 'attendance') page = !me.is_owner && (!look || ui.attSub === 'me' || ui.attSub === 'leave') ? (ui.attSub === 'leave' ? <ApplyLeave /> : <MyAttendance />) : ui.attSub === 'calendars' ? <TeamCalendars /> : ui.attSub === 'requests' ? <LeaveRequests /> : <TeamToday />
   else if (ui.tab === 'proposals') page = <Proposals />
   else if (ui.tab === 'business') page = api.canSeeBusiness(me) ? <Suspense fallback={null}><Business /></Suspense> : <Overview />
+  else if (ui.tab === 'salary') page = api.canSeeSalary(me) ? <Suspense fallback={null}><Salary /></Suspense> : <Overview />
   else if (ui.tab === 'leads') page = canSeeProposals(me) ? <Leads /> : <Overview />
   else if (ui.tab === 'documents') page = canSeeProposals(me) ? <Suspense fallback={<p className="note">Opening Documents…</p>}><Documents /></Suspense> : <Overview />
   else if (ui.tab === 'clientList') page = canSeeProposals(me) ? <Clients /> : <Overview />
@@ -340,7 +343,7 @@ function App() {
                 </motion.div>
               </AnimatePresence>
             )}
-            {ui.tab !== 'proposals' && ui.tab !== 'documents' && <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>}
+            {ui.tab !== 'proposals' && ui.tab !== 'documents' && ui.tab !== 'salary' && <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>}
           </main>
         </div>
 
