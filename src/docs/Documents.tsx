@@ -14,13 +14,14 @@ import { toPdf, saveFile } from './pdf'
 import { ensureFontFaces, PageSvg } from './Preview'
 import { TEMPLATE, TEMPLATES, type Template, type TemplateId } from './templates'
 
-const PAGES: Record<TemplateId, number> = { offer: 2, appointment: 5, agreement: 7, nda: 5, confirmation: 1 }
+const PAGES: Record<TemplateId, number> = { offer: 2, appointment: 5, agreement: 7, nda: 5, confirmation: 1, internship: 1 }
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 const todayIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
 const fyNow = () => { const d = new Date(); const y = d.getFullYear() % 100; return d.getMonth() >= 3 ? `${y}-${y + 1}` : `${y - 1}-${y}` }
 
 /** Employee-specific values cleared by "New for another employee". */
-const PERSONAL = ['name', 'first_name', 'gender', 'address1', 'city', 'state', 'pin', 'email', 'mobile', 'age', 'res_address', 'pan',
+const PERSONAL = ['intern_name', 'reg_no', 'college_dept', 'college', 'intern_role', 'intern_start', 'intern_end', 'intern_duration', 'intern_body',
+  'name', 'first_name', 'gender', 'address1', 'city', 'state', 'pin', 'email', 'mobile', 'age', 'res_address', 'pan',
   'designation', 'department', 'manager', 'doj', 'ctc', 'ctc_words', 'monthly_salary', 'from_date', 'to_date', 'offer_date', 'accept_date', 'valid_until', 'work_place', 'work_mode']
 
 function refOf(t: Template, v: Values) {
@@ -56,9 +57,10 @@ function makeDoc(t: Template, settings: Settings, docs: HrDoc[], base?: HrDoc, f
 
 function fieldsOf(t: Template, data: HrDoc['data']): DocFields {
   const v = data.values
+  const who = (v.name || v.intern_name || '').trim()
   return {
-    template: t.id, title: t.name + (v.name ? ' – ' + v.name.trim() : ''), employee: (v.name || '').trim(),
-    designation: (v.designation || '').trim(), reference: refOf(t, v), data,
+    template: t.id, title: t.name + (who ? ' – ' + who : ''), employee: who,
+    designation: (v.designation || v.intern_role || '').trim(), reference: refOf(t, v), data,
   }
 }
 
@@ -244,7 +246,7 @@ function Dashboard({ docs, onCreate, actions, onAll }: { docs: HrDoc[]; onCreate
 
 // ---------------------------------------------------------------- saved list
 
-const KINDS: Array<[string, string]> = [['', 'All types'], ['offer', 'Offer letters'], ['appointment', 'Appointment letters'], ['other', 'Agreements & NDAs']]
+const KINDS: Array<[string, string]> = [['', 'All types'], ['offer', 'Offer letters'], ['appointment', 'Appointment letters'], ['internship', 'Internship letters'], ['other', 'Agreements & NDAs']]
 
 function Saved({ docs, actions }: { docs: HrDoc[]; actions: Actions }) {
   const [q, setQ] = useState('')
@@ -571,7 +573,7 @@ function FieldInput({ f, value, auto, onChange }: { f: FieldDef; value: string; 
       {f.options!.map((o) => <option key={o} value={o}>{o || 'Choose…'}</option>)}
     </select>
   )
-  else if (f.type === 'textarea') input = <textarea id={id} rows={2} value={value} placeholder={f.hint || f.ph} onChange={(e) => onChange(e.target.value)} />
+  else if (f.type === 'textarea') input = <textarea id={id} rows={f.rows || 2} value={value} placeholder={f.hint || f.ph} onChange={(e) => onChange(e.target.value)} />
   else if (f.type === 'date') input = <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} />
   else if (f.type === 'money') input = (
     <span className="dz-money"><i>₹</i><input id={id} inputMode="numeric" value={value} placeholder={f.ph.replace(/0/g, '0')}
@@ -591,7 +593,7 @@ function FieldInput({ f, value, auto, onChange }: { f: FieldDef; value: string; 
 function DetailsTab({ doc, hasSalary, setVal }: { doc: HrDoc; hasSalary: boolean; setVal(k: string, v: string): void }) {
   const keys = usedFields(doc.data.blocks).filter((k) => !(hasSalary && (k === 'ctc' || k === 'ctc_words')))
   const v = doc.data.values
-  const auto = resolve({ ...v, first_name: '', ctc_words: '' }, doc.data.salary)
+  const auto = resolve({ ...v, first_name: '', ctc_words: '', intern_duration: '' }, doc.data.salary)
   return (
     <>
       {GROUPS.map((g) => {

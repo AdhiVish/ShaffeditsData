@@ -1,8 +1,8 @@
-// The five Shaff Edits HR documents, block by block, word for word from the original PDFs
+// The Shaff Edits HR documents. The first five are block by block, word for word from the original PDFs
 // (C:\Work\my pics\01–05_Shaff_Edits_*.pdf). Placeholders in square brackets became {fields}.
 import type { Block, Sig, Values } from './model'
 
-export type TemplateId = 'offer' | 'appointment' | 'agreement' | 'nda' | 'confirmation'
+export type TemplateId = 'offer' | 'appointment' | 'agreement' | 'nda' | 'confirmation' | 'internship'
 
 export interface Template {
   id: TemplateId
@@ -16,7 +16,7 @@ export interface Template {
   file: string
   /** Reference prefix, used to suggest the next number. */
   refPrefix: string
-  group: 'offer' | 'appointment' | 'other'
+  group: 'offer' | 'appointment' | 'internship' | 'other'
   blocks: Block[]
   /** Values filled in when a new document is made from this template. */
   defaults: Values
@@ -422,5 +422,26 @@ const confirmation: Template = {
   ],
 }
 
-export const TEMPLATES: Template[] = [offer, appointment, agreement, nda, confirmation]
+// ---------------------------------------------------------------- 06 Internship completion letter
+
+const internship: Template = {
+  id: 'internship', code: 'DOC 06', name: 'Internship Completion Letter', blurb: 'Confirms the role and duration for a student', footer: 'INTERNSHIP COMPLETION LETTER', file: 'Internship_Completion_Letter',
+  refPrefix: 'SE/INT/', group: 'internship',
+  defaults: {},
+  blocks: [
+    { t: 'head', eyebrow: 'INTERNSHIP COMPLETION', title: 'Internship Completion Letter', sub: 'Confirmation of internship, role and duration.' },
+    { t: 'meta', ref: 'SE/INT/{ref_year}/{ref_no}', date: '{doc_date}', cls: 'Internship Certificate' },
+    { t: 'p', bold: true, left: true, text: 'TO WHOMSOEVER IT MAY CONCERN' },
+    { t: 'p', left: true, gap: 9.85, text: '**Subject:** Internship Completion' },
+    { t: 'p', gap: 11.85, text: 'This is to certify that **{intern_name}**, Registration Number **{reg_no}**, from the Department of **{college_dept}**, **{college}**, has successfully completed an internship at Shaff Edits.' },
+    { t: 'p', gap: 7.85, text: 'The internship was carried out in the role of **{intern_role}** for a duration of **{intern_duration}**, from {intern_start} to {intern_end}.' },
+    { t: 'p', bold: true, left: true, keep: true, gap: 14, text: 'Role and work done' },
+    { t: 'p', gap: 7.85, text: '{intern_body}' },
+    { t: 'p', keep: true, gap: 11.85, text: 'We thank {intern_name} for the contribution made to Shaff Edits and wish them every success in their studies and future career.' },
+    { t: 'p', left: true, keep: true, gap: 19.85, text: 'Sincerely,' },
+    { t: 'simplesig', name: '{signatory}', title: '{signatory_title}' },
+  ],
+}
+
+export const TEMPLATES: Template[] = [offer, appointment, agreement, nda, confirmation, internship]
 export const TEMPLATE: Record<TemplateId, Template> = Object.fromEntries(TEMPLATES.map((t) => [t.id, t])) as Record<TemplateId, Template>

@@ -360,7 +360,15 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
       return b.lines.filter((s) => s.trim()).flatMap((s, i) => para(ctx, s, { x: L, w: W, lh: 14.25, gap: i ? 0 : g(17.5) }))
     case 'p': {
       const after = prev?.t === 'meta' ? 16.7 : prev?.t === 'lines' ? 13.5 : prev?.t === 'sigs' || prev?.t === 'kv' ? 16 : prev?.t === 'clause' ? 14.9 : 11
-      return para(ctx, b.text, { x: L, w: W, f: b.bold ? 'b' : 'r', justify: !b.left, gap: g(after) })
+      const o = { x: L, w: W, f: b.bold ? 'b' : 'r', justify: !b.left, gap: g(after) } as const
+      // a long field on its own (the internship explanation) keeps the paragraphs typed into it
+      const only = /^\{([A-Za-z_][A-Za-z0-9_]*)(?:\|[^}]*)?\}$/.exec(b.text.trim())?.[1]
+      const parts = only ? ctx.r.get(only).split(/\n+/).filter((s) => s.trim()) : []
+      const rows = parts.length > 1
+        ? parts.flatMap((s, i) => para({ ...ctx, r: { ...ctx.r, get: () => s } }, b.text, i ? { ...o, gap: 7.85 } : o))
+        : para(ctx, b.text, o)
+      if (b.keep) rows.forEach((r) => { r.keep = true })
+      return rows
     }
     case 'clause': {
       const head: Row = {

@@ -31,7 +31,8 @@ export type Block =
   | { t: 'head'; eyebrow: string; title: string; sub: string; size?: 'lg' | 'md'; gap?: Gap }
   | { t: 'meta'; ref: string; date: string; cls: string; gap?: Gap }
   | { t: 'lines'; lines: string[]; gap?: Gap }
-  | { t: 'p'; text: string; bold?: boolean; left?: boolean; gap?: Gap }
+  /** keep: stay on the same page as the block after it (e.g. "Sincerely," and the signature). */
+  | { t: 'p'; text: string; bold?: boolean; left?: boolean; keep?: boolean; gap?: Gap }
   | { t: 'clause'; num: string; title: string; body: Item[]; gap?: Gap }
   | { t: 'kv'; rows: Array<[string, string]>; gap?: Gap }
   | { t: 'party'; text: string; gap?: Gap }
@@ -47,8 +48,8 @@ export type Block =
 // ---------------------------------------------------------------- fields
 
 export type FieldType = 'text' | 'date' | 'money' | 'number' | 'select' | 'textarea'
-export type Group = 'Employee information' | 'Employment details' | 'Salary' | 'Document information' | 'Agreement details'
-export const GROUPS: Group[] = ['Employee information', 'Employment details', 'Salary', 'Document information', 'Agreement details']
+export type Group = 'Student information' | 'Internship details' | 'Employee information' | 'Employment details' | 'Salary' | 'Document information' | 'Agreement details'
+export const GROUPS: Group[] = ['Student information', 'Internship details', 'Employee information', 'Employment details', 'Salary', 'Document information', 'Agreement details']
 
 export interface FieldDef {
   key: string
@@ -63,6 +64,8 @@ export interface FieldDef {
   /** Filled in by the app unless the user types something (first name, amount in words). */
   auto?: boolean
   help?: string
+  /** Height of a textarea, in lines. */
+  rows?: number
 }
 
 const F = (key: string, label: string, group: Group, ph: string, more: Partial<FieldDef> = {}): FieldDef =>
@@ -81,6 +84,20 @@ export const FIELDS: FieldDef[] = [
   F('age', 'Age', 'Employee information', '__', { type: 'number' }),
   F('res_address', 'Residential address (one line)', 'Employee information', 'Residential address', { type: 'textarea' }),
   F('pan', 'PAN', 'Employee information', 'XXXXX0000X', { hint: 'ABCDE1234F' }),
+
+  F('intern_name', 'Name', 'Student information', 'Student Full Name', { hint: 'e.g. Priya Raman' }),
+  F('reg_no', 'Registration number', 'Student information', 'Registration Number', { hint: 'College registration number' }),
+  F('college_dept', 'Department', 'Student information', 'Department', { hint: 'e.g. Visual Communication' }),
+  F('college', 'College name', 'Student information', 'College Name', { hint: 'Full name of the college' }),
+
+  F('intern_role', 'Internship role', 'Internship details', 'Internship Role', { hint: 'e.g. Social Media Intern' }),
+  F('intern_start', 'Internship started', 'Internship details', 'Start Date', { type: 'date' }),
+  F('intern_end', 'Internship ended', 'Internship details', 'End Date', { type: 'date' }),
+  F('intern_duration', 'Duration', 'Internship details', 'Duration', { auto: true, help: 'Counted from the two dates unless you type something here.' }),
+  F('intern_body', 'Role and work done', 'Internship details', 'Explain the role and the work done', {
+    type: 'textarea', rows: 9, hint: 'What the student did during the internship, what they learned, how they performed…',
+    help: 'Press Enter to start a new paragraph.',
+  }),
 
   F('designation', 'Designation', 'Employment details', 'Designation', { hint: 'e.g. Senior Video Editor' }),
   F('department', 'Department / team', 'Employment details', 'Department', { hint: 'e.g. Post-Production' }),
@@ -150,6 +167,24 @@ export function fmtDate(iso: string, dmy = false): string {
   return dmy ? `${m[3]}/${m[2]}/${m[1]}` : `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`
 }
 
+/** Length of a stay, counting both the first and the last day: "3 months", "1 month and 15 days". */
+export function duration(from: string, to: string): string {
+  const day = (s: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null }
+  const a = day(from), b = day(to)
+  if (!a || !b || b < a) return ''
+  b.setUTCDate(b.getUTCDate() + 1)
+  // the same day n months later, or that month's last day when it is shorter
+  const plus = (n: number) => {
+    const last = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + n + 1, 0)).getUTCDate()
+    return new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + n, Math.min(a.getUTCDate(), last)))
+  }
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth()
+  if (plus(months) > b) months--
+  const days = Math.round((b.getTime() - plus(months).getTime()) / 864e5)
+  const n = (x: number, w: string) => `${x} ${w}${x === 1 ? '' : 's'}`
+  return [months ? n(months, 'month') : '', days ? n(days, 'day') : ''].filter(Boolean).join(' and ')
+}
+
 export interface Resolved {
   /** Field key -> printed text ('' = still empty, print the placeholder). */
   get(key: string, fmt?: string): string
@@ -183,6 +218,9 @@ export function resolve(v: Values, sal: Salary): Resolved {
       case 'Her_His': return pr('Her', 'His')
       case 'she_he': return pr('she', 'he')
       case 'her_him': return pr('her', 'him')
+      case 'intern_duration': return s('intern_duration') || duration(s('intern_start'), s('intern_end'))
+      // the letter already says "Department of"
+      case 'college_dept': return s('college_dept').replace(/^(department|dept\.?) of\s+/i, '')
       case 'ctc': return money('ctc')
       case 'monthly_salary': return money('monthly_salary')
       case 'ctc_words': return s('ctc_words') || (s('ctc') && isFinite(ctcNum) && ctcNum > 0 ? rupeesWords(ctcNum) : '')
