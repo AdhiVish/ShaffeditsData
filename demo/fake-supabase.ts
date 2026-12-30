@@ -293,6 +293,7 @@ function from(name: string) {
       if (OLD && name === 'tasks' && (/co_roles/.test(cols) || (patch && 'co_roles' in patch))) return Promise.resolve({ data: null, error: { code: '42703', message: 'column tasks.co_owner_ids does not exist' } }).then(res, rej)
       if (op === 'update' && patch && 'id' in patch) return Promise.resolve({ data: null, error: { code: '428C9', message: 'column "id" can only be updated to DEFAULT' } }).then(res, rej) // like the real database
       if (OLD && /calendar_week|content_id/.test(cols) && name !== 'tasks') return Promise.resolve({ data: null, error: { code: '42703', message: 'column calendar_week or content_id does not exist' } }).then(res, rej)
+      if (OLD && name === 'leads' && (/website/.test(cols) || (patch && 'website' in patch))) return Promise.resolve({ data: null, error: { code: '42703', message: 'column leads.website does not exist' } }).then(res, rej)
       if (OLD && name === 'task_refs') return Promise.resolve({ data: null, error: { code: '42P01', message: 'relation public.task_refs does not exist' } }).then(res, rej)
       if (OLD && (name === 'client_logos' || name === 'status_history' || (name === 'tasks' && (/label/.test(cols) || (patch && 'label' in patch))))) return Promise.resolve({ data: null, error: { code: '42703', message: name === 'tasks' ? 'column tasks.label does not exist' : 'relation public.' + name + ' does not exist' } }).then(res, rej)
       if (op === 'denied' || (op === 'insert' && CAL_TABLES.includes(name) && !calOwner())) {

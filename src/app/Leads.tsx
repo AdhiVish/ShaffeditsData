@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import '../styles/clients.css'
 import { addClient, blankClient, clientKey, listClients, saveClient, type ClientFields } from './clientData'
-import { addLead, blankLead, deleteLead, leadsMode, listLeads, OPEN_STAGES, saveLead, SOURCES, STAGES, type Lead, type LeadFields } from './leadData'
+import { addLead, blankLead, deleteLead, leadsHaveWebsite, leadsMode, leadsStuck, listLeads, OPEN_STAGES, saveLead, SOURCES, STAGES, type Lead, type LeadFields } from './leadData'
 import { fmtD, iso, SERV, toast } from './lib'
 import { useStore } from './store'
 
@@ -52,7 +52,7 @@ export default function Leads() {
   async function makeClient(l: Lead, f: LeadFields) {
     try {
       const fields: ClientFields = {
-        ...blankClient(f.name.trim()), contact_person: f.contact_person, phone: f.phone, email: f.email, instagram: f.instagram,
+        ...blankClient(f.name.trim()), contact_person: f.contact_person, phone: f.phone, email: f.email, instagram: f.instagram, website: f.website,
         location: f.location, services: f.services, monthly_fee: f.budget, start_date: iso(0), status: 'Onboarding', notes: f.notes,
       }
       const existing = (await listClients()).find((c) => clientKey(c.name) === clientKey(f.name))
@@ -93,7 +93,7 @@ export default function Leads() {
   const qq = q.trim().toLowerCase()
   const shown = list
     .filter((l) => (!stage || (stage === 'Open' ? isOpen(l) : l.stage === stage)) &&
-      (!qq || [l.name, l.contact_person, l.phone, l.email, l.instagram, l.location, l.notes].join(' ').toLowerCase().includes(qq)))
+      (!qq || [l.name, l.contact_person, l.phone, l.email, l.instagram, l.website, l.location, l.notes].join(' ').toLowerCase().includes(qq)))
     .sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || (a.follow_up || '9999') .localeCompare(b.follow_up || '9999') || (a.created_at < b.created_at ? 1 : -1))
 
   return (
@@ -106,7 +106,8 @@ export default function Leads() {
         <button className="btn" onClick={() => setDraft(blankLead())}>+ New lead</button>
       </div>
       {err && <p className="note" role="alert" style={{ color: 'var(--bad)' }}>{err}</p>}
-      {leadsMode() === 'local' && <p className="note">Saved in this browser only until supabase/22_leads.sql is run.</p>}
+      {leadsMode() === 'local' && <p className="note">Saved in this browser only until supabase/42_leads.sql is run.</p>}
+      {leadsStuck() > 0 && <p className="note" role="alert">{leadsStuck()} lead{leadsStuck() === 1 ? ' is' : 's are'} still only in this browser and could not be copied to the database. Reload to try again. Nothing was deleted.</p>}
 
       <div className="tiles cl-tiles">
         <div className="tile t-lime"><div className="k">Open leads</div><div className="v num">{openLeads.length}</div><div className="s">{list.filter((l) => l.stage === 'Won').length} won · {list.filter((l) => l.stage === 'Lost').length} lost</div></div>
@@ -184,6 +185,8 @@ function Editor({ isNew = false, start, onBack, onSave, onMakeClient, onDelete }
   const wa = tel.replace(/^\+/, '').replace(/^(\d{10})$/, '91$1')
   const ig = f.instagram.trim().replace(/^@/, '')
   const igUrl = !ig ? '' : /^https?:\/\//.test(ig) ? ig : 'https://instagram.com/' + ig
+  const site = f.website.trim()
+  const web = !site ? '' : /^https?:\/\//i.test(site) ? site : 'https://' + site
   const fu = followText(f.follow_up)
 
   return (
@@ -202,6 +205,8 @@ function Editor({ isNew = false, start, onBack, onSave, onMakeClient, onDelete }
           <label>Phone<input type="tel" value={f.phone} placeholder="+91 98765 43210" onChange={(e) => up('phone', e.target.value)} /></label>
           <label>Email<input type="email" value={f.email} placeholder="name@company.com" onChange={(e) => up('email', e.target.value)} /></label>
           <label>Instagram<input value={f.instagram} placeholder="@handle" onChange={(e) => up('instagram', e.target.value)} /></label>
+          <label>Website<input type="text" inputMode="url" autoCapitalize="none" value={f.website} maxLength={300} disabled={!leadsHaveWebsite()} placeholder="Add website if you have one" onChange={(e) => up('website', e.target.value)} />
+            {!leadsHaveWebsite() && <span className="sub">Run supabase/42_leads.sql to use this.</span>}</label>
           <label>Location<input value={f.location} placeholder="e.g. Anna Nagar, Chennai" onChange={(e) => up('location', e.target.value)} /></label>
           <label>Budget per month (₹)<input type="number" min={0} step={500} inputMode="numeric" value={f.budget ?? ''} placeholder="0"
             onChange={(e) => up('budget', e.target.value === '' ? null : Math.max(0, Number(e.target.value)))} /></label>
@@ -215,12 +220,13 @@ function Editor({ isNew = false, start, onBack, onSave, onMakeClient, onDelete }
           })}</div>
         </div>
         <label>Notes<textarea className="cl-notes" value={f.notes} placeholder="What they asked for, what was said on the call, objections, next step." onChange={(e) => up('notes', e.target.value)} /></label>
-        {(tel || f.email || igUrl) && (
+        {(tel || f.email || igUrl || web) && (
           <div className="acts cl-links">
             {tel && <a className="btn ghost" href={'tel:' + tel}>Call</a>}
             {wa && <a className="btn ghost" href={'https://wa.me/' + wa} target="_blank" rel="noopener">WhatsApp</a>}
             {f.email && <a className="btn ghost" href={'mailto:' + f.email.trim()}>Email</a>}
             {igUrl && <a className="btn ghost" href={igUrl} target="_blank" rel="noopener noreferrer">Instagram</a>}
+            {web && <a className="btn ghost" href={web} target="_blank" rel="noopener noreferrer">Website</a>}
           </div>
         )}
         {onMakeClient && f.stage !== 'Lost' && (
