@@ -8,7 +8,7 @@ import '../styles/clients.css'
 import type { ContentEntry, Task } from '../types'
 import { CPill, DueText, Pill } from './bits'
 import { addClient, blankClient, CLIENT_STATUS, clientKey, clientsMode, deleteClient, hiddenColumnMissing, hiddenHere, hideClient, listClients, saveClient, type Client, type ClientFields } from './clientData'
-import { whoText, isDone, SERV, toast } from './lib'
+import { isCleared, whoText, isDone, SERV, toast } from './lib'
 import { listProposals, periodDate, type Proposal } from './proposalData'
 import { ClientDrive } from './Drive'
 import { LogoButton } from './ClientLogo'
@@ -240,7 +240,7 @@ function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
   const ig = f.instagram.trim().replace(/^@/, '')
   const igUrl = !ig ? '' : /^https?:\/\//.test(ig) ? ig : 'https://instagram.com/' + ig
   const web = !f.website.trim() ? '' : /^https?:\/\//.test(f.website.trim()) ? f.website.trim() : 'https://' + f.website.trim()
-  const tasks = [...work.tasks].sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || a.due - b.due)
+  const tasks = work.tasks.filter((t) => !isCleared(t)).sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || a.due - b.due)
 
   return (
     <>
@@ -290,13 +290,13 @@ function Editor({ isNew = false, start, row, onBack, onSave, onDelete }: {
         <div className="cl-work">
           {!isNew && start.name && <ClientDrive clientKey={clientKey(start.name)} clientName={start.name} canEdit />}
           <section className="panel">
-            <h2>Tasks <span className="sub">{tasks.filter((t) => !isDone(t)).length} open · {tasks.length} in all</span></h2>
+            <h2>Tasks <span className="sub">{tasks.filter((t) => !isDone(t)).length} open</span></h2>
             {tasks.length ? <div className="cl-rows">{tasks.slice(0, 30).map((t) => (
               <button key={t.id} className="cl-row" onClick={() => go('tasks', { open: t.id }, false)}>
                 <span className="cl-row-t"><b>{t.title || 'Untitled task'}</b><span className="sub">{t.service} · {whoText(t) || 'Unassigned'} · <DueText t={t} /></span></span>
                 <Pill s={t.status} />
               </button>
-            ))}</div> : <p className="empty">No tasks for this client yet.</p>}
+            ))}</div> : <p className="empty">No open tasks for this client.</p>}
           </section>
 
           <section className="panel">

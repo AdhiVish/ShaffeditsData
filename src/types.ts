@@ -61,6 +61,8 @@ export interface TaskRow {
   format?: string | null
   /** When it went onto the client's calendar, or null (36_share_to_calendar.sql) */
   shared_at?: string | null
+  /** When it was completed, or null; deleted 48 hours later (43_clear_completed.sql) */
+  completed_at?: string | null
 }
 
 export interface CommentRow {
@@ -119,6 +121,8 @@ export interface Task {
   label: string
   /** When it was added (timestamp). */
   createdAt?: string
+  /** When it was completed (timestamp), or ''. */
+  completedAt?: string
 }
 
 export type ContentKind = 'ideation' | 'copy'

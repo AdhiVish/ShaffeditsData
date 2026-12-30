@@ -145,6 +145,10 @@ export function fmtD(x: string): string {
 }
 
 export const isDone = (t: Task) => t.status === STAT[4]
+/** Completed work leaves the lists. "To be uploaded" still needs doing, so it stays. */
+export const isCleared = (t: Pick<Task, 'status' | 'label'>) => t.status === STAT[4] && t.label !== 'To be uploaded'
+/** Completed tasks are deleted this long after they were completed (43_clear_completed.sql). */
+export const CLEAR_AFTER = 48 * 36e5
 /** Finished but not yet shared with the client. Anyone on the task can mark it so; only the owner shares it. */
 export const COMPLETED = 'Completed'
 /** The status a task shows: Completed when it is finished but not shared yet, and once sharing it has put it on the client's calendar. */

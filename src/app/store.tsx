@@ -6,7 +6,7 @@ import { monthFor, monthName, placeContent, shareTask as shareToCalendar } from 
 import { clientKey } from './clientData'
 import type { AttendanceRow, StatusRow, WorkStatus } from '../supa'
 import type { Comment, CommentRow, ContentEntry, ContentKind, DirectoryEntry, Invite, Profile, Task, TaskRow } from '../types'
-import { COMPLETED, copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
+import { isCleared, COMPLETED, copyFor, COPY_TO_TASK, CSTAT, iso, isDone, isoToOff, normStatus, SERV, STAT, stageOf, statusOfStage, TASK_TO_COPY, toast, tsToOff, useNewServices } from './lib'
 import { canSeeProposals } from './proposalData'
 import { Outbox } from './outbox'
 import { NO_CLIENT, parsePath, pathFor, type AttSub, type DocSub, type OvTab, type Tab, type TaskSub, type TeamSub } from './nav'
@@ -180,7 +180,7 @@ function useStoreValue(me: Profile) {
     due: isoToOff(r.due), done: r.done_on ? isoToOff(r.done_on) : null, created: tsToOff(r.created_at), cadence: r.cadence,
     time: (r.due_time || '').slice(0, 5), reminder: r.reminder_minutes ?? 30,
     stage: r.stage || '', contentId: r.content_id ?? null, label: r.label || '', createdAt: r.created_at,
-    format: r.format ?? null, shared: !!r.shared_at,
+    format: r.format ?? null, shared: !!r.shared_at, completedAt: r.completed_at || '',
   }), [])
 
   const boxOn = useRef<{ task: (id: number) => void; content: () => void; reloadTasks: () => void; reloadContent: () => void } | null>(null)
@@ -246,6 +246,14 @@ function useStoreValue(me: Profile) {
       }).catch((e) => toast('Saved, but could not reach Google Calendar: ' + (e as Error).message))
     }, wait)
   }, [])
+
+  // Tasks deleted 48 hours after completion: take their events out of Google Calendar too (once per visit).
+  const swept = useRef(false)
+  useEffect(() => {
+    if (swept.current || !cal.ready || !assigner) return
+    swept.current = true
+    api.leftoverTaskEvents().then(async (ids) => { for (const id of ids) await api.gcalSync('task', id) }).catch(() => {})
+  }, [cal.ready, assigner])
 
   // Edits are batched per item and sent shortly after you stop typing (outbox.ts).
   boxOn.current = {
@@ -398,6 +406,9 @@ function useStoreValue(me: Profile) {
     return { delivery: n.delivered ? 'Delivered to client' : 'Not delivered' }
   }
 
+  /** The countdown starts when a task becomes completed and stops when it is opened again (as in the database). */
+  const stamp = (t: Task, n: Task) => { n.completedAt = !isCleared(n) ? '' : isCleared(t) ? t.completedAt : new Date().toISOString(); return n }
+
   /** Change one field of the open task (and save it). */
   const setTField = useCallback((f: string, v: string) => {
     setTasks((list) => list.map((t) => {
@@ -432,7 +443,7 @@ function useStoreValue(me: Profile) {
         patch = { [f]: v } as Partial<TaskRow>
       }
       queueT(n.id, patch)
-      return n
+      return stamp(t, n)
     }))
   }, [ui.taskEdit, canEditT, queueT, assigner])
 
@@ -480,7 +491,7 @@ function useStoreValue(me: Profile) {
       n.done = isDone(n) ? 0 : null
       queueT(id, { status: n.status, done_on: n.done == null ? null : iso(n.done), ...(api.tasksHaveStage ? { stage: n.stage || null } : {}), ...(clear ? { label: '' } : {}), ...delivery(t, n, status === COMPLETED) })
       if (!quiet) linkRef.current.fromTask(n, n.status)
-      return n
+      return stamp(t, n)
     }))
   }, [canEditT, queueT])
 
@@ -495,7 +506,7 @@ function useStoreValue(me: Profile) {
     try {
       const to = await shareToCalendar(id, format)
       const n: Task = { ...t, status: STAT[4], delivered: true, shared: true, done: isDone(t) && t.done !== null ? t.done : 0, label: '', format }
-      setTasks((l) => l.map((x) => (x.id === id ? { ...x, status: n.status, delivered: true, shared: true, done: n.done, label: '', format } : x)))
+      setTasks((l) => l.map((x) => (x.id === id ? stamp(x, { ...x, status: n.status, delivered: true, shared: true, done: n.done, label: '', format }) : x)))
       linkRef.current.fromTask(n, n.status)
       syncSoon('task', id)
       return { ...to, task: n }

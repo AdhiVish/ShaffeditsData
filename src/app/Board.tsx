@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ROLES } from '../supa'
 import ClientLogo from './ClientLogo'
-import { byPriority, dur, inFolder, useClientFolders, useItems, type Item } from './items'
+import { byPriority, DELIVERED, dur, inFolder, useClientFolders, useItems, type Item } from './items'
 import { clientKey } from './clientData'
 import { ClientDrive } from './Drive'
 import { joinNames, ago, CSTAT, fmt, FORMATS, ISTAT, labelColor, labelInk, LABELS, labelText, RM, SERV_NEW, SERV_OLD, STAT, TEMPLATE, toast } from './lib'
@@ -134,12 +134,17 @@ export default function Board() {
   const across = !folder && (filtering || !!ui.from)
 
   const q = ui.q.trim().toLowerCase()
-  const list = items.filter((x) =>
+  // Completed work is out of the way unless it is asked for.
+  const wantsDone = ui.fLabel === 'Completed' || ui.fLabel === DELIVERED || ui.fStatus === STAT[4] || ui.fStatus === 'Shared this week' || !!ui.cStatus
+  const matches = items.filter((x) =>
     (!folder || inFolder(x, folder)) && (!ui.fService || x.service === ui.fService || x.type === ui.fService) && (!ui.cStatus || (x.kind !== 'task' && x.status === ui.cStatus)) && (!ui.fRole || x.roles.includes(ui.fRole)) && (!ui.fPerson || x.people.includes(ui.fPerson)) &&
     (!ui.fLabel || x.label === ui.fLabel) && (!q || (x.title + ' ' + x.client + ' ' + x.type + ' ' + x.people.join(' ') + ' ' + x.roles.join(' ')).toLowerCase().includes(q)) &&
     (!ui.fStatus || (ui.fStatus === 'Overdue' ? x.late : ui.fStatus === 'Open' ? !x.done : ui.fStatus === 'Due today' ? !x.done && x.due === 0
       : ui.fStatus === 'Shared this week' ? x.done && !!x.end && Date.now() - x.end < 7 * 864e5 : x.std === ui.fStatus)),
   ).sort(byPriority)
+  const gone = (x: Item) => x.done && x.label !== 'To be uploaded'
+  const list = wantsDone ? matches : matches.filter((x) => !gone(x))
+  const hidden = matches.length - list.length
 
   // Every role shows on a client's board, like the team page; people with their own tasks only see the groups they are in.
   // A task for several roles shows in each of their groups; teammates find it in their own.
@@ -211,6 +216,7 @@ export default function Board() {
       <div className="tb-pills" role="group" aria-label="Label">
         {LABELS.map((l) => <button key={l.name} type="button" aria-pressed={ui.fLabel === l.name} style={{ background: l.color, color: labelInk(l.name) }} onClick={() => { setShut([]); set({ fLabel: ui.fLabel === l.name ? '' : l.name }) }}>{labelText(l.name)}</button>)}
       </div>
+      {hidden > 0 && <p className="tb-none">{hidden} completed item{hidden === 1 ? ' is' : 's are'} hidden. Tap Completed above to see {hidden === 1 ? 'it' : 'them'}.</p>}
       <div className="tb-grps">
         {roles.map((r) => {
           const mine = list.filter((x) => groupsOf(x).includes(r))

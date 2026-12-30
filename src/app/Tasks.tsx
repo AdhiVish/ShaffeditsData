@@ -8,9 +8,9 @@ import { dur, fromTask, labelFor } from './items'
 import Board from './Board'
 import { ClientInput, SavedFlash } from './bits'
 import MultiPick from './MultiPick'
-import { ago, burstAt, cheer, COMPLETED, CSTAT, FORMATS, isCopyTask, iso, isDone, ISTAT, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, statusOfStage, TEMPLATE, toast } from './lib'
+import { CLEAR_AFTER, isCleared, ago, burstAt, cheer, COMPLETED, CSTAT, FORMATS, isCopyTask, iso, isDone, ISTAT, joinNames, labelColor, LABELS, labelText, pipeFor, SERV, shownStatus, stageOf, STAT, statusOfStage, TEMPLATE, toast } from './lib'
 import { clientKey } from './clientData'
-import { tasksHaveDelivery, tasksHaveShare } from '../supa'
+import { tasksHaveClear, tasksHaveDelivery, tasksHaveShare } from '../supa'
 import { DriveAttachments } from './Drive'
 import TaskRefs from './TaskRefs'
 import { NO_CLIENT } from './nav'
@@ -349,6 +349,10 @@ function TaskEditor({ t }: { t: Task }) {
         )}
         {doer && finishedAlready && !isDone(t) && (
           <div className="callout"><div><b>You marked this finished.</b><div className="sub">It is {t.status.toLowerCase()}{giver ? ' with ' + giver.split(' ')[0] : ''}. You can still add files below.</div></div></div>
+        )}
+        {tasksHaveClear && isCleared(t) && (
+          <div className="callout"><div><b>Completed. This task will be deleted{t.completedAt ? ' on ' + new Date(Date.parse(t.completedAt) + CLEAR_AFTER).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ' 48 hours after it was completed'}.</b>
+            <div className="sub">Its notes, comments, reference images and file links go with it, and cannot be brought back. To keep it, change the status. Files in Google Drive are not deleted.</div></div></div>
         )}
         {!isNew && <IdeateOrWrite t={t} />}
         <label>Task<input className="ttl" value={t.title} placeholder="e.g. Instagram feed designs x12" disabled={!ed} onChange={(e) => rename(e.target.value)} />

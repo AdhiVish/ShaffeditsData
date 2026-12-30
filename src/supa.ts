@@ -145,12 +145,15 @@ export let tasksHaveTeam = true
 export let tasksHaveDelivery = true
 /** False until supabase/36_share_to_calendar.sql connects tasks to the client calendars. */
 export let tasksHaveShare = true
+/** False until supabase/43_clear_completed.sql deletes completed tasks after 48 hours. */
+export let tasksHaveClear = true
 export async function listTasks(): Promise<TaskRow[]> {
   for (;;) {
-    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '') + (tasksHaveLabel ? ', label' : '') + (tasksHaveTeam ? ', co_owner_ids, co_roles' : '') + (tasksHaveDelivery ? ', delivery' : '') + (tasksHaveShare ? ', format, shared_at' : '')
+    const extra: string = (tasksHaveTime ? ', due_time, reminder_minutes' : '') + (tasksHaveStage ? ', stage, content_id' : '') + (tasksHaveLabel ? ', label' : '') + (tasksHaveTeam ? ', co_owner_ids, co_roles' : '') + (tasksHaveDelivery ? ', delivery' : '') + (tasksHaveShare ? ', format, shared_at' : '') + (tasksHaveClear ? ', completed_at' : '')
     const r = await sb.from('tasks').select(TASK_FIELDS + extra).order('created_at', { ascending: false })
     if (!r.error) return (r.data as unknown as TaskRow[]) || []
     // Judge by what this request asked for: another load running at the same time may already have switched the flag off.
+    if (extra.includes('completed_at') && /completed_at/i.test(r.error.message)) { tasksHaveClear = false; continue }
     if (extra.includes('shared_at') && /shared_at|tasks\.format/i.test(r.error.message)) { tasksHaveShare = false; continue }
     if (extra.includes('delivery') && /delivery/i.test(r.error.message)) { tasksHaveDelivery = false; continue }
     if (extra.includes('co_roles') && /co_owner_ids|co_roles/.test(r.error.message)) { tasksHaveTeam = false; continue }
@@ -178,6 +181,12 @@ export async function updateTask(id: number, patch: Partial<TaskRow>) {
 export async function nextCodeNumber(client: string, format: string, except: string): Promise<number | null> {
   const r = await sb.rpc('next_code_number', { p_client: client, p_format: format, p_except: except })
   return r.error || typeof r.data !== 'number' ? null : r.data
+}
+
+/** Tasks that were deleted automatically but still have an event in someone's Google Calendar. */
+export async function leftoverTaskEvents(): Promise<number[]> {
+  const r = await sb.rpc('leftover_task_events')
+  return r.error || !Array.isArray(r.data) ? [] : (r.data as number[])
 }
 
 export async function deleteTask(id: number) {
