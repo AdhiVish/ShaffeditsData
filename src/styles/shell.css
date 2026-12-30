@@ -1,6 +1,6 @@
-/* App shell: side rail (computers), menu button + side panel (phones), title bar, subpage tabs, motion. */
+/* App shell: side rail (computers), bottom bar + menu button and side panel (phones), title bar, subpage tabs, motion. */
 
-.shell { min-height: 100vh; min-height: 100dvh; }
+.shell { min-height: 100vh; min-height: 100dvh; --dock-h: calc(62px + env(safe-area-inset-bottom)); }
 .stage { min-width: 0; }
 
 /* Side rail */
@@ -12,7 +12,7 @@
     position: sticky; top: 0; height: 100vh; height: 100dvh;
     padding: 20px 14px 16px; border-right: 1px solid var(--line-inv); background: var(--ink2);
   }
-  .menu-btn, .drawer, .drawer-bg, .top-brand, .me-btn { display: none !important; }
+  .dock, .menu-btn, .drawer, .drawer-bg, .top-brand, .me-btn { display: none !important; }
 }
 .rail-brand { display: grid; row-gap: 6px; justify-items: start; padding: 0 8px 6px; }
 .rail-brand .rb-logo { height: 34px; }
@@ -74,6 +74,20 @@
 .drawer .ni { padding: 13px 12px; border-radius: 14px; font-size: 15.5px; }
 .drawer .ni:active { transform: scale(.98); }
 
+/* Phone bottom bar. Stays under the title bar's layer (z-index 20) so bottom sheets open over it. */
+.dock {
+  position: fixed; z-index: 19; left: 0; right: 0; bottom: 0; height: var(--dock-h); box-sizing: border-box;
+  display: flex; padding: 0 4px env(safe-area-inset-bottom); background: var(--ink2); border-top: 1px solid var(--line-inv);
+}
+.dk {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  border: 0; background: none; padding: 0; color: var(--mute-inv); cursor: pointer; font-size: 11.5px; font-weight: 500; line-height: 1.2;
+  -webkit-tap-highlight-color: transparent; transition: color .2s;
+}
+.dk .ni-ic svg { width: 23px; height: 23px; }
+.dk.on { color: var(--lime); font-weight: 700; }
+.dk:active { transform: scale(.95); }
+
 /* Title bar */
 header.top {
   position: sticky; top: 0; z-index: 20;
@@ -115,8 +129,8 @@ header.top {
 /* Content area */
 main { padding-top: 6px; }
 @media (max-width: 899px) {
-  main { padding-bottom: calc(40px + env(safe-area-inset-bottom)) !important; }
-  .toast { bottom: calc(20px + env(safe-area-inset-bottom)) !important; }
+  main { padding-bottom: calc(var(--dock-h) + 28px) !important; }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)) !important; }
   header.top { padding: 12px 14px 10px; }
   .subnav { padding: 0 12px 4px; }
 }
@@ -482,7 +496,7 @@ main { padding-top: 6px; }
 .confirm-bar .btn.ghost.danger { color: var(--bad); }
 .cb-go { min-width: 170px; height: 46px; font-size: 15px; }
 @media (max-width: 899px) {
-  .confirm-bar { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .confirm-bar { bottom: calc(var(--dock-h) + 10px); }
   .confirm-bar .btn { flex: 1; min-width: 0; }
   .confirm-bar .cb-hint { display: none; }
 }

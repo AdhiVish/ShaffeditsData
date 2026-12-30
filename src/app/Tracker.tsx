@@ -1,5 +1,5 @@
 // The tracker: checks sign-in, then shows the navigation (side rail on computers,
-// a three-line menu button that opens a side panel on phones), the page title bar and the current page.
+// a bottom bar with the main sections and a three-line menu button for all of them on phones), the page title bar and the current page.
 import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion/react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { go as goPage } from '../routes'
@@ -93,6 +93,28 @@ function NavItems({ kind, onPick }: { kind: 'rail' | 'drawer'; onPick: (t: Tab) 
         )
       })}
     </>
+  )
+}
+
+/** Sections in the phone bottom bar, in order; everything else is in the three-line menu. */
+const DOCK: Tab[] = ['overview', 'tasks', 'leads', 'clientList', 'proposals']
+
+/** Phone bottom bar. People only see the sections they can open. */
+function Dock({ onPick }: { onPick: (t: Tab) => void }) {
+  const { ui } = useStore()
+  const { list, badge, late } = useNav()
+  return (
+    <nav className="dock" aria-label="Main sections">
+      {list.filter((s) => DOCK.includes(s.tab)).map((s) => {
+        const on = ui.tab === s.tab || (s.tab === 'tasks' && ui.tab === 'content')
+        return (
+          <button key={s.tab} className={'dk' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={() => onPick(s.tab)}>
+            <span className="ni-ic">{s.icon}{!!badge[s.tab] && <span className={'ni-b' + (s.tab === 'tasks' && late ? ' bad' : '')}>{badge[s.tab]! > 99 ? '99+' : badge[s.tab]}</span>}</span>
+            <span>{s.label}</span>
+          </button>
+        )
+      })}
+    </nav>
   )
 }
 
@@ -321,6 +343,8 @@ function App() {
             {ui.tab !== 'proposals' && ui.tab !== 'documents' && <p className="note" style={{ marginTop: 14 }}>{cMode === 'local' ? 'Tasks and comments are shared with your team. Content is still saved in this browser only (run supabase/07_content.sql to share it).' : 'Tasks, comments, content and attendance are shared with your team.'}</p>}
           </main>
         </div>
+
+        <Dock onPick={pick} />
 
         <AnimatePresence>
           {drawer && (

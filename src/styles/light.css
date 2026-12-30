@@ -22,6 +22,8 @@
 [data-theme="light"] .ni:hover { color: var(--ink); }
 [data-theme="light"] .ni-b { box-shadow: 0 0 0 2px #fff; }
 [data-theme="light"] .drawer { background: #fff; border-color: var(--line); box-shadow: 18px 0 50px rgba(16, 20, 40, .18); }
+[data-theme="light"] .dock { background: #fff; border-color: var(--line); }
+[data-theme="light"] .dk.on { color: var(--blue); }
 [data-theme="light"] .drawer-bg { background: rgba(16, 20, 40, .35); }
 [data-theme="light"] header.top { background: linear-gradient(var(--page) 70%, rgba(238, 240, 245, 0)); }
 
