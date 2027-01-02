@@ -333,7 +333,7 @@ main.wide { max-width: 1640px; }
 .pg-hands img.wht { filter: brightness(0) invert(1); }
 .pg-hands em { font-style: normal; font-size: 16px; }
 .pg-hands .shake { width: 82px; height: 66px; display: grid; place-items: center; }
-.pg-hands .shake svg { width: 72px; height: 72px; }
+.pg-hands .shake img { width: 72px; height: 72px; max-height: none; }
 .pg-steps, .pg-splits { display: grid; grid-template-columns: 242px 222px 1fr; color: var(--pg-lime, #aeff00); }
 .pg-steps { margin-top: 64px; padding-bottom: 28px; border-bottom: 1px solid rgba(255, 255, 255, .7); }
 .pg-steps b, .pg-splits b { display: block; font-weight: 900; font-size: 52px; letter-spacing: -0.05em; line-height: 1; }
