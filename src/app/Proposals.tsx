@@ -1,16 +1,17 @@
 // Proposals (Founder and Developer): client proposals built from the Shaff Edits template.
 // The side panel holds every editable part; the preview beside it is the PDF, page by page.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import '../styles/proposals.css'
 import { SaveToDrive } from './Drive'
+import { nextCode, pdfName } from './docCode'
 import { toast } from './lib'
 import {
-  createProposal, deleteProposal, listProposals, logoFromFile, money, PAGE_MODES, PAGES, periodDate, saveProposal, SCOPE_NAMES, scopeKeys, SERVICES, storageMode, taglineFor, taglineIsAuto, template, unifiedPages, autoTagline,
+  createProposal, DEFAULT_LOOK, deleteProposal, listProposals, logoFromFile, money, PAGE_MODES, PAGES, periodDate, saveProposal, SCOPE_NAMES, scopeKeys, SERVICES, storageMode, taglineFor, taglineIsAuto, template, unifiedPages, autoTagline,
   autoStrategyIntro, autoStrategyTitle, autoCoreText, autoCoreWord, coreTextFor, coreTextIsAuto, coreWordFor, coreWordIsAuto, pillarsAreAuto, pillarsFor, strategyIntroFor, strategyIntroIsAuto, strategyTitleFor, strategyTitleIsAuto,
   newBlock, newCustomPage, uid,
-  type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type PageMode, type ProcessPage, type Proposal, type ProposalData, type ScopePage,
+  type Bg, type Block, type BlockType, type BrandBlock, type BrandItem, type CustomPage, type Item, type PageKey, type Plan, type PlanBlock, type PlanKey, type PageMode, type ProcessPage, type Proposal, type ProposalData, type ProposalLook, type ScopePage,
 } from './proposalData'
 import { useStore } from './store'
 import ClientLogo from './ClientLogo'
@@ -25,6 +26,10 @@ function nextPeriod(): [string, string] {
   const f = (x: Date) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0')
   return [f(from), f(to)]
 }
+const CODE = 'SE-PRO'
+const pdfTitle = (d: ProposalData) => pdfName('Proposal', d.client, d.ref, 'Client Name')
+/** The proposal's own colours, read by the page styles. */
+const lookVars = (d: ProposalData) => ({ '--pg-dark': d.look.dark, '--pg-lime': d.look.lime, '--pg-blue': d.look.blue }) as CSSProperties
 const ago = (s: string) => new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
 export default function Proposals() {
@@ -49,6 +54,7 @@ export default function Proposals() {
       <Editor
         key={p.id}
         p={p}
+        codes={list.filter((x) => x.id !== p.id).map((x) => x.data.ref)}
         onBack={() => open(null)}
         onSaved={(np) => setList((l) => (l || []).map((x) => (x.id === np.id ? np : x)))}
         onDeleted={() => { setList((l) => (l || []).filter((x) => x.id !== p.id)); open(null) }}
@@ -61,8 +67,11 @@ export default function Proposals() {
       let d: ProposalData
       if (from) d = { ...structuredClone(from.data), client: from.data.client ? from.data.client + ' (copy)' : '' }
       else { d = template(); [d.periodFrom, d.periodTo] = nextPeriod() }
+      // look again first: someone else may have used the next code since this page was opened
+      const now = await listProposals()
+      d.ref = nextCode(now.map((x) => x.data.ref), CODE)
       const p = await createProposal(d)
-      setList((l) => [p, ...(l || [])])
+      setList([p, ...now])
       open(p.id)
     } catch (e) { toast('Could not create it: ' + ((e as Error)?.message || 'try again.')) }
   }
@@ -94,6 +103,7 @@ export default function Proposals() {
             <div className="pp-card-b">
               <h3 className="lg-name">{p.client && <ClientLogo name={p.client} size={28} />}<span>{p.client || 'Untitled proposal'}</span></h3>
               <div className="sub">{p.data.periodFrom ? periodDate(p.data.periodFrom) + ' – ' + periodDate(p.data.periodTo) : 'No period set'}</div>
+              {p.data.ref && <div className="sub pp-ref">{p.data.ref}</div>}
               <div className="sub">Edited {ago(p.updated_at)}</div>
               <div className="pp-card-acts">
                 <button className="btn ghost pp-dup" onClick={(e) => { e.stopPropagation(); add(p) }}>Duplicate</button>
@@ -109,7 +119,7 @@ export default function Proposals() {
 
 // ---------------------------------------------------------------- editor
 
-function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => void; onSaved: (p: Proposal) => void; onDeleted: () => void }) {
+function Editor({ p, codes, onBack, onSaved, onDeleted }: { p: Proposal; codes: string[]; onBack: () => void; onSaved: (p: Proposal) => void; onDeleted: () => void }) {
   const [d, setD] = useState<ProposalData>(p.data)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -118,6 +128,16 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
   const pageRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
   const up = (patch: Partial<ProposalData>) => { setD((x) => ({ ...x, ...patch })); setDirty(true) }
+
+  /** Proposals made before the official codes get theirs the first time their PDF is saved. */
+  async function withCode(): Promise<ProposalData> {
+    if (d.ref.trim()) return d
+    const n = { ...d, ref: nextCode((await listProposals()).map((x) => x.data.ref), CODE) }
+    const at = await saveProposal(p.id, n)
+    setD((x) => ({ ...x, ref: n.ref }))
+    onSaved({ ...p, client: n.client, data: n, updated_at: at })
+    return n
+  }
 
   async function save() {
     if (saving) return
@@ -155,10 +175,12 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
     try { await deleteProposal(p.id); toast('Proposal deleted.'); onDeleted() } catch { toast('Could not delete it. Try again.') }
   }
 
-  function pdf() {
+  async function pdf() {
+    let named: ProposalData
+    try { named = await withCode() } catch (e) { toast('Could not give it a code: ' + ((e as Error)?.message || 'check your connection.')); return }
     setPrinting(true)
     const title = document.title
-    document.title = 'Shaff Edits Proposal' + (d.client ? ' - ' + d.client : '')
+    document.title = pdfTitle(named)
     // Let the print copy lay out (and fit its titles) before the print dialog opens.
     setTimeout(() => {
       const done = () => { document.title = title; setPrinting(false); window.removeEventListener('afterprint', done) }
@@ -192,15 +214,15 @@ function Editor({ p, onBack, onSaved, onDeleted }: { p: Proposal; onBack: () => 
         <div className="pp-bar-r">
           <button className={'btn ghost pp-del' + (delArm ? ' armed' : '')} onClick={remove}>{delArm ? 'Tap again to delete' : 'Delete'}</button>
           <button className="btn ghost" onClick={pdf} disabled={printing}>Download PDF</button>
-          <SaveToDrive client={d.client} name={'Shaff Edits Proposal' + (d.client ? ' - ' + d.client : '')} make={() => proposalPdf(d)} />
+          <SaveToDrive client={d.client} name={pdfTitle({ ...d, ref: d.ref || nextCode(codes, CODE) })} make={async () => proposalPdf(await withCode())} />
           <button className="btn" onClick={save} disabled={saving || !dirty}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
       <div className="pp-wrap">
-        <Side d={d} up={up} jump={jump} />
+        <Side d={d} up={up} jump={jump} codes={codes} />
         <Preview d={d} pageRefs={pageRefs} />
       </div>
-      {printing && createPortal(<div className="pp-print"><Doc d={d} /></div>, document.body)}
+      {printing && createPortal(<div className="pp-print" style={lookVars(d)}><Doc d={d} /></div>, document.body)}
     </div>
   )
 }
@@ -445,7 +467,35 @@ function Logos({ d, up }: { d: ProposalData; up: Up }) {
   )
 }
 
-function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => void }) {
+/** Shaff Edits side of the proposal: logo, name and colours. */
+function LookFields({ look, onChange }: { look: ProposalLook; onChange: (l: ProposalLook) => void }) {
+  const file = useRef<HTMLInputElement>(null)
+  const set = (p: Partial<ProposalLook>) => onChange({ ...look, ...p })
+  return (
+    <>
+      <p className="pp-h">Our logo</p>
+      <div className="pp-ourlogo" style={{ background: look.dark }}><img src={look.logo || LOGO_W} alt="Our logo" /></div>
+      <div className="pp-cacts">
+        <button type="button" className="btn ghost" onClick={() => file.current?.click()}>Upload logo</button>
+        {look.logo && <button type="button" className="btn ghost" onClick={() => set({ logo: '' })}>Use the Shaff Edits logo</button>}
+        <input ref={file} type="file" aria-label="Our logo file" accept="image/*" hidden onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = ''
+          if (f) try { set({ logo: await logoFromFile(f) }) } catch { toast('Could not read that image. Use a PNG or JPG.') }
+        }} />
+      </div>
+      <F label="Name at the top of every page" value={look.name} onChange={(v) => set({ name: v })} />
+      <p className="pp-h">Colours</p>
+      {([['dark', 'Dark pages and bars'], ['lime', 'Lime: pages, dots and highlights'], ['blue', 'Blue: closing page, dots and numbers']] as const).map(([k, l]) => (
+        <label key={k} className="pp-color"><input type="color" value={look[k]} onChange={(e) => set({ [k]: e.target.value })} /><span>{l}</span>
+          {look[k] !== DEFAULT_LOOK[k] && <button type="button" className="pp-link" onClick={(e) => { e.preventDefault(); set({ [k]: DEFAULT_LOOK[k] }) }}>Undo</button>}</label>
+      ))}
+    </>
+  )
+}
+
+function Side({ d, up, jump, codes }: { d: ProposalData; up: Up; jump: (k: string) => void; codes: string[] }) {
+  const twin = !!d.ref.trim() && codes.some((c) => (c || '').toLowerCase() === d.ref.trim().toLowerCase())
+  const free = nextCode(codes, CODE)
   const sp = { d, up, jump }
   const unified = unifiedPages(d)
   const list = (a: string[], i: number, v: string) => a.map((x, j) => (j === i ? v : x))
@@ -472,6 +522,9 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
       ))}
       <Sec title="Client & details" {...sp}>
         <F label="Client name" value={d.client} placeholder="e.g. Mr. Uzayr" onChange={(v) => up({ client: v })} />
+        <F label="Proposal code" value={d.ref} placeholder={free} onChange={(v) => up({ ref: v })} />
+        <p className="pp-note">{twin ? <b className="pp-over">Another proposal already has this code. </b> : 'Given automatically; you can type your own. It is on the cover and in the PDF’s file name. '}
+          {(twin || !d.ref) && <button type="button" className="pp-link" onClick={() => up({ ref: free })}>Use {free}</button>}</p>
         <div className="pp-two">
           <F label="Period from" type="date" value={d.periodFrom} onChange={(v) => up({ periodFrom: v })} />
           <F label="Period to" type="date" value={d.periodTo} onChange={(v) => up({ periodTo: v })} />
@@ -482,6 +535,9 @@ function Side({ d, up, jump }: { d: ProposalData; up: Up; jump: (k: string) => v
           <F label="Email" value={d.email} onChange={(v) => up({ email: v })} />
           <F label="Website" value={d.website} onChange={(v) => up({ website: v })} />
         </div>
+      </Sec>
+      <Sec title="Our logo & colours" {...sp}>
+        <LookFields look={d.look} onChange={(look) => up({ look })} />
       </Sec>
       <Sec k="cover" title="Cover" {...sp}>
         <F label="Title (each word on its own line)" value={d.coverTitle} onChange={(v) => up({ coverTitle: v })} />
@@ -681,7 +737,7 @@ function Preview({ d, pageRefs }: { d: ProposalData; pageRefs: React.MutableRefO
   const list = entries(d)
   const overSet = new Set(over.split(','))
   return (
-    <div className="pp-prev" ref={box}>
+    <div className="pp-prev" ref={box} style={lookVars(d)}>
       {!list.length && <p className="note">Every page is hidden. Switch one on in the side panel.</p>}
       {list.map((e, i) => (
         <div key={e.key} data-k={e.key} className="pp-slot" ref={(el) => { pageRefs.current[e.key] = el }} style={{ height: PAGE_H * scale + 22 }}>
@@ -698,6 +754,7 @@ async function proposalPdf(d: ProposalData): Promise<Blob> {
   const [{ default: html2canvas }, { pagesToPdf, PDF_PX }] = await Promise.all([import('html2canvas-pro'), import('../calendarPdf')])
   const host = document.createElement('div')
   host.className = 'pp-print pp-raster'
+  Object.entries(lookVars(d)).forEach(([k, v]) => host.style.setProperty(k, String(v)))
   document.body.appendChild(host)
   const root = createRoot(host)
   try {
@@ -762,7 +819,7 @@ const nn = (i: number) => String(i).padStart(2, '0')
 function Head({ d, n, header }: { d: ProposalData; n: number; header?: string }) {
   return (
     <>
-      <div className="pg-head"><span>Shaff Edits</span><span>{header ?? d.header}</span></div>
+      <div className="pg-head"><span>{d.look.name}</span><span>{header ?? d.header}</span></div>
       <div className="pg-sec">Section {nn(n)}</div>
     </>
   )
@@ -892,8 +949,8 @@ function Cover({ d }: { d: ProposalData }) {
       </Fit>
       <p className="pg-cover-s">{d.coverSub}</p>
       <div className="pg-foot">
-        <div><small>Prepared for</small><b>{d.client || '—'}</b></div>
-        <div className="mid"><small>Prepared by</small><img src={LOGO_W} alt="Shaff Edits" /></div>
+        <div><small>Prepared for</small><b>{d.client || '—'}</b>{d.ref && <small className="ref">{d.ref}</small>}</div>
+        <div className="mid"><small>Prepared by</small><img src={d.look.logo || LOGO_W} alt={d.look.name} /></div>
         <div className="r"><small>Period</small><b>{d.periodFrom ? periodDate(d.periodFrom) + ' – ' + periodDate(d.periodTo) : '—'}</b></div>
       </div>
     </section>
@@ -1224,7 +1281,7 @@ function Close({ d, n }: { d: ProposalData; n: number }) {
       <Head d={d} n={n} />
       <Fit max={150} dep={d.closeTitle1 + d.closeTitle2} className="pg-close-t"><span>{d.closeTitle1}</span><br /><span className="l">{d.closeTitle2}</span></Fit>
       <div className="pg-hands">
-        <span className="box"><img src={LOGO_W} alt="Shaff Edits" /></span>
+        <span className="box"><img src={d.look.logo || LOGO_W} alt={d.look.name} /></span>
         <span className="shake"><Shake /></span>
         {d.logos.map((s, i) => <span key={i} className="box"><img className="wht" src={s} alt="" /></span>)}
         {!d.logos.length && <span className="box"><em>{d.client || 'Client'}</em></span>}

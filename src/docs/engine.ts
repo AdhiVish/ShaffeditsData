@@ -9,6 +9,7 @@ import semibold from './fonts/DMSans-SemiBold.ttf?url'
 import bold from './fonts/DMSans-Bold.ttf?url'
 import serif from './fonts/Lora-SemiBold.ttf?url'
 import logoUrl from './assets/logo-white.png?url'
+import { FULL_ROWS, type SalRow } from './money'
 import { TOKEN, type Block, type Item, type Resolved, type Sig } from './model'
 
 export const LOGO_URL = logoUrl
@@ -28,8 +29,8 @@ const IND = 86.6
 const TOP = 127
 const BOTTOM = 772
 export const COL = {
-  ink: '#111111', black: '#000000', grey: '#6b6b76', label: '#8a8a94', blue: '#2641ff', lime: '#aeff00', rule: '#dcdce2',
-  row: '#e6e6eb', sec: '#f2f2f2', total: '#eeffc7', secText: '#55555f', foot: '#555555', hdrText: '#e6e6e6', hdrGrey: '#b5b5b5', white: '#ffffff',
+  ink: '#111111', black: '#000000', grey: '#6b6b76', label: '#8a8a94', lime: '#aeff00', rule: '#dcdce2',
+  row: '#e6e6eb', sec: '#f2f2f2', secText: '#55555f', white: '#ffffff',
 }
 
 // ---------------------------------------------------------------- fonts
@@ -100,11 +101,29 @@ export interface Page { ops: Op[] }
 export interface Company {
   email: string; website: string; phone: string; addr1: string; addr2: string
   regOffice: string; gstin: string
+  /** Company name in the footer and the small line under the logo. */
+  name: string; tagline: string
+  /** Logo picture (data URL); '' = the white Shaff Edits logo. logoSize: percent of the usual size. */
+  logo: string; logoSize: number
+  /** Colours, as #rrggbb. */
+  headBg: string; headText: string; headLabel: string; headTag: string; bar1: string; bar2: string
+  footBg: string; footLine: string; footName: string; footText: string; footPage: string; mark1: string; mark2: string
+  title: string; accent: string; tableHead: string; tableTotal: string
 }
+/** Company details and look; a document can change any part for itself (DocData.look). */
+export const LOOK_COLORS: Array<[string, Array<[keyof Company, string]>]> = [
+  ['Header colours', [['headBg', 'Background'], ['headText', 'Contact text'], ['headLabel', 'Contact labels'], ['headTag', 'Line under the logo'], ['bar1', 'Stripe, left'], ['bar2', 'Stripe, right']]],
+  ['Footer colours', [['footBg', 'Background'], ['footLine', 'Line'], ['footName', 'Company and document name'], ['footText', 'Small text'], ['footPage', 'Page number'], ['mark1', 'Mark, left'], ['mark2', 'Mark, right']]],
+  ['Page colours', [['title', 'Title'], ['accent', 'Labels, numbers and bullets'], ['tableHead', 'Table heading'], ['tableTotal', 'Table totals']]],
+]
 export const DEFAULT_COMPANY: Company = {
   email: 'hi@shaffedits.com', website: 'www.shaffedits.com', phone: '+91 88077 05502',
   addr1: 'Old No.22, New No.47, Second Floor,', addr2: 'S.P.S Second Street, Royapettah, Chennai, Tamil Nadu – 600014',
   regOffice: 'Registered office: Chennai, Tamil Nadu – 600014', gstin: 'GSTIN: 33FNDPM1032H1ZF',
+  name: 'SHAFF EDITS', tagline: 'CREATIVE AGENCY', logo: '', logoSize: 100,
+  headBg: '#000000', headText: '#e6e6e6', headLabel: '#aeff00', headTag: '#b5b5b5', bar1: '#aeff00', bar2: '#2641ff',
+  footBg: '#ffffff', footLine: '#000000', footName: '#000000', footText: '#555555', footPage: '#2641ff', mark1: '#aeff00', mark2: '#2641ff',
+  title: '#000000', accent: '#2641ff', tableHead: '#000000', tableTotal: '#eeffc7',
 }
 
 export interface LayoutInput {
@@ -117,7 +136,7 @@ export interface LayoutInput {
   /** Schedule rows typed by the user, by block index. */
 }
 
-interface Ctx { m: Measure; r: Resolved; sigs: LayoutInput['sigs'] }
+interface Ctx { m: Measure; r: Resolved; sigs: LayoutInput['sigs']; co: Company }
 
 // ---------------------------------------------------------------- rich text
 
@@ -263,7 +282,7 @@ function plain(ctx: Ctx, s: string, x: number, y: number, z: number, c: string, 
 // ---------------------------------------------------------------- blocks
 
 function sigCol(ctx: Ctx, s: Sig, x: number, lineW: number): Op[] {
-  const ops: Op[] = [spaced(ctx, s.label, x, 0, 6.4, COL.blue)]
+  const ops: Op[] = [spaced(ctx, s.label, x, 0, 6.4, ctx.co.accent)]
   const lineY = 36.8
   const img = ctx.sigs[s.who]
   if (img) ops.push({ k: 'i', x: x + 4, y: lineY - 34, w: Math.min(lineW - 8, 150), h: 32, src: img })
@@ -283,11 +302,11 @@ function sigCol(ctx: Ctx, s: Sig, x: number, lineW: number): Op[] {
 /** Height of a signature pair measured from the label baseline: label .. date line. */
 const SIG_H = 78
 
-function salaryRows(ctx: Ctx): Row[] {
+function salaryRows(ctx: Ctx, table: SalRow[]): Row[] {
   const c1 = L, c2 = 291.0, c3 = 414.7, rx2 = 402.8, rx3 = 526.6
   const rows: Row[] = []
   const head: Op[] = [
-    { k: 'r', x: c1, y: 0, w: R - c1, h: 24, fill: COL.black },
+    { k: 'r', x: c1, y: 0, w: R - c1, h: 24, fill: ctx.co.tableHead },
     { k: 'r', x: c2, y: 0, w: 0.6, h: 24, fill: '#3a3a3a' }, { k: 'r', x: c3, y: 0, w: 0.6, h: 24, fill: '#3a3a3a' },
     spaced(ctx, 'COMPONENT', 70.7, 13.6, 6.6, COL.white),
   ]
@@ -302,7 +321,7 @@ function salaryRows(ctx: Ctx): Row[] {
   const line = (label: string, m: string, y: string, total = false) => {
     const f: FontKey = total ? 'b' : 'r'
     const ops: Op[] = []
-    if (total) ops.push({ k: 'r', x: c1, y: 0, w: R - c1, h: 24, fill: COL.total })
+    if (total) ops.push({ k: 'r', x: c1, y: 0, w: R - c1, h: 24, fill: ctx.co.tableTotal })
     else ops.push({ k: 'r', x: c1, y: 23.25, w: R - c1, h: 0.75, fill: COL.row })
     ops.push(plain(ctx, label, 70.7, 15, 9, COL.ink, f))
     ops.push(...shift(m === '—' ? [plain(ctx, '—', 0, 0, 9, COL.ink, f)].map((o) => ({ ...o, x: rx2 + 3.5 - o.w })) : cell(m, rx2, f), 0, 15))
@@ -310,21 +329,11 @@ function salaryRows(ctx: Ctx): Row[] {
     rows.push({ h: 24, gap: 0, ops })
   }
   const pair = (k: string) => [`{sal_${k}_m}`, `{sal_${k}_y}`] as const
-  section('A · FIXED EARNINGS')
-  line('Basic salary (≥ 50% of total remuneration)', ...pair('basic'))
-  line('House rent allowance (HRA)', ...pair('hra'))
-  line('Special allowance', ...pair('special'))
-  line('Other allowances (e.g. internet / LTA)', ...pair('other'))
-  line('Gross salary (A)', ...pair('gross'), true)
-  section('B · EMPLOYER CONTRIBUTIONS')
-  line('Employer PF contribution (12% of PF wages)', ...pair('pf'))
-  line('Employer ESI contribution (if applicable)', ...pair('esi'))
-  line('Gratuity (4.81% of basic)', ...pair('gratuity'))
-  line('Group medical insurance premium', ...pair('medical'))
-  line('Total employer contributions (B)', ...pair('b'), true)
-  section('C · VARIABLE (IF APPLICABLE)')
-  line('Performance bonus / incentive (target)', '—', '{sal_bonus_y}')
-  line('Total annual CTC (A + B + C)', '—', '{sal_ctc_y}', true)
+  for (const [kind, a, b] of table) {
+    if (kind === 'sec') section(a)
+    // a bonus and the CTC are yearly amounts only
+    else line(b as string, a === 'bonus' || a === 'ctc' ? '—' : pair(a)[0], pair(a)[1], kind === 'tot')
+  }
   return rows
 }
 
@@ -334,9 +343,9 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
     case 'break': return [{ h: 0, ops: [], gap: 0, brk: true }]
     case 'head': {
       const md = b.size === 'md'
-      const ops: Op[] = [spaced(ctx, b.eyebrow, L, 8, 7, COL.blue, 'sb', 2.66)]
+      const ops: Op[] = [spaced(ctx, b.eyebrow, L, 8, 7, ctx.co.accent, 'sb', 2.66)]
       const tz = md ? 17 : 22
-      const title = paraBox(ctx, b.title, { x: L, w: W, z: tz, f: 'serif', c: COL.black, lh: tz * 1.2 })
+      const title = paraBox(ctx, b.title, { x: L, w: W, z: tz, f: 'serif', c: ctx.co.title, lh: tz * 1.2 })
       ops.push(...shift(title.ops, 0, md ? 31.2 : 35.7))
       const ty = (md ? 31.2 : 35.7) + (title.n - 1) * title.lh
       const sub = paraBox(ctx, b.sub, { x: L, w: W, z: 9, c: COL.grey, lh: 14 })
@@ -373,7 +382,7 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
     case 'clause': {
       const head: Row = {
         h: 15.2, gap: g(prev?.t === 'clause' ? 13.3 : 13.5), keep: true, room: 5,
-        ops: [plain(ctx, b.num, L, 10.9, 9.19, COL.blue, 'b'), ...paraBox(ctx, b.title, { x: IND, w: R - IND, z: 9.19, f: 'b', c: COL.black }).ops.map((o) => ({ ...o, y: o.y + 10.9 }))],
+        ops: [plain(ctx, b.num, L, 10.9, 9.19, ctx.co.accent, 'b'), ...paraBox(ctx, b.title, { x: IND, w: R - IND, z: 9.19, f: 'b', c: COL.black }).ops.map((o) => ({ ...o, y: o.y + 10.9 }))],
       }
       const rows: Row[] = [head]
       let last: Item['t'] | null = null
@@ -399,7 +408,7 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
             col.forEach((s, i) => {
               if (i) y += 3.75
               const pb = paraBox(ctx, s, { x: dx + 12.4, w: 201.8, z: 9, lh: 14.25 })
-              ops.push({ k: 'r', x: dx, y: y + 4.4, w: 4.5, h: 4.5, fill: COL.blue, round: true })
+              ops.push({ k: 'r', x: dx, y: y + 4.4, w: 4.5, h: 4.5, fill: ctx.co.accent, round: true })
               ops.push(...shift(pb.ops, 0, y + 10.2))
               y += pb.n * 14.25
             })
@@ -429,7 +438,7 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
       const h = pb.n * 15 + 18
       return [{ h, gap: g(8.5), ops: [{ k: 'r', x: 62, y: 0, w: 2, h, fill: COL.black }, ...shift(pb.ops, 0, 19.45)] }]
     }
-    case 'label': return [{ h: 12, gap: g(8), ops: [spaced(ctx, b.text, 74.1, 8, 7, COL.blue, 'sb', 2.66)] }]
+    case 'label': return [{ h: 12, gap: g(8), ops: [spaced(ctx, b.text, 74.1, 8, 7, ctx.co.accent, 'sb', 2.66)] }]
     case 'sigs': {
       if (!b.box) {
         const ops: Op[] = [...(b.left ? sigCol(ctx, b.left, L, 221.3) : []), ...(b.right ? sigCol(ctx, b.right, 317.4, 221.1) : [])]
@@ -442,7 +451,7 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
       if (b.left) ops.push(...shift(sigCol(ctx, b.left, bx, 203.3), 0, sy))
       if (b.right) ops.push(...shift(sigCol(ctx, b.right, 317.4, 203.3), 0, sy))
       const h = sy + SIG_H + 9.3
-      const title = spaced(ctx, b.box.title, 82.8, 2.4, 6.8, COL.blue, 'sb', 2.6)
+      const title = spaced(ctx, b.box.title, 82.8, 2.4, 6.8, ctx.co.accent, 'sb', 2.6)
       ops.unshift(
         { k: 'r', x: 62.6, y: 0, w: 538.1 - 62.6, h, stroke: COL.black, lw: 0.75 },
         { k: 'r', x: 77.2, y: -5.5, w: title.w + 11.2 - title.ls!, h: 11, fill: COL.white },
@@ -454,21 +463,21 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
       const ops: Op[] = []
       ;[b.lines.slice(0, 3), b.lines.slice(3, 6)].forEach((col, ci) => {
         const x = ci ? 317.4 : L
-        if (col[0]) ops.push(spaced(ctx, col[0], x, 8, 6.4, COL.blue))
+        if (col[0]) ops.push(spaced(ctx, col[0], x, 8, 6.4, ctx.co.accent))
         ops.push({ k: 'r', x, y: 45, w: 221.2, h: 0.75, fill: COL.black })
         col.slice(1).forEach((s, i) => ops.push(...shift(paraBox(ctx, s, { x, w: 221, z: 8.2, c: COL.grey }).ops, 0, 59.7 + i * 12)))
       })
       return [{ h: 74, gap: g(17.3), ops }]
     }
-    case 'salary': return salaryRows(ctx)
+    case 'salary': return salaryRows(ctx, b.rows || FULL_ROWS)
     case 'note': {
       const pb = paraBox(ctx, b.text, { x: 74.4, w: 531.4 - 74.4, z: 8.2, c: COL.grey, lh: 13.2 })
       const h = pb.n * 13.2 + 10
-      return [{ h, gap: g(9.8), ops: [{ k: 'r', x: L, y: 0, w: 2.2, h, fill: COL.blue }, ...shift(pb.ops, 0, 13.4)] }]
+      return [{ h, gap: g(9.8), ops: [{ k: 'r', x: L, y: 0, w: 2.2, h, fill: ctx.co.accent }, ...shift(pb.ops, 0, 13.4)] }]
     }
     case 'schedule': {
       const cx = [L, 117, 438]
-      const head: Op[] = [{ k: 'r', x: L, y: 0, w: W, h: 24, fill: COL.black },
+      const head: Op[] = [{ k: 'r', x: L, y: 0, w: W, h: 24, fill: ctx.co.tableHead },
         { k: 'r', x: 117, y: 0, w: 0.6, h: 24, fill: '#3a3a3a' }, { k: 'r', x: 438, y: 0, w: 0.6, h: 24, fill: '#3a3a3a' },
         ...b.cols.map((c, i) => spaced(ctx, c, cx[i] + 8.5, 15.8, 6.6, COL.white))]
       const rows: Row[] = [{ h: 24, gap: g(15.7), ops: head, keep: true }]
@@ -497,30 +506,33 @@ function blockRows(ctx: Ctx, b: Block, prev: Block | undefined): Row[] {
 // ---------------------------------------------------------------- page frame
 
 function frame(ctx: Ctx, co: Company, footer: string, n: number, total: number): Op[] {
+  const size = Math.min(1.5, Math.max(0.4, (Number(co.logoSize) || 100) / 100))
   const ops: Op[] = [
-    { k: 'r', x: 0, y: 0, w: PW, h: 87.8, fill: COL.black },
-    { k: 'i', x: L, y: 19.06, w: 100.0, h: 30.88, src: 'logo' },
-    spaced(ctx, 'CREATIVE AGENCY', L, 57.8, 6.2, COL.hdrGrey, 'r', 2.12),
-    { k: 'r', x: 0, y: 87.8, w: 297.8, h: 4.4, fill: COL.lime },
-    { k: 'r', x: 297.8, y: 87.8, w: PW - 297.8, h: 4.4, fill: COL.blue },
+    { k: 'r', x: 0, y: 0, w: PW, h: 87.8, fill: co.headBg },
+    // the logo stands on the line under it; an uploaded one may be wider than the Shaff Edits logo
+    { k: 'i', x: L, y: 49.94 - 30.88 * size, w: (co.logo ? 170 : 100) * size, h: 30.88 * size, src: co.logo || 'logo' },
+    { k: 'r', x: 0, y: 87.8, w: 297.8, h: 4.4, fill: co.bar1 },
+    { k: 'r', x: 297.8, y: 87.8, w: PW - 297.8, h: 4.4, fill: co.bar2 },
   ]
+  if (co.tagline.trim()) ops.push(spaced(ctx, co.tagline, L, 57.8, 6.2, co.headTag, 'r', 2.12))
   const contact: Array<[string, string, number]> = [['EMAIL', co.email, 24], ['WEBSITE', co.website, 35.5], ['PHONE / WHATSAPP', co.phone, 47], ['ADDRESS', co.addr1, 58.5], ['', co.addr2, 70]]
   for (const [lab, val, y] of contact) {
-    if (!val && !lab) continue
-    const v = plain(ctx, val, 0, y, 7.4, COL.hdrText); v.x = 538.6 - v.w; ops.push(v)
-    if (lab) { const l = spaced(ctx, lab, 0, y, 6.4, COL.lime, 'b', 1.16); l.x = v.x - 4 - l.w + l.ls!; ops.push(l) }
+    if (!val) continue
+    const v = plain(ctx, val, 0, y, 7.4, co.headText); v.x = 538.6 - v.w; ops.push(v)
+    if (lab) { const l = spaced(ctx, lab, 0, y, 6.4, co.headLabel, 'b', 1.16); l.x = v.x - 4 - l.w + l.ls!; ops.push(l) }
   }
+  if (co.footBg.toLowerCase() !== '#ffffff') ops.push({ k: 'r', x: 0, y: 776, w: PW, h: PH - 776, fill: co.footBg })
   ops.push(
-    { k: 'r', x: L, y: 782.2, w: W, h: 0.8, fill: COL.black },
-    { k: 'r', x: L, y: 780.8, w: 25.6, h: 3.7, fill: COL.lime },
-    { k: 'r', x: 87.8, y: 780.8, w: 25.4, h: 3.7, fill: COL.blue },
-    plain(ctx, 'SHAFF EDITS', 62.4, 794.5, 6.6, COL.black, 'b'),
-    plain(ctx, co.regOffice, 62.4, 803.6, 6.6, COL.foot),
-    plain(ctx, co.gstin, 62.4, 812.7, 6.6, COL.foot),
+    { k: 'r', x: L, y: 782.2, w: W, h: 0.8, fill: co.footLine },
+    { k: 'r', x: L, y: 780.8, w: 25.6, h: 3.7, fill: co.mark1 },
+    { k: 'r', x: 87.8, y: 780.8, w: 25.4, h: 3.7, fill: co.mark2 },
+    plain(ctx, co.name, 62.4, 794.5, 6.6, co.footName, 'b'),
+    plain(ctx, co.regOffice, 62.4, 803.6, 6.6, co.footText),
+    plain(ctx, co.gstin, 62.4, 812.7, 6.6, co.footText),
   )
   const pad2 = (x: number) => String(x).padStart(2, '0')
-  const fl = plain(ctx, footer, 0, 797.7, 6.6, COL.black, 'm'); fl.x = 538.3 - fl.w
-  const pg = plain(ctx, `Page ${pad2(n)} / ${pad2(total)}`, 0, 806.2, 6.6, COL.blue); pg.x = 538.3 - pg.w
+  const fl = plain(ctx, footer, 0, 797.7, 6.6, co.footName, 'm'); fl.x = 538.3 - fl.w
+  const pg = plain(ctx, `Page ${pad2(n)} / ${pad2(total)}`, 0, 806.2, 6.6, co.footPage); pg.x = 538.3 - pg.w
   ops.push(fl, pg)
   return ops
 }
@@ -528,7 +540,7 @@ function frame(ctx: Ctx, co: Company, footer: string, n: number, total: number):
 // ---------------------------------------------------------------- layout
 
 export function layout(fonts: Fonts, inp: LayoutInput): Page[] {
-  const ctx: Ctx = { m: makeMeasure(fonts), r: inp.r, sigs: inp.sigs }
+  const ctx: Ctx = { m: makeMeasure(fonts), r: inp.r, sigs: inp.sigs, co: inp.company }
   const rows: Row[] = []
   inp.blocks.forEach((b, i) => rows.push(...blockRows(ctx, b, inp.blocks[i - 1])))
 
@@ -551,5 +563,5 @@ export function layout(fonts: Fonts, inp: LayoutInput): Page[] {
     atTop = false
   }
   if (pages.length > 1 && !pages[pages.length - 1].length) pages.pop()
-  return pages.map((ops, i) => ({ ops: [...frame(ctx, inp.company, inp.footer, i + 1, pages.length), ...ops] }))
+  return pages.map((ops, i) => ({ ops: [...frame(ctx, inp.company, inp.footer, i + 1, pages.length), ...ops].filter((o) => o.k !== 't' || o.s !== '') }))
 }

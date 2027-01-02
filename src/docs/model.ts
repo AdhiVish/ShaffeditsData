@@ -7,7 +7,7 @@
 //   {key:dmy}            dates as DD/MM/YYYY instead of "19 December 2026"
 // A document keeps its own copy of the blocks, so editing a saved document's wording never changes the template.
 
-import { autoSalary, blankSalary, grossA, inr, rupeesWords, totalB, totalCTC, type Salary } from './money'
+import { autoSalary, blankSalary, grossA, inr, rupeesWords, totalB, totalCTC, type SalRow, type Salary } from './money'
 
 export type Gap = number
 
@@ -39,7 +39,8 @@ export type Block =
   | { t: 'label'; text: string; gap?: Gap }
   | { t: 'sigs'; left: Sig | null; right: Sig | null; box?: { title: string; text: string }; gap?: Gap }
   | { t: 'witness'; lines: string[]; gap?: Gap }
-  | { t: 'salary'; gap?: Gap }
+  /** rows: this table's own lines; without them it is the full table of older documents. */
+  | { t: 'salary'; rows?: SalRow[]; gap?: Gap }
   | { t: 'note'; text: string; gap?: Gap }
   | { t: 'schedule'; cols: [string, string, string]; rows: Array<[string, string]>; gap?: Gap }
   | { t: 'simplesig'; name: string; title: string; gap?: Gap }
@@ -118,6 +119,9 @@ export const FIELDS: FieldDef[] = [
   F('leave_cl', 'Casual leave (days)', 'Employment details', '__', { type: 'number' }),
   F('leave_sl', 'Sick leave (days)', 'Employment details', '__', { type: 'number' }),
   F('holidays', 'Paid holidays (days)', 'Employment details', '__', { type: 'number' }),
+  F('resign_date', 'Resignation dated', 'Employment details', 'Resignation Date', { type: 'date' }),
+  F('last_day', 'Last working day', 'Employment details', 'Last Working Day', { type: 'date' }),
+  F('duties', 'Main responsibilities', 'Employment details', 'main responsibilities, e.g. video editing, motion graphics', { type: 'textarea', hint: 'e.g. video editing, motion graphics' }),
   F('from_date', 'Employed from', 'Employment details', 'DD Month YYYY', { type: 'date' }),
   F('to_date', 'Employed to', 'Employment details', 'DD Month YYYY', { type: 'date' }),
   F('monthly_salary', 'Monthly salary (₹)', 'Salary', '00,000', { type: 'money' }),
@@ -125,6 +129,7 @@ export const FIELDS: FieldDef[] = [
   F('ctc', 'Annual CTC (₹)', 'Salary', '00,00,000', { type: 'money', help: 'Printed in the letter and used by "Auto-fill structure from CTC".' }),
   F('ctc_words', 'CTC in words', 'Salary', 'Rupees ___ only', { auto: true, help: 'Written out from the CTC unless you type something here.' }),
 
+  F('ref_code', 'Document code', 'Document information', 'SE-XXX-YYYY-001', { hint: 'SE-XXX-YYYY-001' }),
   F('ref_year', 'Reference year', 'Document information', 'YYYY', { type: 'number' }),
   F('ref_fy', 'Reference year (YY-YY)', 'Document information', 'YY-YY', { hint: '26-27' }),
   F('ref_no', 'Reference number', 'Document information', '###', { hint: '001' }),

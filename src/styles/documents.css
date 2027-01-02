@@ -88,6 +88,25 @@
 .dz-pad .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .dz-pad .btn.ghost { color: var(--ink); border-color: #c9ccd6; }
 
+/* design: logo, colours, header and footer text */
+.dz-look { display: grid; gap: 14px; }
+.dz-logo { border-style: solid; }
+.dz-range { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); }
+.dz-range input { flex: 1; min-width: 0; padding: 0 !important; accent-color: var(--blue); }
+.dz-range b { min-width: 40px; text-align: right; color: var(--ink); }
+.dz-color { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; }
+.dz-color label { flex: 1; min-width: 0; color: var(--ink); display: block; }
+.dz-color input[type="color"] { flex: none; width: 38px !important; height: 32px; padding: 2px !important; border: 1px solid var(--line) !important; border-radius: 9px; background: #fff; cursor: pointer; }
+.dz-color button { border: 0; background: none; color: var(--blue); font: 600 12px var(--body); cursor: pointer; padding: 6px 2px; }
+.dz-settings .dz-look input:not([type="color"]):not([type="range"]) { width: 100%; }
+.dz-settings .dz-group { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.dz-codebox { grid-column: 1 / -1; display: grid; gap: 4px; justify-items: start; }
+.dz-codebox .dz-field { width: 100%; }
+.dz-codebox small { font-size: 11.5px; color: var(--muted); }
+.dz-codebox small.dz-warn { color: var(--bad); }
+.dz-adds { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.dz-kvx { grid-template-columns: 1fr 1.4fr 28px; }
+
 /* ---------------- editor ---------------- */
 .dz-ed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .dz-wrap > * { min-width: 0; }

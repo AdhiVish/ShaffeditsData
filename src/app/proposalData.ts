@@ -517,8 +517,15 @@ export function scopeKeys(d: ProposalData): ScopeKey[] {
   return out
 }
 
+/** The agency's own logo, name and the three brand colours on the proposal. logo '' = the white Shaff Edits logo. */
+export interface ProposalLook { logo: string; name: string; dark: string; lime: string; blue: string }
+export const DEFAULT_LOOK: ProposalLook = { logo: '', name: 'Shaff Edits', dark: '#000000', lime: '#aeff00', blue: '#2641ff' }
+
 export interface ProposalData {
   client: string
+  /** Official code, SE-PRO-2027-001; '' on proposals made before codes, until the PDF is saved. */
+  ref: string
+  look: ProposalLook
   periodFrom: string
   periodTo: string
   coverTitle: string
@@ -585,6 +592,8 @@ const items = (a: Array<[string, string]>): Item[] => a.map(([title, text]) => (
 export function template(): ProposalData {
   return {
     client: '',
+    ref: '',
+    look: { ...DEFAULT_LOOK },
     periodFrom: '',
     periodTo: '',
     coverTitle: 'Monthly Proposal',
@@ -865,6 +874,7 @@ export function withDefaults(d: Partial<ProposalData>): ProposalData {
   const t = template()
   return {
     ...t, ...d,
+    look: { ...t.look, ...d.look },
     content: fixContent({ ...t.content, ...d.content }), smm: { ...t.smm, ...d.smm }, combo: { ...t.combo, ...d.combo }, ads: { ...t.ads, ...d.ads }, seo: { ...t.seo, ...d.seo },
     gads: { ...t.gads, ...d.gads }, web: { ...t.web, ...d.web }, brand: { ...t.brand, ...d.brand },
     custom: Array.isArray(d.custom) ? d.custom : [],

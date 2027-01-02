@@ -12,6 +12,10 @@ export interface DocData {
   salary: Salary
   /** Signature images as PNG data URLs. company = this document's own (else the one in Settings). */
   sigs: { company?: string; employee?: string }
+  /** This document's own header, footer, colours and logo, over the ones in Settings. */
+  look?: Partial<Company>
+  /** This document's own name in the footer, over the template's. */
+  footer?: string
 }
 
 export interface HrDoc {
@@ -59,10 +63,13 @@ const missingTable = (e: unknown) => {
   const x = e as { code?: string; message?: string } | null
   return !!x && (x.code === '42P01' || x.code === 'PGRST205' || /relation .* does not exist|could not find the table/i.test(x.message || ''))
 }
+/** The database only takes the document types it knows; new ones arrive with 44_official_documents.sql. */
+const saveError = (e: { code?: string; message?: string }) =>
+  (e.code === '23514' && /template/.test(e.message || '') ? new Error('run supabase/44_official_documents.sql in Supabase first, then try again.') : e)
 const COLS = 'id, template, title, employee, designation, reference, data, created_at, updated_at'
 const fix = (d: Row): Row => {
   const x: Partial<DocData> = d.data || {}
-  return { ...d, data: { values: x.values || {}, blocks: x.blocks || [], salary: x.salary || blankSalary(), sigs: x.sigs || {} } }
+  return { ...d, data: { values: x.values || {}, blocks: x.blocks || [], salary: x.salary || blankSalary(), sigs: x.sigs || {}, ...(x.look ? { look: x.look } : {}), ...(x.footer !== undefined ? { footer: x.footer } : {}) } }
 }
 
 let settingsRow: Row | null = null
@@ -90,7 +97,7 @@ export async function addDoc(f: DocFields): Promise<HrDoc> {
     return d
   }
   const r = await sb.from('hr_documents').insert(f).select(COLS).single()
-  if (r.error) throw r.error
+  if (r.error) throw saveError(r.error)
   return fix(r.data as unknown as Row)
 }
 

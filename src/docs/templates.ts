@@ -1,22 +1,24 @@
-// The Shaff Edits HR documents. The first five are block by block, word for word from the original PDFs
-// (C:\Work\my pics\01–05_Shaff_Edits_*.pdf). Placeholders in square brackets became {fields}.
+// The official Shaff Edits documents, block by block and word for word from the final PDFs in Google Drive > 04_Docs
+// (Offer, Appointment, NDA, Internship Completion, Experience and Relieving letters, 1 January 2027).
+// Placeholders in square brackets became {fields}. Documents saved earlier keep their own wording and reference.
 import type { Block, Sig, Values } from './model'
+import { SHORT_ROWS } from './money'
 
-export type TemplateId = 'offer' | 'appointment' | 'agreement' | 'nda' | 'confirmation' | 'internship'
+export type TemplateId = 'offer' | 'appointment' | 'agreement' | 'nda' | 'confirmation' | 'internship' | 'experience' | 'relieving'
 
 export interface Template {
   id: TemplateId
-  /** "DOC 01" on the dashboard card. */
+  /** Start of its codes, e.g. SE-OFR for SE-OFR-2027-001. */
   code: string
   name: string
   blurb: string
   /** Footer label, top right of every page's footer. */
   footer: string
-  /** For file names: Shaff_Edits_<file>_<Employee>.pdf */
+  /** For file names: <file>-<Employee Name>-<code>.pdf */
   file: string
-  /** Reference prefix, used to suggest the next number. */
-  refPrefix: string
-  group: 'offer' | 'appointment' | 'internship' | 'other'
+  group: 'offer' | 'appointment' | 'internship' | 'leaving' | 'other'
+  /** No longer offered for new documents; saved ones still open and download. */
+  retired?: boolean
   blocks: Block[]
   /** Values filled in when a new document is made from this template. */
   defaults: Values
@@ -28,7 +30,7 @@ const company = (date = 'Date: {sign_date:dmy}'): Sig => ({
 const employee = (label = 'EMPLOYEE', ph = 'Employee Full Name'): Sig => ({
   label, who: 'employee', name: `{name|${ph}}`, line2: 'Signature', date: 'Date: {accept_date:dmy}',
 })
-const meta = (prefix: string): Block => ({ t: 'meta', ref: `${prefix}{ref_year}/{ref_no}`, date: '{doc_date}', cls: 'Private & Confidential' })
+const meta = (cls = 'Private & Confidential'): Block => ({ t: 'meta', ref: '{ref_code}', date: '{doc_date}', cls })
 const toBlock = (ph: string): Block => ({ t: 'lines', lines: ['To,', `{name|${ph}}`, '{address1}', '{city_line}', '{email}  ·  {mobile}'] })
 const witnesses: Block = {
   t: 'witness', lines: ['WITNESS 1', 'Name: ______________________', 'Address: ____________________',
@@ -38,12 +40,12 @@ const witnesses: Block = {
 // ---------------------------------------------------------------- 01 Offer letter
 
 const offer: Template = {
-  id: 'offer', code: 'DOC 01', name: 'Offer Letter', blurb: 'Offer of employment', footer: 'OFFER LETTER', file: 'Offer_Letter',
-  refPrefix: 'SE/HR/OL/', group: 'offer',
-  defaults: { emp_type: 'Full-time, permanent (subject to probation)', probation: '6', notice_prob: '15', notice_conf: '60', work_days: 'Monday – Friday', work_hours: '10:00 am – 7:00 pm' },
+  id: 'offer', code: 'SE-OFR', name: 'Offer Letter', blurb: 'Offer of employment', footer: 'OFFER LETTER', file: 'Offer Letter',
+  group: 'offer',
+  defaults: { emp_type: 'Full-time, permanent (subject to probation)', probation: '4', probation_ext: '3', notice_prob: '15', work_days: 'Monday – Saturday', work_hours: '9:00 am – 6:00 pm' },
   blocks: [
-    { t: 'head', eyebrow: 'DOCUMENT 01 · OFFER OF EMPLOYMENT', title: 'Welcome to the edit.', sub: 'An offer to join Shaff Edits as a full-time member of the team.' },
-    meta('SE/HR/OL/'),
+    { t: 'head', eyebrow: 'OFFER OF EMPLOYMENT', title: 'Offer Letter', sub: 'Welcome to Shaff Edits. An offer to join our team full-time.' },
+    meta(),
     toBlock('Candidate Full Name'),
     { t: 'p', bold: true, left: true, text: 'Subject: Offer of Employment for the position of {designation}' },
     { t: 'p', left: true, text: 'Dear {first_name},' },
@@ -51,20 +53,19 @@ const offer: Template = {
     {
       t: 'kv', rows: [
         ['Designation', '{designation|Designation, e.g. Senior Video Editor}'],
-        ['Department / Team', '{department|e.g. Post-Production}'],
         ['Reporting to', '{manager}'],
         ['Employment type', '{emp_type}'],
         ['Place of work', '{work_place}  ·  {work_mode}'],
         ['Date of joining', 'On or before {doj|DD Month YYYY}'],
         ['Annual Cost to Company (CTC)', '₹ {ctc} ({ctc_words}) per annum. Detailed salary structure will be shared in your Appointment Letter.'],
-        ['Probation period', '{probation} months from the date of joining'],
-        ['Notice period', '{notice_prob} days during probation; {notice_conf} days after confirmation'],
+        ['Probation period', '{probation} months from joining; may be extended once by up to {probation_ext} months'],
+        ['Notice period', '{notice_prob} days in probation (up to 6 months); one month after that'],
         ['Working days & hours', '{work_days}, {work_hours}, including a one-hour break'],
       ],
     },
     {
       t: 'clause', num: '—', title: 'Conditions of this offer', body: [
-        { t: 'p', text: 'This offer is conditional on (a) satisfactory verification of your identity, educational qualifications and previous employment, (b) a satisfactory background and reference check, and (c) your signing, on or before your date of joining, the Company’s Letter of Appointment, Employment Agreement and Non-Disclosure Agreement. If any information you have provided is found to be false or incomplete, the Company may withdraw this offer or, if you have already joined, end your employment.' },
+        { t: 'p', text: 'This offer is conditional on (a) satisfactory verification of your identity, educational qualifications and previous employment, (b) a satisfactory background and reference check, and (c) your signing, on or before your date of joining, the Company’s Appointment Letter, Employment Agreement and Non-Disclosure Agreement. If any information you have provided is found to be false or incomplete, the Company may withdraw this offer or, if you have already joined, end your employment.' },
         { t: 'p', text: 'Please confirm that you are not bound by any agreement with a previous employer or other party that would stop you from joining or performing this role.' },
       ],
     },
@@ -75,7 +76,7 @@ const offer: Template = {
             'PAN card and Aadhaar card (original + copy)', 'Address proof (current and permanent)', 'Educational certificates and mark sheets',
             'Relieving and experience letters from previous employer(s)', 'Last three months’ payslips',
             'Form 16 / Form 12B from previous employer (current financial year)', 'UAN (EPF Universal Account Number), if any',
-            'Cancelled cheque or bank statement for salary credit', 'Two recent passport-size photographs', 'Emergency contact details',
+            'Bank statement for salary credit', 'Two recent passport-size photographs', 'Emergency contact details',
           ],
         },
       ],
@@ -97,17 +98,17 @@ const offer: Template = {
 // ---------------------------------------------------------------- 02 Letter of appointment
 
 const appointment: Template = {
-  id: 'appointment', code: 'DOC 02', name: 'Letter of Appointment', blurb: 'Terms of employment with Annexure A', footer: 'APPOINTMENT LETTER', file: 'Appointment_Letter',
-  refPrefix: 'SE/HR/AL/', group: 'appointment',
-  defaults: { probation: '6', probation_ext: '3', notice_prob: '15', notice_conf: '60', work_days: 'Monday to Friday', work_hours: '10:00 am to 7:00 pm', pay_day: '7th' },
+  id: 'appointment', code: 'SE-APT', name: 'Appointment Letter', blurb: 'Terms of employment with Annexure A', footer: 'APPOINTMENT LETTER', file: 'Appointment Letter',
+  group: 'appointment',
+  defaults: { probation: '4', probation_ext: '3', notice_prob: '15', work_days: 'Monday to Saturday', work_hours: '9:00 am to 6:00 pm', pay_day: '7th' },
   blocks: [
-    { t: 'head', eyebrow: 'DOCUMENT 02 · LETTER OF APPOINTMENT', title: 'Letter of Appointment', sub: 'Terms and conditions of your full-time employment with Shaff Edits.' },
-    meta('SE/HR/AL/'),
+    { t: 'head', eyebrow: 'APPOINTMENT', title: 'Appointment Letter', sub: 'Terms and conditions of your full-time employment with Shaff Edits.' },
+    meta(),
     toBlock('Employee Full Name'),
     { t: 'p', bold: true, left: true, text: 'Subject: Appointment as {designation}' },
     { t: 'p', left: true, text: 'Dear {first_name},' },
     { t: 'clause', num: '01', title: 'Appointment and commencement', body: [
-      { t: 'p', text: 'Further to our offer letter dated {offer_date} and your acceptance of it, we are pleased to appoint you as {designation} in the {department} team of Shaff Edits (“the Company”) with effect from {doj} (“Date of Joining”), on the terms and conditions set out in this letter.' },
+      { t: 'p', text: 'Further to our offer letter dated {offer_date} and your acceptance of it, we are pleased to appoint you as {designation} at Shaff Edits (“the Company”) with effect from {doj} (“Date of Joining”), on the terms and conditions set out in this letter.' },
     ] },
     { t: 'clause', num: '02', title: 'Role and responsibilities', body: [
       { t: 'p', text: 'You will report to {manager} or any other person the Company nominates. Your main responsibilities are described in the job description shared with you. The Company may reasonably change your responsibilities, team or reporting line in line with business needs, your skills and your experience. Any such change will not reduce your remuneration.' },
@@ -119,68 +120,60 @@ const appointment: Template = {
       { t: 'p', text: 'You will be on probation for {probation} months from the Date of Joining. The Company may extend probation once, by up to {probation_ext} further months, by giving you written notice before the probation ends. Your employment will be confirmed only by a written letter from the Company after a satisfactory review of your performance and conduct. Until you receive that letter, you remain on probation.' },
     ] },
     { t: 'clause', num: '05', title: 'Remuneration', body: [
-      { t: 'p', text: 'Your total annual Cost to Company (“CTC”) will be ₹ {ctc} ({ctc_words}). The breakdown is set out in Annexure A. Your salary has been structured in line with the Code on Wages, 2019, so that your “wages” (basic pay, dearness allowance and retaining allowance, if any) make up at least 50% of your total remuneration.' },
-      { t: 'p', text: 'Your salary will be paid monthly, in arrears, by bank transfer on or before the {pay_day} day of the following month. Income tax (TDS), your provident fund contribution, professional tax and any other statutory deductions will be deducted at source. Your remuneration will be reviewed periodically. Any increase is at the Company’s discretion and depends on your performance and the Company’s performance. Your remuneration is personal and confidential, and you must not discuss it with colleagues.' },
+      { t: 'p', text: 'Your total annual Cost to Company (“CTC”) will be ₹ {ctc} ({ctc_words}). The breakdown is set out in Annexure A.' },
+      { t: 'p', text: 'Your salary will be paid monthly, in arrears, by bank transfer on or before the {pay_day} day of the following month. Your remuneration will be reviewed periodically. Any increase is at the Company’s discretion and depends on your performance and the Company’s performance. Your remuneration is personal and confidential, and you must not discuss it with colleagues.' },
     ] },
-    { t: 'clause', num: '06', title: 'Statutory benefits', body: [
-      { t: 'p', text: 'Under the Code on Social Security, 2020 and the schemes made under it, you will be entitled to the following, as long as you meet the eligibility conditions in force at the time:' },
-      { t: 'list', items: [
-        'Provident fund and pension: both you and the Company will contribute under the Employees’ Provident Fund and Employees’ Pension Schemes.',
-        'Employees’ State Insurance (ESI), if your wages fall within the applicable ceiling.',
-        'Gratuity, as provided by law.',
-        'Statutory bonus under the Code on Wages, 2019, where applicable.',
-      ] },
-      { t: 'p', text: 'You may also be eligible for {benefits} under Company policy. The Company may revise such policies from time to time.' },
-    ] },
-    { t: 'clause', num: '07', title: 'Working hours', body: [
+    { t: 'clause', num: '06', title: 'Working hours', body: [
       { t: 'p', text: 'Normal working hours are {work_hours}, {work_days}, including a one-hour break. Creative work often runs to deadlines, shoots and client launches, so you may sometimes be asked to work beyond normal hours or on a non-working day. Any such work will be compensated, or given as time off in lieu, in line with Company policy and applicable law. The Company will not require working hours beyond the limits set by law.' },
     ] },
-    { t: 'clause', num: '08', title: 'Leave and holidays', body: [
-      { t: 'p', text: 'You are entitled to paid leave and holidays under the Company’s Leave Policy, which currently provides {leave_el} days of earned/privilege leave, {leave_cl} days of casual leave, {leave_sl} days of sick leave and {holidays} paid holidays each calendar year. Your leave entitlement will never be less than the statutory minimum that applies to you. Maternity, paternity (if provided by policy) and other special leave will be granted as provided by law and Company policy.' },
+    { t: 'clause', num: '07', title: 'Leave and holidays', body: [
+      { t: 'p', text: 'You are entitled to paid leave and holidays under the Company’s Leave Policy, which currently provides {leave_el} days of earned/privilege leave, {leave_cl} days of casual leave and {leave_sl} days of sick leave each calendar year.' },
+      { t: 'p', text: 'If you use up your paid leave and take further leave, that leave will be treated as loss of pay (LOP), and your salary will be reduced in proportion to the days of absence.' },
     ] },
-    { t: 'clause', num: '09', title: 'Company policies and conduct', body: [
+    { t: 'clause', num: '08', title: 'Company policies and conduct', body: [
       { t: 'p', text: 'You will follow all Company policies as amended from time to time. These include the Code of Conduct, Prevention of Sexual Harassment (POSH) Policy, IT & Information Security Policy, Social Media Policy, Leave Policy and Travel Policy. The Company has zero tolerance for harassment, discrimination or misconduct of any kind.' },
     ] },
-    { t: 'clause', num: '10', title: 'Employment Agreement and NDA', body: [
+    { t: 'clause', num: '09', title: 'Employment Agreement and NDA', body: [
       { t: 'p', text: 'This appointment is subject to your signing the Company’s Employment Agreement and Non-Disclosure Agreement on or before the Date of Joining. Those documents, together with this letter and its annexure, form your complete terms of employment. They include important terms on confidentiality, ownership of creative work, portfolio use and non-solicitation.' },
     ] },
-    { t: 'clause', num: '11', title: 'Termination of employment', body: [
+    { t: 'break' },
+    { t: 'clause', num: '10', title: 'Termination of employment', body: [
       { t: 'list', items: [
-        'During probation: either party may end the employment by giving {notice_prob} days’ written notice, or the Company may pay salary in place of notice.',
-        'After confirmation: either party may end the employment by giving {notice_conf} days’ written notice, or the Company may pay salary in place of notice. The Company may, at its discretion, agree to waive or reduce your notice period, or adjust it against your available earned leave.',
-        'For cause: the Company may end your employment without notice or payment in place of notice for serious misconduct. Examples include fraud, dishonesty, a breach of confidentiality, harassment, wilful disobedience, unauthorised absence for more than eight consecutive days, or misrepresentation of your credentials. Before doing so, the Company will follow a fair process as required by applicable law.',
+        'During probation (up to 6 months of service): either party may end the employment by giving {notice_prob} days’ written notice.',
+        'After 6 months of service or confirmation, whichever is earlier: either party may end the employment by giving one month’s written notice. The Company may agree to a shorter notice period if you request it.',
+        'For cause: the Company may end your employment without notice for serious misconduct. Examples include fraud, dishonesty, a breach of confidentiality, harassment, wilful disobedience, unauthorised absence for more than eight consecutive days, or misrepresentation of your credentials. Before doing so, the Company will follow a fair process as required by applicable law.',
         'During any notice period, the Company may ask you to complete a handover, stop working on particular clients, or stay away from work while continuing to receive your salary.',
       ] },
     ] },
-    { t: 'clause', num: '12', title: 'Full and final settlement', body: [
+    { t: 'clause', num: '11', title: 'Full and final settlement', body: [
       { t: 'p', text: 'When your employment ends, you must return all Company property, devices, files, access cards and credentials, and complete a proper handover. Your full and final settlement will be paid within the time required by the Code on Wages, 2019 (currently two working days from your last working day). A relieving letter and experience letter will be issued after handover is complete.' },
     ] },
-    { t: 'clause', num: '13', title: 'Declarations', body: [
-      { t: 'p', text: 'Your appointment is based on the information and documents you have given us. If any of it is later found to be false, misleading or incomplete, the Company may end your employment under Clause 11(c). You must inform HR in writing within seven days of any change in your address, contact details, marital status or nominee details.' },
+    { t: 'clause', num: '12', title: 'Declarations', body: [
+      { t: 'p', text: 'Your appointment is based on the information and documents you have given us. If any of it is later found to be false, misleading or incomplete, the Company may end your employment under Clause 10(c). You must inform HR in writing within seven days of any change in your address, contact details, marital status or nominee details.' },
     ] },
-    { t: 'clause', num: '14', title: 'Governing law', body: [
+    { t: 'clause', num: '13', title: 'Governing law', body: [
       { t: 'p', text: 'This letter is governed by the laws of India. Subject to the dispute resolution clause in your Employment Agreement, the courts at {court_city} will have jurisdiction.' },
     ] },
+    { t: 'break' },
     { t: 'p', left: true, text: 'We are glad to have you with us and look forward to a long and rewarding association.' },
     { t: 'sigs', left: company(), right: null },
-    { t: 'sigs', left: employee(), right: null, box: { title: 'EMPLOYEE ACKNOWLEDGEMENT', text: 'I have read and understood this Letter of Appointment, including Annexure A, and I accept its terms and conditions.' } },
+    { t: 'sigs', left: employee(), right: null, box: { title: 'EMPLOYEE ACKNOWLEDGEMENT', text: 'I have read and understood this Appointment Letter, including Annexure A, and I accept its terms and conditions.' } },
     { t: 'break' },
     { t: 'head', size: 'md', eyebrow: 'ANNEXURE A', title: 'Compensation Structure', sub: 'Employee: {name|Employee Full Name}  ·  Designation: {designation}  ·  Effective: {doj}' },
-    { t: 'salary' },
-    { t: 'note', text: 'Statutory deductions from gross salary: employee PF (12% of PF wages), employee ESI (if applicable), professional tax (as per state) and income tax (TDS) under your chosen tax regime. Variable pay, if any, depends on individual and Company performance and is paid under the applicable incentive policy. Employer contributions are statutory or benefit costs and are not paid out as cash.' },
-    { t: 'sigs', left: company(), right: employee() },
+    { t: 'salary', rows: SHORT_ROWS },
+    { t: 'sigs', gap: 32, left: company(), right: employee() },
   ],
 }
 
 // ---------------------------------------------------------------- 03 Employment agreement
 
 const agreement: Template = {
-  id: 'agreement', code: 'DOC 03', name: 'Employment Agreement', blurb: 'Rights and obligations of employer and employee', footer: 'EMPLOYMENT AGREEMENT', file: 'Employment_Agreement',
-  refPrefix: 'SE/HR/EA/', group: 'other',
+  id: 'agreement', code: 'SE-AGR', name: 'Employment Agreement', blurb: 'Rights and obligations of employer and employee', footer: 'EMPLOYMENT AGREEMENT', file: 'Employment Agreement',
+  group: 'other',
   defaults: { nonsolicit_months: '12' },
   blocks: [
     { t: 'head', eyebrow: 'DOCUMENT 03 · EMPLOYMENT AGREEMENT', title: 'Employment Agreement', sub: 'This agreement sets out the rights and obligations of Shaff Edits and its employee.' },
-    meta('SE/HR/EA/'),
+    meta(),
     { t: 'p', left: true, text: 'This Employment Agreement (“Agreement”) is made at {agree_city} on {doc_date}' },
     { t: 'party', text: '{legal_entity}, trading as **Shaff Edits**, a creative agency with its registered office at Old No.22, New No.47, Second Floor, S.P.S Second Street, Royapettah, Chennai, Tamil Nadu – 600014, acting through its authorised signatory {signatory} (the **“Company”**, which includes its successors and permitted assigns);' },
     { t: 'label', text: 'AND' },
@@ -263,7 +256,7 @@ const agreement: Template = {
       { t: 'p', text: 'The Employee will follow all Company policies as amended from time to time, including the Code of Conduct and the Prevention of Sexual Harassment (POSH) Policy, which is adopted under the Sexual Harassment of Women at Workplace (Prevention, Prohibition and Redressal) Act, 2013. The Company is committed to a safe, respectful and inclusive workplace.' },
     ] },
     { t: 'clause', num: '13', title: 'Termination', body: [
-      { t: 'p', text: 'Either party may end the employment as set out in Clause 11 of the Appointment Letter. Without limiting that clause, the Company may end the employment immediately, after following a fair process required by law, if the Employee commits serious misconduct, materially breaches this Agreement or the NDA, or acts in a way that seriously damages the reputation of the Company or any Client.' },
+      { t: 'p', text: 'Either party may end the employment as set out in Clause 10 of the Appointment Letter. Without limiting that clause, the Company may end the employment immediately, after following a fair process required by law, if the Employee commits serious misconduct, materially breaches this Agreement or the NDA, or acts in a way that seriously damages the reputation of the Company or any Client.' },
     ] },
     { t: 'clause', num: '14', title: 'Obligations on exit', body: [
       { t: 'p', text: 'On or before the last working day, the Employee will:' },
@@ -302,12 +295,12 @@ const agreement: Template = {
 // ---------------------------------------------------------------- 04 NDA
 
 const nda: Template = {
-  id: 'nda', code: 'DOC 04', name: 'Non-Disclosure Agreement', blurb: 'Confidentiality, ownership of work and promotion rights', footer: 'NON-DISCLOSURE AGREEMENT', file: 'NDA',
-  refPrefix: 'SE/HR/NDA/', group: 'other',
+  id: 'nda', code: 'SE-NDA', name: 'Non-Disclosure Agreement', blurb: 'Confidentiality, ownership of work and promotion rights', footer: 'NON-DISCLOSURE AGREEMENT', file: 'NDA',
+  group: 'other',
   defaults: { nda_years: '5' },
   blocks: [
     { t: 'head', eyebrow: 'DOCUMENT 04 · NON-DISCLOSURE AGREEMENT', title: 'Non-Disclosure & Confidentiality Agreement', sub: 'Protecting the work of Shaff Edits and the trust our clients place in us.' },
-    meta('SE/HR/NDA/'),
+    meta(),
     { t: 'p', left: true, text: 'This Non-Disclosure and Confidentiality Agreement (“Agreement”) is made at {agree_city} on {doc_date}' },
     { t: 'party', text: '{legal_entity}, trading as **Shaff Edits**, with its registered office at Old No.22, New No.47, Second Floor, S.P.S Second Street, Royapettah, Chennai, Tamil Nadu – 600014, acting through its authorised signatory {signatory} (the **“Company”**);' },
     { t: 'label', text: 'AND' },
@@ -397,15 +390,14 @@ const nda: Template = {
     ] },
     { t: 'p', left: true, text: '**In witness whereof**, the parties have signed this Agreement on the date first written above.' },
     { t: 'sigs', left: company(), right: employee() },
-    witnesses,
   ],
 }
 
 // ---------------------------------------------------------------- 05 Appointment letter (short employment confirmation)
 
 const confirmation: Template = {
-  id: 'confirmation', code: 'DOC 05', name: 'Appointment Letter (Short)', blurb: 'Employment & salary confirmation', footer: 'APPOINTMENT LETTER', file: 'Appointment_Letter_Short',
-  refPrefix: 'SE/APT/', group: 'appointment',
+  id: 'confirmation', code: 'SE-APT', name: 'Appointment Letter (Short)', blurb: 'Employment & salary confirmation', footer: 'APPOINTMENT LETTER', file: 'Appointment Letter (Short)', retired: true,
+  group: 'appointment',
   defaults: { signatory: 'Shafeeq', signatory_title: 'Founder & Creative Director, Shaff Edits' },
   blocks: [
     { t: 'head', eyebrow: 'EMPLOYMENT CONFIRMATION', title: 'Appointment Letter', sub: 'Confirmation of employment, designation and salary.' },
@@ -425,12 +417,12 @@ const confirmation: Template = {
 // ---------------------------------------------------------------- 06 Internship completion letter
 
 const internship: Template = {
-  id: 'internship', code: 'DOC 06', name: 'Internship Completion Letter', blurb: 'Confirms the role and duration for a student', footer: 'INTERNSHIP COMPLETION LETTER', file: 'Internship_Completion_Letter',
-  refPrefix: 'SE/INT/', group: 'internship',
+  id: 'internship', code: 'SE-INT', name: 'Internship Completion Letter', blurb: 'Confirms the role and duration for a student', footer: 'INTERNSHIP COMPLETION LETTER', file: 'Internship Completion Letter',
+  group: 'internship',
   defaults: {},
   blocks: [
     { t: 'head', eyebrow: 'INTERNSHIP COMPLETION', title: 'Internship Completion Letter', sub: 'Confirmation of internship, role and duration.' },
-    { t: 'meta', ref: 'SE/INT/{ref_year}/{ref_no}', date: '{doc_date}', cls: 'Internship Certificate' },
+    meta('Internship Certificate'),
     { t: 'p', bold: true, left: true, text: 'TO WHOMSOEVER IT MAY CONCERN' },
     { t: 'p', left: true, gap: 9.85, text: '**Subject:** Internship Completion' },
     { t: 'p', gap: 11.85, text: 'This is to certify that **{intern_name}**, Registration Number **{reg_no}**, from the Department of **{college_dept}**, **{college}**, has successfully completed an internship at Shaff Edits.' },
@@ -443,5 +435,47 @@ const internship: Template = {
   ],
 }
 
-export const TEMPLATES: Template[] = [offer, appointment, agreement, nda, confirmation, internship]
+// ---------------------------------------------------------------- 07 Experience letter
+
+const experience: Template = {
+  id: 'experience', code: 'SE-EXP', name: 'Experience Letter', blurb: 'Confirms employment, role and duration', footer: 'EXPERIENCE LETTER', file: 'Experience Letter',
+  group: 'leaving',
+  defaults: {},
+  blocks: [
+    { t: 'head', eyebrow: 'EXPERIENCE', title: 'Experience Letter', sub: 'Confirmation of employment, role and duration.' },
+    meta('Experience Certificate'),
+    { t: 'p', bold: true, left: true, text: 'TO WHOMSOEVER IT MAY CONCERN' },
+    { t: 'p', left: true, gap: 9.85, text: '**Subject:** Experience Letter' },
+    { t: 'p', gap: 11.85, text: 'This is to certify that **{name}** was employed with Shaff Edits as **{designation}** from **{doj}** to **{last_day}**.' },
+    { t: 'p', gap: 7.85, text: 'During this period, the role included **{duties}**.' },
+    { t: 'p', gap: 7.85, text: 'We found **{first_name}** to be professional, reliable and committed to quality work.' },
+    { t: 'p', keep: true, gap: 7.85, text: 'We thank **{first_name}** for the contribution made to Shaff Edits and wish them every success in their future career.' },
+    { t: 'p', left: true, keep: true, gap: 19.85, text: 'Sincerely,' },
+    { t: 'simplesig', name: '{signatory}', title: '{signatory_title}' },
+  ],
+}
+
+// ---------------------------------------------------------------- 08 Relieving letter
+
+const relieving: Template = {
+  id: 'relieving', code: 'SE-REL', name: 'Relieving Letter', blurb: 'Accepts a resignation and releases from duties', footer: 'RELIEVING LETTER', file: 'Relieving Letter',
+  group: 'leaving',
+  defaults: {},
+  blocks: [
+    { t: 'head', eyebrow: 'RELIEVING', title: 'Relieving Letter', sub: 'Acceptance of resignation and release from duties.' },
+    meta(),
+    { t: 'lines', lines: ['To,', '**{name}**'] },
+    { t: 'p', left: true, gap: 12.7, text: '**Subject:** Relieving Letter' },
+    { t: 'p', left: true, gap: 10, text: 'Dear **{first_name}**,' },
+    { t: 'p', gap: 8.85, text: 'With reference to your resignation dated **{resign_date}**, we confirm that it has been accepted. You are relieved from your duties as **{designation}** at Shaff Edits at the close of business on **{last_day}**.' },
+    { t: 'p', gap: 7.85, text: 'You were employed with us from **{doj}** to **{last_day}**. We confirm that you have completed your handover and returned all Company property, files and access credentials.' },
+    { t: 'p', gap: 7.85, text: 'Your full and final settlement will be paid within the time required by law. Your obligations under the Non-Disclosure Agreement will continue after you leave.' },
+    { t: 'p', keep: true, gap: 7.85, text: 'We thank you for your contribution to Shaff Edits and wish you every success in your future career.' },
+    { t: 'p', left: true, keep: true, gap: 19.85, text: 'Sincerely,' },
+    { t: 'simplesig', name: '{signatory}', title: '{signatory_title}' },
+  ],
+}
+
+/** In the official order. */
+export const TEMPLATES: Template[] = [offer, appointment, nda, internship, experience, relieving, agreement, confirmation]
 export const TEMPLATE: Record<TemplateId, Template> = Object.fromEntries(TEMPLATES.map((t) => [t.id, t])) as Record<TemplateId, Template>

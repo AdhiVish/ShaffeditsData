@@ -54,6 +54,49 @@ export interface Salary {
 export type SalaryKey = keyof Salary
 export const SALARY_KEYS: SalaryKey[] = ['basic', 'hra', 'special', 'other', 'pf', 'esi', 'gratuity', 'medical', 'bonus']
 
+/** One line of the compensation table. A table without its own rows (older documents) shows FULL_ROWS. */
+export type SalRow = ['sec', string] | ['row', SalaryKey, string] | ['tot', 'gross' | 'b' | 'ctc', string]
+export const FULL_ROWS: SalRow[] = [
+  ['sec', 'A · FIXED EARNINGS'],
+  ['row', 'basic', 'Basic salary (≥ 50% of total remuneration)'], ['row', 'hra', 'House rent allowance (HRA)'],
+  ['row', 'special', 'Special allowance'], ['row', 'other', 'Other allowances (e.g. internet / LTA)'],
+  ['tot', 'gross', 'Gross salary (A)'],
+  ['sec', 'B · EMPLOYER CONTRIBUTIONS'],
+  ['row', 'pf', 'Employer PF contribution (12% of PF wages)'], ['row', 'esi', 'Employer ESI contribution (if applicable)'],
+  ['row', 'gratuity', 'Gratuity (4.81% of basic)'], ['row', 'medical', 'Group medical insurance premium'],
+  ['tot', 'b', 'Total employer contributions (B)'],
+  ['sec', 'C · VARIABLE (IF APPLICABLE)'],
+  ['row', 'bonus', 'Performance bonus / incentive (target)'],
+  ['tot', 'ctc', 'Total annual CTC (A + B + C)'],
+]
+/** The short table of the official Appointment Letter. */
+export const SHORT_ROWS: SalRow[] = [['sec', 'FIXED EARNINGS'], ['row', 'basic', 'Basic salary'], ['tot', 'gross', 'Gross salary'], ['tot', 'ctc', 'Total annual CTC']]
+/** Names for rows added to a table. */
+export const ROW_NAME: Record<SalaryKey, string> = {
+  basic: 'Basic salary', hra: 'House rent allowance (HRA)', special: 'Special allowance', other: 'Other allowances',
+  pf: 'Employer PF contribution', esi: 'Employer ESI contribution', gratuity: 'Gratuity', medical: 'Group medical insurance premium', bonus: 'Performance bonus / incentive (target)',
+}
+const EARNINGS: SalaryKey[] = ['basic', 'hra', 'special', 'other']
+export const shownKeys = (rows: SalRow[]) => new Set(rows.filter((r) => r[0] === 'row').map((r) => r[1] as SalaryKey))
+/** Adds a row above the total it counts towards. */
+export function addRow(rows: SalRow[], k: SalaryKey): SalRow[] {
+  const tot = EARNINGS.includes(k) ? 'gross' : k === 'bonus' || !rows.some((r) => r[0] === 'tot' && r[1] === 'b') ? 'ctc' : 'b'
+  const at = rows.findIndex((r) => r[0] === 'tot' && r[1] === tot)
+  const i = at < 0 ? rows.length : at
+  return [...rows.slice(0, i), ['row', k, ROW_NAME[k]], ...rows.slice(i)]
+}
+/** Employer costs and bonus only count when the table lists them, so a total never holds an amount nobody can see. */
+export function countedSalary(s: Salary, rows?: SalRow[]): Salary {
+  if (!rows) return s
+  const on = shownKeys(rows), out = { ...s }
+  SALARY_KEYS.forEach((k) => { if (!EARNINGS.includes(k) && !on.has(k)) out[k] = null })
+  return out
+}
+/** Earnings that are in the gross but have no row of their own. */
+export const unlisted = (s: Salary, rows: SalRow[]) => { const on = shownKeys(rows); return EARNINGS.reduce((a, k) => a + (on.has(k) ? 0 : s[k] || 0), 0) }
+/** Typing the gross puts whatever the listed earnings do not explain into the special allowance. */
+export const withGross = (s: Salary, gross: number | null): Salary => ({ ...s, special: gross === null ? null : Math.max(0, gross - (s.basic || 0) - (s.hra || 0) - (s.other || 0)) })
+
 export function blankSalary(): Salary {
   return { basic: null, hra: null, special: null, other: null, pf: null, esi: null, gratuity: null, medical: null, bonus: null }
 }
@@ -72,20 +115,22 @@ const ESI_LIMIT = 21000
  * Builds the structure from an annual CTC, keeping the "other", medical and bonus figures the user typed:
  * basic 50% of CTC (Code on Wages), HRA 40% of basic, employer PF 12% of basic capped at the PF ceiling,
  * gratuity 4.81% of basic, ESI 3.25% of gross if gross is within the ESI limit, special allowance = the rest,
- * so that A + B + C equals the CTC exactly.
+ * so that A + B + C equals the CTC exactly. Parts the table does not list (rows) are left out.
  */
-export function autoSalary(ctc: number, keep: Salary): Salary {
+export function autoSalary(ctc: number, had: Salary, rows?: SalRow[]): Salary {
+  const on = rows ? shownKeys(rows) : new Set(SALARY_KEYS)
+  const keep: Salary = { ...had, other: on.has('other') ? had.other : null, medical: on.has('medical') ? had.medical : null, bonus: on.has('bonus') ? had.bonus : null }
   const m = ctc / 12
   const medical = (keep.medical || 0) / 12
   const bonus = (keep.bonus || 0) / 12
   const basic = Math.round((m - bonus) * 0.5)
-  const hra = Math.round(basic * 0.4)
-  const pf = Math.round(Math.min(basic, PF_CEILING) * 0.12)
-  const gratuity = Math.round(basic * 0.0481)
+  const hra = on.has('hra') ? Math.round(basic * 0.4) : 0
+  const pf = on.has('pf') ? Math.round(Math.min(basic, PF_CEILING) * 0.12) : 0
+  const gratuity = on.has('gratuity') ? Math.round(basic * 0.0481) : 0
   // gross = everything left after employer costs; ESI depends on gross itself.
   let gross = m - bonus - pf - gratuity - medical
   let esi = 0
-  if (gross / 1.0325 <= ESI_LIMIT) { gross = gross / 1.0325; esi = Math.round(gross * 0.0325) }
+  if (on.has('esi') && gross / 1.0325 <= ESI_LIMIT) { gross = gross / 1.0325; esi = Math.round(gross * 0.0325) }
   const y = (x: number) => x * 12
   // Annual special allowance takes up the rounding, so the total is the CTC to the rupee.
   const special = Math.round(ctc - (keep.bonus || 0) - (keep.medical || 0) - (keep.other || 0) - y(pf) - y(gratuity) - y(esi) - y(basic) - y(hra))

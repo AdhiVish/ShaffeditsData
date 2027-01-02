@@ -1,55 +1,60 @@
 // Documents (Founder and Developer): Shaff Edits HR letters, made from the original PDFs.
-// Dashboard → pick a template → edit fields, wording, salary and signatures with a live preview →
+// Dashboard → pick a template → edit fields, wording, salary, signatures and design with a live preview →
 // save the draft → download a real, selectable-text PDF that looks like the original.
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useIsPresent } from 'motion/react'
 import '../styles/documents.css'
 import { toast } from '../app/lib'
 import { useStore } from '../app/store'
+import { nextCode, pdfName } from '../app/docCode'
+import { logoFromFile } from '../app/proposalData'
 import { addDoc, DEFAULT_SETTINGS, deleteDoc, docsMode, loadAll, saveDoc, saveSettings, type DocFields, type HrDoc, type Settings } from './docData'
-import { layout, loadFonts, type Fonts, type Page } from './engine'
-import { autoSalary, blankSalary, grossA, inr, SALARY_KEYS, totalB, totalCTC, type Salary, type SalaryKey } from './money'
+import { DEFAULT_COMPANY, layout, loadFonts, LOGO_URL, LOOK_COLORS, type Company, type Fonts, type Page } from './engine'
+import { addRow, autoSalary, blankSalary, countedSalary, FULL_ROWS, grossA, inr, ROW_NAME, SALARY_KEYS, shownKeys, totalB, totalCTC, unlisted, withGross, type Salary, type SalaryKey, type SalRow } from './money'
 import { emptyCount, FIELD, GROUPS, resolve, usedFields, type Block, type FieldDef, type Sig, type Values } from './model'
 import { toPdf, saveFile } from './pdf'
 import { ensureFontFaces, PageSvg } from './Preview'
 import { TEMPLATE, TEMPLATES, type Template, type TemplateId } from './templates'
 
-const PAGES: Record<TemplateId, number> = { offer: 2, appointment: 5, agreement: 7, nda: 5, confirmation: 1, internship: 1 }
+const PAGES: Record<TemplateId, number> = { offer: 2, appointment: 5, agreement: 7, nda: 5, confirmation: 1, internship: 1, experience: 1, relieving: 1 }
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 const todayIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
-const fyNow = () => { const d = new Date(); const y = d.getFullYear() % 100; return d.getMonth() >= 3 ? `${y}-${y + 1}` : `${y - 1}-${y}` }
+const OFFERED = TEMPLATES.filter((t) => !t.retired)
 
 /** Employee-specific values cleared by "New for another employee". */
 const PERSONAL = ['intern_name', 'reg_no', 'college_dept', 'college', 'intern_role', 'intern_start', 'intern_end', 'intern_duration', 'intern_body',
   'name', 'first_name', 'gender', 'address1', 'city', 'state', 'pin', 'email', 'mobile', 'age', 'res_address', 'pan',
-  'designation', 'department', 'manager', 'doj', 'ctc', 'ctc_words', 'monthly_salary', 'from_date', 'to_date', 'offer_date', 'accept_date', 'valid_until', 'work_place', 'work_mode']
+  'designation', 'department', 'manager', 'doj', 'ctc', 'ctc_words', 'monthly_salary', 'from_date', 'to_date', 'offer_date', 'accept_date', 'valid_until', 'work_place', 'work_mode',
+  'resign_date', 'last_day', 'duties', 'sign_date', 'leave_el', 'leave_cl', 'leave_sl']
 
-function refOf(t: Template, v: Values) {
-  const meta = t.blocks.find((b) => b.t === 'meta') as Extract<Block, { t: 'meta' }> | undefined
-  if (!meta) return ''
+/** The code a document prints: its own reference line, else the code it was given. */
+function refOf(blocks: Block[], v: Values) {
+  const meta = blocks.find((b) => b.t === 'meta') as Extract<Block, { t: 'meta' }> | undefined
   const r = resolve(v, blankSalary())
-  return meta.ref.replace(/\{([A-Za-z_][A-Za-z0-9_]*)(?::[a-z]+)?(?:\|[^}]*)?\}/g, (_, k) => r.get(k) || '…')
+  const ref = (meta?.ref || '').replace(/\{([A-Za-z_][A-Za-z0-9_]*)(?::[a-z]+)?(?:\|[^}]*)?\}/g, (_, k) => r.get(k)).trim()
+  return (ref || v.ref_code || '').trim()
 }
+const freeCode = (t: Template, docs: HrDoc[]) => nextCode(docs.map((d) => d.reference), t.code)
 
-function nextRefNo(docs: HrDoc[], t: TemplateId, year: string) {
-  const nums = docs.filter((d) => d.template === t && (d.data.values.ref_year === year || d.data.values.ref_fy === year))
-    .map((d) => parseInt(d.data.values.ref_no, 10)).filter((n) => isFinite(n))
-  return String((nums.length ? Math.max(...nums) : 0) + 1).padStart(3, '0')
-}
+/** Templates whose wording changed when the official versions came in (January 2027). */
+const REWORDED: TemplateId[] = ['offer', 'appointment', 'nda']
 
-/** A new document from a template (or a copy of another document). */
+/** A new document from a template (or a copy of another document). It always gets its own official code. */
 function makeDoc(t: Template, settings: Settings, docs: HrDoc[], base?: HrDoc, forNewPerson = false): DocFields {
-  const year = String(new Date().getFullYear())
-  const values: Values = base ? clone(base.data.values) : {
+  let values: Values = base ? clone(base.data.values) : {
     legal_entity: settings.legal_entity, signatory: settings.signatory, signatory_title: settings.signatory_title,
     agree_city: settings.agree_city, court_city: settings.court_city, ...t.defaults,
   }
+  const data: HrDoc['data'] = base ? clone(base.data) : { values, blocks: clone(t.blocks), salary: blankSalary(), sigs: {} }
+  if (base && !base.data.values.ref_code) {
+    // made before the official codes: another person's letter starts from the official wording, a plain copy keeps its own
+    if (forNewPerson && REWORDED.includes(t.id)) { data.blocks = clone(t.blocks); values = { ...values, ...t.defaults } }
+    data.blocks = data.blocks.map((b) => (b.t === 'meta' ? { ...b, ref: '{ref_code}' } : b))
+    ;['ref_year', 'ref_fy', 'ref_no'].forEach((k) => delete values[k])
+  }
   if (forNewPerson) PERSONAL.forEach((k) => delete values[k])
-  values.ref_year = year
-  if (t.id === 'confirmation') values.ref_fy = fyNow()
-  values.ref_no = nextRefNo(docs, t.id, t.id === 'confirmation' ? values.ref_fy : year)
+  values.ref_code = freeCode(t, docs)
   values.doc_date = todayIso()
-  const data = base ? clone(base.data) : { values, blocks: clone(t.blocks), salary: blankSalary(), sigs: {} }
   data.values = values
   if (forNewPerson) { data.salary = blankSalary(); data.sigs = { company: data.sigs.company } }
   return fieldsOf(t, data)
@@ -60,27 +65,27 @@ function fieldsOf(t: Template, data: HrDoc['data']): DocFields {
   const who = (v.name || v.intern_name || '').trim()
   return {
     template: t.id, title: t.name + (who ? ' – ' + who : ''), employee: who,
-    designation: (v.designation || v.intern_role || '').trim(), reference: refOf(t, v), data,
+    designation: (v.designation || v.intern_role || '').trim(), reference: refOf(data.blocks, v).slice(0, 100), data,
   }
 }
 
-function fileName(d: HrDoc) {
-  const t = TEMPLATE[d.template]
-  const who = (d.employee || 'Draft').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')
-  return `Shaff_Edits_${t.file}_${who || 'Draft'}.pdf`
-}
+const fileName = (d: HrDoc) => pdfName(TEMPLATE[d.template].file, d.employee, d.reference) + '.pdf'
+const titleOf = (d: HrDoc) => pdfName(TEMPLATE[d.template].file, d.employee, d.reference)
+
+const tableRows = (blocks: Block[]) => (blocks.find((b) => b.t === 'salary') as Extract<Block, { t: 'salary' }> | undefined)?.rows
+const salaryOf = (d: HrDoc['data']) => countedSalary(d.salary, tableRows(d.blocks))
 
 function pagesFor(fonts: Fonts, d: HrDoc, s: Settings): Page[] {
   const t = TEMPLATE[d.template]
   return layout(fonts, {
-    blocks: d.data.blocks, r: resolve(d.data.values, d.data.salary), footer: t.footer, company: s.company,
+    blocks: d.data.blocks, r: resolve(d.data.values, salaryOf(d.data)), footer: d.data.footer ?? t.footer, company: { ...s.company, ...d.data.look },
     sigs: { company: d.data.sigs.company || s.signature || undefined, employee: d.data.sigs.employee },
   })
 }
 
 async function download(d: HrDoc, s: Settings) {
   const fonts = await loadFonts()
-  const bytes = await toPdf(fonts, pagesFor(fonts, d, s), { title: d.title, subject: TEMPLATE[d.template].name })
+  const bytes = await toPdf(fonts, pagesFor(fonts, d, s), { title: titleOf(d), subject: TEMPLATE[d.template].name })
   saveFile(bytes, fileName(d))
 }
 
@@ -146,8 +151,10 @@ export default function Documents() {
 
   async function create(t: Template, base?: HrDoc, forNewPerson = false) {
     try {
-      const d = await addDoc(makeDoc(t, settings, docs || [], base, forNewPerson))
-      upsert(d)
+      // look again first: someone else may have used the next code since this page was opened
+      const now = (await loadAll()).docs
+      const d = await addDoc(makeDoc(t, settings, now, base, forNewPerson))
+      setDocs([d, ...now])
       go({ docId: d.id })
       toast(base ? (forNewPerson ? 'New copy ready for another employee.' : 'Copy made.') : t.name + ' created.')
     } catch (e) { toast('Could not create it: ' + ((e as Error)?.message || 'try again.')) }
@@ -175,7 +182,8 @@ export default function Documents() {
         <button className="btn ghost" onClick={() => go({ docSub: 'saved' })}>← Saved documents</button></div>
     )
     if (!fonts) return <p className="note">{err || 'Loading the document fonts…'}</p>
-    return <Editor key={d.id} start={d} settings={settings} fonts={fonts} onBack={() => go({ docSub: 'saved' })} onSaved={upsert} actions={actions} />
+    return <Editor key={d.id} start={d} others={docs.filter((x) => x.id !== d.id)} settings={settings} fonts={fonts} onBack={() => go({ docSub: 'saved' })} onSaved={upsert} actions={actions}
+      onLook={async (look) => { const n = { ...settings, company: { ...settings.company, ...look } }; await saveSettings(n); setSettings(n) }} />
   }
 
   return (
@@ -209,7 +217,7 @@ function Dashboard({ docs, onCreate, actions, onAll }: { docs: HrDoc[]; onCreate
   const card = (t: Template) => (
     <div key={t.id} className="dz-tpl">
       <span className="dz-tpl-ic"><Ic d={I.doc} s={20} /></span>
-      <span className="dz-code">{t.code}</span>
+      <span className="dz-code">{freeCode(t, docs)}</span>
       <h3>{t.name}</h3>
       <p>{t.blurb} · {PAGES[t.id]} page{PAGES[t.id] > 1 ? 's' : ''}</p>
       <button className="dz-new" onClick={() => onCreate(t)}><Ic d={I.plus} s={16} /> New document</button>
@@ -226,15 +234,13 @@ function Dashboard({ docs, onCreate, actions, onAll }: { docs: HrDoc[]; onCreate
           <button className="btn" aria-expanded={pick} onClick={() => setPick((x) => !x)}>+ Create New Document</button>
           {pick && (
             <div className="dz-pick" role="menu">
-              {TEMPLATES.map((t) => <button key={t.id} role="menuitem" onClick={() => { setPick(false); onCreate(t) }}><b>{t.name}</b><span>{t.code} · {t.blurb}</span></button>)}
+              {OFFERED.map((t) => <button key={t.id} role="menuitem" onClick={() => { setPick(false); onCreate(t) }}><b>{t.name}</b><span>{freeCode(t, docs)} · {t.blurb}</span></button>)}
             </div>
           )}
         </div>
       </div>
       <h3 className="dz-h">Start from a template</h3>
-      <div className="dz-tpls">{TEMPLATES.filter((t) => t.id === 'offer' || t.id === 'appointment').map(card)}</div>
-      <h3 className="dz-h dz-h-sm">Other documents</h3>
-      <div className="dz-tpls">{TEMPLATES.filter((t) => t.id !== 'offer' && t.id !== 'appointment').map(card)}</div>
+      <div className="dz-tpls">{OFFERED.map(card)}</div>
       <div className="dz-recent-h">
         <h3 className="dz-h">Recently edited</h3>
         {docs.length > 0 && <button className="dz-link" onClick={onAll}>View all saved documents →</button>}
@@ -246,7 +252,7 @@ function Dashboard({ docs, onCreate, actions, onAll }: { docs: HrDoc[]; onCreate
 
 // ---------------------------------------------------------------- saved list
 
-const KINDS: Array<[string, string]> = [['', 'All types'], ['offer', 'Offer letters'], ['appointment', 'Appointment letters'], ['internship', 'Internship letters'], ['other', 'Agreements & NDAs']]
+const KINDS: Array<[string, string]> = [['', 'All types'], ['offer', 'Offer letters'], ['appointment', 'Appointment letters'], ['internship', 'Internship letters'], ['leaving', 'Experience & relieving letters'], ['other', 'Agreements & NDAs']]
 
 function Saved({ docs, actions }: { docs: HrDoc[]; actions: Actions }) {
   const [q, setQ] = useState('')
@@ -291,8 +297,10 @@ function DocTable({ docs, actions }: { docs: HrDoc[]; actions: Actions }) {
             <button title="Edit" aria-label={'Edit ' + d.title} onClick={() => actions.open(d)}><Ic d={I.edit} /></button>
             <button title="Download PDF" aria-label={'Download ' + d.title} disabled={busy === d.id}
               onClick={async () => { setBusy(d.id); await actions.download(d); setBusy(null) }}><Ic d={I.down} /></button>
+            {!TEMPLATE[d.template].retired && <>
             <button title="Duplicate" aria-label={'Duplicate ' + d.title} onClick={() => actions.duplicate(d)}><Ic d={I.copy} /></button>
             <button title="Same document for another employee" aria-label={'New ' + TEMPLATE[d.template].name + ' for another employee'} onClick={() => actions.another(d)}><Ic d={I.person} /></button>
+            </>}
             <button title="Delete" aria-label={'Delete ' + d.title} className="dz-del" onClick={() => actions.remove(d)}><Ic d={I.trash} /></button>
           </span>
         </div>
@@ -307,7 +315,6 @@ function SettingsPage({ settings, onSave }: { settings: Settings; onSave(s: Sett
   const [s, setS] = useState<Settings>(settings)
   const [busy, setBusy] = useState(false)
   const dirty = JSON.stringify(s) !== JSON.stringify(settings)
-  const co = (k: keyof Settings['company'], v: string) => setS((x) => ({ ...x, company: { ...x.company, [k]: v } }))
   const field = (label: string, v: string, on: (v: string) => void, hint = '') => (
     <label>{label}<input value={v} placeholder={hint} onChange={(e) => on(e.target.value)} /></label>
   )
@@ -322,21 +329,101 @@ function SettingsPage({ settings, onSave }: { settings: Settings; onSave(s: Sett
         {field('Courts / arbitration at (city)', s.court_city, (v) => setS({ ...s, court_city: v }))}
       </div>
       <SignatureField label="Company signature (used on every document unless a document has its own)" value={s.signature} onChange={(v) => setS({ ...s, signature: v })} />
-      <h3>Letterhead and footer</h3>
-      <div className="fields">
-        {field('Email', s.company.email, (v) => co('email', v))}
-        {field('Website', s.company.website, (v) => co('website', v))}
-        {field('Phone / WhatsApp', s.company.phone, (v) => co('phone', v))}
-        {field('Address line 1', s.company.addr1, (v) => co('addr1', v))}
-        {field('Address line 2', s.company.addr2, (v) => co('addr2', v))}
-        {field('Footer: registered office', s.company.regOffice, (v) => co('regOffice', v))}
-        {field('Footer: GSTIN', s.company.gstin, (v) => co('gstin', v))}
-      </div>
+      <h3>Header, footer, logo and colours</h3>
+      <p className="dz-help">Used by every document. One document can have its own in its Design tab.</p>
+      <LookFields look={s.company} base={DEFAULT_COMPANY} onChange={(p) => setS((x) => ({ ...x, company: { ...x.company, ...p } }))} />
       <div className="acts">
         <button className="btn" disabled={busy || !dirty} onClick={async () => { setBusy(true); try { await onSave(s) } catch (e) { toast('Could not save: ' + ((e as Error)?.message || 'try again.')) } setBusy(false) }}>Save settings</button>
         {dirty && <button className="btn ghost" onClick={() => setS(settings)}>Undo changes</button>}
       </div>
     </div>
+  )
+}
+
+// ---------------------------------------------------------------- header, footer, logo, colours
+
+const LOOK_TEXT: Array<[string, Array<[keyof Company, string]>]> = [
+  ['Header text', [['tagline', 'Line under the logo'], ['email', 'Email'], ['website', 'Website'], ['phone', 'Phone / WhatsApp'], ['addr1', 'Address line 1'], ['addr2', 'Address line 2']]],
+  ['Footer text', [['name', 'Company name'], ['regOffice', 'Registered office'], ['gstin', 'GSTIN']]],
+]
+const lum = (hex: string) => { const n = parseInt(hex.slice(1), 16); return 0.3 * ((n >> 16) & 255) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255) }
+
+/** Everything in the header and footer, the logo and the colours. base: what "Undo" goes back to. */
+function LookFields({ look, base, onChange }: { look: Company; base: Company; onChange(p: Partial<Company>): void }) {
+  const file = useRef<HTMLInputElement>(null)
+  async function upload(f: File | undefined) {
+    if (file.current) file.current.value = ''
+    if (!f) return
+    try { onChange({ logo: await logoFromFile(f, 900) }) } catch { toast('Could not read that image. Use a PNG or JPG.') }
+  }
+  return (
+    <div className="dz-look">
+      <div className="dz-sig">
+        <span className="dz-lab">Company logo</span>
+        <div className="dz-sig-box dz-logo" style={{ background: look.headBg }}><img src={look.logo || LOGO_URL} alt="Company logo" /></div>
+        <div className="dz-sig-acts">
+          <button type="button" className="btn ghost" onClick={() => file.current?.click()}>Upload logo</button>
+          {look.logo !== base.logo && <button type="button" className="btn ghost" onClick={() => onChange({ logo: base.logo })}>{base.logo ? 'Use the company logo' : 'Use the Shaff Edits logo'}</button>}
+          <input ref={file} type="file" aria-label="Company logo file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => upload(e.target.files?.[0])} />
+        </div>
+        <label className="dz-range">Logo size <input type="range" min={50} max={150} step={5} value={look.logoSize} onChange={(e) => onChange({ logoSize: Number(e.target.value) })} /><b>{look.logoSize}%</b></label>
+        {!look.logo && lum(look.headBg) > 150 && <small className="dz-warn">The Shaff Edits logo is white and will be hard to see on this header colour. Upload a dark logo.</small>}
+      </div>
+      {LOOK_COLORS.map(([title, list]) => (
+        <fieldset key={title} className="dz-group dz-colors">
+          <legend>{title}</legend>
+          {list.map(([k, label]) => (
+            <div key={k} className="dz-color">
+              <input id={'dl-' + k} type="color" value={String(look[k])} onChange={(e) => onChange({ [k]: e.target.value })} />
+              <label htmlFor={'dl-' + k}>{label}</label>
+              {look[k] !== base[k] && <button type="button" aria-label={'Undo ' + label + ', ' + title} onClick={() => onChange({ [k]: base[k] })}>Undo</button>}
+            </div>
+          ))}
+        </fieldset>
+      ))}
+      {LOOK_TEXT.map(([title, list]) => (
+        <fieldset key={title} className="dz-group">
+          <legend>{title}</legend>
+          {list.map(([k, label]) => (
+            <div key={k} className="dz-field"><label htmlFor={'dl-' + k}>{label}</label><input id={'dl-' + k} value={String(look[k])} onChange={(e) => onChange({ [k]: e.target.value })} /></div>
+          ))}
+        </fieldset>
+      ))}
+    </div>
+  )
+}
+
+/** The look of one document: only what differs from Settings is kept with it. */
+function DesignTab({ doc, settings, footer, onChange, onLook }: {
+  doc: HrDoc; settings: Settings; footer: string; onChange(p: { look?: Partial<Company>; footer?: string }): void; onLook(look: Partial<Company>): Promise<void>
+}) {
+  const own = doc.data.look || {}
+  const [busy, setBusy] = useState(false)
+  const change = (p: Partial<Company>) => {
+    const n: Partial<Company> = { ...own, ...p }
+    ;(Object.keys(n) as Array<keyof Company>).forEach((k) => { if (n[k] === settings.company[k]) delete n[k] })
+    onChange({ look: Object.keys(n).length ? n : undefined, footer: doc.data.footer })
+  }
+  async function forAll() {
+    if (!confirm('Use this header, footer, logo and these colours on every document?\n\nDocuments with their own design keep it.')) return
+    setBusy(true)
+    try { await onLook(own); onChange({ look: undefined, footer: doc.data.footer }); toast('Every document now uses this design.') } catch (e) { toast('Could not save: ' + ((e as Error)?.message || 'try again.')) }
+    setBusy(false)
+  }
+  const n = Object.keys(own).length
+  return (
+    <>
+      <p className="dz-help">{n ? 'This document has its own design.' : 'This document uses the company design from Settings.'} Changes here are for this document only.</p>
+      {n > 0 && (
+        <div className="acts">
+          <button className="btn ghost" disabled={busy} onClick={forAll}>Use on every document</button>
+          <button className="btn ghost" onClick={() => onChange({ look: undefined, footer: doc.data.footer })}>Back to company design</button>
+        </div>
+      )}
+      <div className="dz-field"><label htmlFor="dl-footer">Document name in the footer</label>
+        <input id="dl-footer" value={doc.data.footer ?? footer} onChange={(e) => onChange({ look: doc.data.look, footer: e.target.value === footer ? undefined : e.target.value })} /></div>
+      <LookFields look={{ ...settings.company, ...own }} base={settings.company} onChange={change} />
+    </>
   )
 }
 
@@ -432,9 +519,10 @@ function SigPad({ onDone }: { onDone(v: string | null): void }) {
 
 // ---------------------------------------------------------------- editor
 
-type EdTab = 'details' | 'text' | 'salary' | 'signatures'
+type EdTab = 'details' | 'text' | 'salary' | 'signatures' | 'design'
 
-function Editor({ start, settings, fonts, onBack, onSaved, actions }: {
+function Editor({ start, others, settings, fonts, onBack, onSaved, actions, onLook }: {
+  others: HrDoc[]; onLook(look: Partial<Company>): Promise<void>
   start: HrDoc; settings: Settings; fonts: Fonts; onBack(): void; onSaved(d: HrDoc): void; actions: Actions
 }) {
   const t = TEMPLATE[start.template]
@@ -488,14 +576,17 @@ function Editor({ start, settings, fonts, onBack, onSaved, actions }: {
 
   const deferred = useDeferredValue(doc)
   const pages = useMemo(() => pagesFor(fonts, deferred, settings), [fonts, deferred, settings])
-  const left = emptyCount(doc.data.blocks, doc.data.values, doc.data.salary)
+  const left = emptyCount(doc.data.blocks, doc.data.values, salaryOf(doc.data))
+  const myCode = refOf(doc.data.blocks, doc.data.values)
+  const codeCheck = { twin: myCode ? others.find((x) => x.reference.toLowerCase() === myCode.toLowerCase()) : undefined, free: freeCode(t, others) }
 
   async function pdf() {
     setBusy(true)
     try {
       if (dirty) await save(true)
-      const bytes = await toPdf(fonts, pagesFor(fonts, ref.current, settings), { title: fieldsOf(t, ref.current.data).title, subject: t.name })
-      saveFile(bytes, fileName({ ...ref.current, ...fieldsOf(t, ref.current.data) }))
+      const now: HrDoc = { ...ref.current, ...fieldsOf(t, ref.current.data) }
+      const bytes = await toPdf(fonts, pagesFor(fonts, ref.current, settings), { title: titleOf(now), subject: t.name })
+      saveFile(bytes, fileName(now))
     } catch (e) { toast('Could not make the PDF: ' + ((e as Error)?.message || 'try again.')) }
     setBusy(false)
   }
@@ -503,7 +594,7 @@ function Editor({ start, settings, fonts, onBack, onSaved, actions }: {
   const focusField = (key: string) => {
     const k = key.startsWith('sal_') || ((key === 'ctc' || key === 'ctc_words') && hasSalary) ? 'salary'
       : ['signatory', 'signatory_title', 'sign_date', 'accept_date'].includes(key) ? 'details' : 'details'
-    const target = key === 'city_line' ? 'city' : key === 'title_name' || key.match(/^(her_his|Her_His|she_he|her_him)$/) ? 'gender' : key
+    const target = key === 'city_line' ? 'city' : key === 'title_name' || key.match(/^(her_his|Her_His|she_he|her_him)$/) ? 'gender' : key.replace(/^(sal_[a-z]+)_[my]$/, '$1')
     setTab(k); setView('edit')
     setTimeout(() => {
       const el = document.getElementById('df-' + target) as HTMLInputElement | null
@@ -519,16 +610,18 @@ function Editor({ start, settings, fonts, onBack, onSaved, actions }: {
         <button className="icon-btn dz-back" aria-label="Back to saved documents" onClick={() => { if (dirty) save(true); onBack() }}><Ic d={I.left} /></button>
         <div className="dz-bar-t">
           <h2>{fieldsOf(t, doc.data).title}</h2>
-          <p>{t.name} · Draft · <span className={state === 'error' ? 'bad' : ''}>{statusText}</span>{left ? ` · ${left} field${left > 1 ? 's' : ''} to fill` : ' · Every field filled'}</p>
+          <p>{myCode || t.name} · <span className={state === 'error' ? 'bad' : ''}>{statusText}</span>{left ? ` · ${left} field${left > 1 ? 's' : ''} to fill` : ' · Every field filled'}</p>
         </div>
         <div className="dz-bar-r">
           <div className="dz-more">
             <button className="icon-btn" aria-label="More actions" aria-expanded={menu} onClick={() => setMenu((x) => !x)}><Ic d={I.more} /></button>
             {menu && (
               <div className="dz-pick dz-menu" role="menu" onClick={() => setMenu(false)}>
-                <button role="menuitem" onClick={() => actions.duplicate(ref.current)}><b>Duplicate</b><span>Same document, next reference number</span></button>
+                {!t.retired && <>
+                <button role="menuitem" onClick={() => actions.duplicate(ref.current)}><b>Duplicate</b><span>Same document, next document code</span></button>
                 <button role="menuitem" onClick={() => actions.another(ref.current)}><b>New for another employee</b><span>Keeps your wording, clears the person's details</span></button>
-                <button role="menuitem" onClick={() => { if (confirm('Put back the original wording of every paragraph? Field values, salary and signatures stay.')) setData((d) => ({ ...d, blocks: clone(t.blocks) })) }}><b>Reset wording</b><span>Back to the original template text</span></button>
+                </>}
+                <button role="menuitem" onClick={() => { if (confirm('Put back the official wording of every paragraph? Field values, salary and signatures stay.')) setData((d) => ({ ...d, blocks: clone(t.blocks), values: { ...t.defaults, ...d.values, ref_code: d.values.ref_code || refOf(d.blocks, d.values) } })) }}><b>Reset wording</b><span>Back to the official template text</span></button>
                 <button role="menuitem" className="dz-danger" onClick={() => actions.remove(ref.current)}><b>Delete document</b><span>Cannot be undone</span></button>
               </div>
             )}
@@ -546,14 +639,15 @@ function Editor({ start, settings, fonts, onBack, onSaved, actions }: {
       <div className={'dz-wrap show-' + view}>
         <section className="dz-side">
           <div className="dz-etabs" role="tablist" aria-label="Edit">
-            {([['details', 'Details'], ['text', 'Text'], ...(hasSalary ? [['salary', 'Salary']] : []), ['signatures', 'Signatures']] as Array<[EdTab, string]>).map(([k, l]) => (
+            {([['details', 'Details'], ['text', 'Text'], ...(hasSalary ? [['salary', 'Salary']] : []), ['signatures', 'Sign'], ['design', 'Design']] as Array<[EdTab, string]>).map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
             ))}
           </div>
           <div className="dz-pane">
-            {tab === 'details' && <DetailsTab doc={doc} hasSalary={hasSalary} setVal={setVal} />}
+            {tab === 'details' && <DetailsTab doc={doc} hasSalary={hasSalary} setVal={setVal} code={codeCheck} />}
             {tab === 'text' && <TextTab blocks={doc.data.blocks} onChange={(blocks) => setData((d) => ({ ...d, blocks }))} />}
             {tab === 'salary' && <SalaryTab doc={doc} setVal={setVal} setSalary={(s) => setData((d) => ({ ...d, salary: s }))} />}
+            {tab === 'design' && <DesignTab doc={doc} settings={settings} footer={t.footer} onLook={onLook} onChange={(p) => setData((d) => ({ ...d, look: p.look, footer: p.footer }))} />}
             {tab === 'signatures' && <SignTab doc={doc} settings={settings} setVal={setVal} setSigs={(s) => setData((d) => ({ ...d, sigs: s }))} />}
           </div>
         </section>
@@ -590,7 +684,7 @@ function FieldInput({ f, value, auto, onChange }: { f: FieldDef; value: string; 
   )
 }
 
-function DetailsTab({ doc, hasSalary, setVal }: { doc: HrDoc; hasSalary: boolean; setVal(k: string, v: string): void }) {
+function DetailsTab({ doc, hasSalary, setVal, code }: { doc: HrDoc; hasSalary: boolean; setVal(k: string, v: string): void; code: { twin?: HrDoc; free: string } }) {
   const keys = usedFields(doc.data.blocks).filter((k) => !(hasSalary && (k === 'ctc' || k === 'ctc_words')))
   const v = doc.data.values
   const auto = resolve({ ...v, first_name: '', ctc_words: '', intern_duration: '' }, doc.data.salary)
@@ -602,7 +696,18 @@ function DetailsTab({ doc, hasSalary, setVal }: { doc: HrDoc; hasSalary: boolean
         return (
           <fieldset key={g} className="dz-group">
             <legend>{g}</legend>
-            {fs.map((f) => <FieldInput key={f.key} f={f} value={v[f.key] || ''} auto={f.auto ? auto.get(f.key) : undefined} onChange={(x) => setVal(f.key, x)} />)}
+            {fs.map((f) => {
+              const input = <FieldInput key={f.key} f={f} value={v[f.key] || ''} auto={f.auto ? auto.get(f.key) : undefined} onChange={(x) => setVal(f.key, x)} />
+              if (f.key !== 'ref_code') return input
+              return (
+                <div key={f.key} className="dz-codebox">
+                  {input}
+                  {code.twin && <small className="dz-warn" role="alert">{code.twin.title} already has this code.</small>}
+                  {(code.twin || !v.ref_code) ? <button type="button" className="dz-add" onClick={() => setVal('ref_code', code.free)}>Use {code.free}</button>
+                    : <small>Given automatically. You can type your own; it is also in the PDF’s file name.</small>}
+                </div>
+              )
+            })}
           </fieldset>
         )
       })}
@@ -624,10 +729,34 @@ const BLOCK_NAME: Record<Block['t'], string> = {
   simplesig: 'Signature', break: 'Page break',
 }
 
+/** The lines of the compensation table: names, adding and removing. Amounts are in the Salary tab. */
+function SalaryRowsEd({ rows, onChange }: { rows: SalRow[]; onChange(r: SalRow[]): void }) {
+  const on = shownKeys(rows)
+  const off = SALARY_KEYS.filter((k) => !on.has(k))
+  const name = (r: SalRow) => (r[0] === 'sec' ? r[1] : r[2])
+  const rename = (r: SalRow, v: string): SalRow => (r[0] === 'sec' ? ['sec', v] : r[0] === 'row' ? ['row', r[1], v] : ['tot', r[1], v])
+  return (
+    <>
+      <p className="dz-help">Amounts are edited in the Salary tab.</p>
+      {rows.map((r, i) => (
+        <div key={i} className="dz-row">
+          <TA small label={r[0] === 'sec' ? 'Table section' : 'Table row'} value={name(r)} onChange={(v) => onChange(rows.map((x, j) => (j === i ? rename(x, v) : x)))} />
+          <button className="dz-x" aria-label={'Remove ' + name(r)} onClick={() => onChange(rows.filter((_, j) => j !== i))}><Ic d={I.x} s={14} /></button>
+        </div>
+      ))}
+      {off.length > 0 && (
+        <select aria-label="Add a row to the table" value="" onChange={(e) => { if (e.target.value) onChange(addRow(rows, e.target.value as SalaryKey)) }}>
+          <option value="">+ Add a row…</option>{off.map((k) => <option key={k} value={k}>{ROW_NAME[k]}</option>)}
+        </select>
+      )}
+    </>
+  )
+}
+
 function TextTab({ blocks, onChange }: { blocks: Block[]; onChange(b: Block[]): void }) {
   const up = (i: number, b: Block) => onChange(blocks.map((x, j) => (j === i ? b : x)))
   const del = (i: number) => onChange(blocks.filter((_, j) => j !== i))
-  const addP = (i: number) => onChange([...blocks.slice(0, i + 1), { t: 'p', text: 'New paragraph' }, ...blocks.slice(i + 1)])
+  const add = (i: number, b: Block) => onChange([...blocks.slice(0, i + 1), b, ...blocks.slice(i + 1)])
   const sigEd = (s: Sig | null, on: (s: Sig) => void) => s && (
     <div className="dz-sub">
       <TA small label="Label" value={s.label} onChange={(v) => on({ ...s, label: v })} />
@@ -645,10 +774,11 @@ function TextTab({ blocks, onChange }: { blocks: Block[]; onChange(b: Block[]): 
         else if (b.t === 'meta') body = <><TA small label="Reference" value={b.ref} onChange={(v) => up(i, { ...b, ref: v })} /><TA small label="Date" value={b.date} onChange={(v) => up(i, { ...b, date: v })} /><TA small label="Classification" value={b.cls} onChange={(v) => up(i, { ...b, cls: v })} /></>
         else if (b.t === 'lines') body = <TA label="Lines" value={b.lines.join('\n')} onChange={(v) => up(i, { ...b, lines: v.split('\n') })} />
         else if (b.t === 'p' || b.t === 'party' || b.t === 'note' || b.t === 'label') body = <TA label={BLOCK_NAME[b.t]} value={b.text} onChange={(v) => up(i, { ...b, text: v })} />
-        else if (b.t === 'kv') body = b.rows.map(([k, v], r) => (
-          <div key={r} className="dz-kv"><TA small label="Term" value={k} onChange={(x) => up(i, { ...b, rows: b.rows.map((y, j) => (j === r ? [x, y[1]] : y)) })} />
-            <TA small label="Value" value={v} onChange={(x) => up(i, { ...b, rows: b.rows.map((y, j) => (j === r ? [y[0], x] : y)) })} /></div>
-        ))
+        else if (b.t === 'kv') body = <>{b.rows.map(([k, v], r) => (
+          <div key={r} className="dz-kv dz-kvx"><TA small label="Term" value={k} onChange={(x) => up(i, { ...b, rows: b.rows.map((y, j) => (j === r ? [x, y[1]] : y)) })} />
+            <TA small label="Value" value={v} onChange={(x) => up(i, { ...b, rows: b.rows.map((y, j) => (j === r ? [y[0], x] : y)) })} />
+            <button className="dz-x" aria-label={'Remove row ' + k} onClick={() => up(i, { ...b, rows: b.rows.filter((_, j) => j !== r) })}><Ic d={I.x} s={14} /></button></div>
+        ))}<button className="dz-add" onClick={() => up(i, { ...b, rows: [...b.rows, ['New row', 'Details']] })}>+ Row</button></>
         else if (b.t === 'clause') body = (
           <>
             <div className="dz-kv dz-cl"><TA small label="Number" value={b.num} onChange={(v) => up(i, { ...b, num: v })} /><TA small label="Clause title" value={b.title} onChange={(v) => up(i, { ...b, title: v })} /></div>
@@ -683,14 +813,18 @@ function TextTab({ blocks, onChange }: { blocks: Block[]; onChange(b: Block[]): 
             <TA small label={'Row ' + (r + 1) + ' year & format'} value={c} onChange={(x) => up(i, { ...b, rows: b.rows.map((y, j) => (j === r ? [y[0], x] : y)) })} /></div>
         ))
         else if (b.t === 'simplesig') body = <><TA small label="Name" value={b.name} onChange={(v) => up(i, { ...b, name: v })} /><TA small label="Designation" value={b.title} onChange={(v) => up(i, { ...b, title: v })} /></>
-        else if (b.t === 'salary') body = <p className="dz-help">Amounts are edited in the Salary tab.</p>
+        else if (b.t === 'salary') body = <SalaryRowsEd rows={b.rows || FULL_ROWS} onChange={(rows) => up(i, { ...b, rows })} />
         const name = b.t === 'clause' ? `${b.num} ${b.title}` : BLOCK_NAME[b.t]
         return (
           <details key={i} className="dz-blk" open={b.t === 'p' || b.t === 'lines'}>
             <summary><span>{name}</span>
               {b.t !== 'salary' && <button className="dz-x" title="Remove from this document" aria-label={'Remove ' + name} onClick={(e) => { e.preventDefault(); if (confirm(`Remove "${name}" from this document?`)) del(i) }}><Ic d={I.trash} s={14} /></button>}
             </summary>
-            <div className="dz-blk-b">{body}<button className="dz-add" onClick={() => addP(i)}>+ Paragraph below</button></div>
+            <div className="dz-blk-b">{body}<div className="dz-adds">
+              <button className="dz-add" onClick={() => add(i, { t: 'p', text: 'New paragraph' })}>+ Paragraph below</button>
+              <button className="dz-add" onClick={() => add(i, { t: 'clause', num: '—', title: 'New section', body: [{ t: 'p', text: 'New paragraph' }] })}>+ Section below</button>
+              <button className="dz-add" onClick={() => add(i, { t: 'break' })}>+ Page break below</button>
+            </div></div>
           </details>
         )
       })}
@@ -700,44 +834,52 @@ function TextTab({ blocks, onChange }: { blocks: Block[]; onChange(b: Block[]): 
 
 // ---------------------------------------------------------------- salary
 
-const SAL_ROWS: Array<['sec', string] | ['row', SalaryKey, string] | ['tot', 'gross' | 'b' | 'ctc', string]> = [
-  ['sec', 'A · Fixed earnings'],
-  ['row', 'basic', 'Basic salary (≥ 50% of total remuneration)'], ['row', 'hra', 'House rent allowance (HRA)'],
-  ['row', 'special', 'Special allowance'], ['row', 'other', 'Other allowances (e.g. internet / LTA)'],
-  ['tot', 'gross', 'Gross salary (A)'],
-  ['sec', 'B · Employer contributions'],
-  ['row', 'pf', 'Employer PF contribution (12% of PF wages)'], ['row', 'esi', 'Employer ESI contribution (if applicable)'],
-  ['row', 'gratuity', 'Gratuity (4.81% of basic)'], ['row', 'medical', 'Group medical insurance premium'],
-  ['tot', 'b', 'Total employer contributions (B)'],
-  ['sec', 'C · Variable (if applicable)'],
-  ['row', 'bonus', 'Performance bonus / incentive (target)'],
-  ['tot', 'ctc', 'Total annual CTC (A + B + C)'],
-]
+/** The gross can never be less than the earnings listed above it, so what is being typed is kept until the box is left. */
+function GrossInput({ id, label, ph, value, onChange }: { id?: string; label: string; ph: string; value: number | null; onChange(n: number | null): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  return <input id={id} inputMode="numeric" aria-label={label} placeholder={ph} value={draft ?? (value === null ? '' : inr(value))} onBlur={() => setDraft(null)}
+    onChange={(e) => { const x = e.target.value.replace(/[^0-9]/g, ''); setDraft(x && inr(Number(x))); onChange(x ? Number(x) : null) }} />
+}
 
 function SalaryTab({ doc, setVal, setSalary }: { doc: HrDoc; setVal(k: string, v: string): void; setSalary(s: Salary): void }) {
-  const s = doc.data.salary
+  const own = tableRows(doc.data.blocks)
+  const rows = own || FULL_ROWS
+  const s = salaryOf(doc.data)
+  const on = shownKeys(rows)
+  // without a special allowance row, the gross itself is typed
+  const typeGross = !on.has('special')
+  const extra = unlisted(s, rows)
   const v = doc.data.values
   const ctc = Number(v.ctc || 0)
   const auto = resolve({ ...v, ctc_words: '' }, s)
   const num = (x: string) => (x.replace(/[^0-9]/g, '') === '' ? null : Number(x.replace(/[^0-9]/g, '')))
   const show = (n: number | null) => (n === null ? '' : inr(n))
-  const set = (k: SalaryKey, n: number | null) => setSalary({ ...s, [k]: n })
+  const set = (k: SalaryKey, n: number | null) => {
+    const next = { ...s, [k]: n }
+    // the gross stays as typed while the basic under it changes
+    setSalary(typeGross && k === 'basic' && s.special ? withGross(next, grossA(s)) : next)
+  }
   const total = totalCTC(s)
   return (
     <>
       <FieldInput f={FIELD.ctc} value={v.ctc || ''} onChange={(x) => setVal('ctc', x)} />
       <FieldInput f={FIELD.ctc_words} value={v.ctc_words || ''} auto={auto.get('ctc_words')} onChange={(x) => setVal('ctc_words', x)} />
       <div className="acts">
-        <button className="btn ghost dz-autofill" disabled={!ctc} onClick={() => setSalary(autoSalary(ctc, s))}><Ic d={I.spark} s={16} /> Auto-fill structure from CTC</button>
+        <button className="btn ghost dz-autofill" disabled={!ctc} onClick={() => setSalary(autoSalary(ctc, s, own))}><Ic d={I.spark} s={16} /> Auto-fill structure from CTC</button>
         {SALARY_KEYS.some((k) => s[k] !== null) && <button className="btn ghost" onClick={() => { if (confirm('Clear every amount in the table?')) setSalary(blankSalary()) }}>Clear table</button>}
       </div>
-      <p className="dz-help">Basic 50% of CTC, HRA 40% of basic, employer PF 12% of basic (on up to ₹15,000), gratuity 4.81% of basic, ESI only if gross is ₹21,000 a month or less; special allowance takes the rest. Change any amount after.</p>
+      <p className="dz-help">{own ? 'Auto-fill sets the basic at 50% of the CTC and works out the other rows in the table. Change any amount after. Add, rename or remove rows in the Text tab.' : 'Basic 50% of CTC, HRA 40% of basic, employer PF 12% of basic (on up to ₹15,000), gratuity 4.81% of basic, ESI only if gross is ₹21,000 a month or less; special allowance takes the rest. Change any amount after.'}</p>
       <div className="dz-sal" role="table" aria-label="Compensation structure">
         <div className="dz-sal-h" role="row"><span>Component</span><span>Monthly ₹</span><span>Annual ₹</span></div>
-        {SAL_ROWS.map((r, i) => {
+        {rows.map((r, i) => {
           if (r[0] === 'sec') return <div key={i} className="dz-sal-sec" role="row">{r[1]}</div>
           if (r[0] === 'tot') {
             const n = r[1] === 'gross' ? grossA(s) : r[1] === 'b' ? totalB(s) : totalCTC(s)
+            if (r[1] === 'gross' && typeGross) return (
+              <div key={i} className="dz-sal-r tot" role="row"><span>{r[2]}</span>
+                <GrossInput id="df-sal_gross" label={r[2] + ' monthly'} ph="00,000" value={n === null ? null : n / 12} onChange={(x) => setSalary(withGross(s, x === null ? null : x * 12))} />
+                <GrossInput label={r[2] + ' annual'} ph="0,00,000" value={n} onChange={(x) => setSalary(withGross(s, x))} /></div>
+            )
             return <div key={i} className="dz-sal-r tot" role="row"><span>{r[2]}</span><input readOnly tabIndex={-1} aria-label={r[2] + ' monthly'} value={r[1] === 'ctc' ? '—' : show(n === null ? null : n / 12)} /><input readOnly tabIndex={-1} aria-label={r[2] + ' annual'} value={show(n)} /></div>
           }
           const k = r[1]
@@ -751,6 +893,7 @@ function SalaryTab({ doc, setVal, setSalary }: { doc: HrDoc; setVal(k: string, v
           )
         })}
       </div>
+      {extra > 0 && <p className="dz-help">The gross includes ₹ {inr(extra)} a year that has no row of its own. To show it, add a “Special allowance” row in the Text tab.</p>}
       {total !== null && ctc > 0 && Math.round(total) !== Math.round(ctc) && (
         <p className="dz-help dz-warn">The table adds up to ₹ {inr(total)} but the CTC is ₹ {inr(ctc)}. Adjust an amount, or use Auto-fill.</p>
       )}
