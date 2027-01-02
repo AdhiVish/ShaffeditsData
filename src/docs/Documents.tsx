@@ -37,7 +37,14 @@ function refOf(blocks: Block[], v: Values) {
 const freeCode = (t: Template, docs: HrDoc[]) => nextCode(docs.map((d) => d.reference), t.code)
 
 /** Templates whose wording changed when the official versions came in (January 2027). */
-const REWORDED: TemplateId[] = ['offer', 'appointment', 'nda']
+const REWORDED: TemplateId[] = ['offer', 'appointment', 'nda', 'agreement']
+/** What those templates used to fill in. Left untouched in an older document, these give way to the official terms. */
+const OLD_TERMS: Values = { probation: '6', probation_ext: '3', notice_prob: '15' }
+const OLD_HOURS = ['Monday – Friday', 'Monday to Friday', '10:00 am – 7:00 pm', '10:00 am to 7:00 pm']
+function officialValues(t: Template, had: Values): Values {
+  const kept = Object.fromEntries(Object.entries(had).filter(([k, v]) => !(k in t.defaults && (OLD_TERMS[k] === v || OLD_HOURS.includes(v)))))
+  return { ...t.defaults, ...kept }
+}
 
 /** A new document from a template (or a copy of another document). It always gets its own official code. */
 function makeDoc(t: Template, settings: Settings, docs: HrDoc[], base?: HrDoc, forNewPerson = false): DocFields {
@@ -48,10 +55,11 @@ function makeDoc(t: Template, settings: Settings, docs: HrDoc[], base?: HrDoc, f
   const data: HrDoc['data'] = base ? clone(base.data) : { values, blocks: clone(t.blocks), salary: blankSalary(), sigs: {} }
   if (base && !base.data.values.ref_code) {
     // made before the official codes: another person's letter starts from the official wording, a plain copy keeps its own
-    if (forNewPerson && REWORDED.includes(t.id)) { data.blocks = clone(t.blocks); values = { ...values, ...t.defaults } }
-    data.blocks = data.blocks.map((b) => (b.t === 'meta' ? { ...b, ref: '{ref_code}' } : b))
+    if (forNewPerson && REWORDED.includes(t.id)) { data.blocks = clone(t.blocks); values = officialValues(t, values) }
     ;['ref_year', 'ref_fy', 'ref_no'].forEach((k) => delete values[k])
   }
+  // a copy never repeats a code typed straight into the reference line
+  data.blocks = data.blocks.map((b) => (b.t === 'meta' ? { ...b, ref: '{ref_code}' } : b))
   if (forNewPerson) PERSONAL.forEach((k) => delete values[k])
   values.ref_code = freeCode(t, docs)
   values.doc_date = todayIso()
@@ -154,7 +162,7 @@ export default function Documents() {
       // look again first: someone else may have used the next code since this page was opened
       const now = (await loadAll()).docs
       const d = await addDoc(makeDoc(t, settings, now, base, forNewPerson))
-      setDocs([d, ...now])
+      upsert(d)
       go({ docId: d.id })
       toast(base ? (forNewPerson ? 'New copy ready for another employee.' : 'Copy made.') : t.name + ' created.')
     } catch (e) { toast('Could not create it: ' + ((e as Error)?.message || 'try again.')) }
@@ -621,7 +629,7 @@ function Editor({ start, others, settings, fonts, onBack, onSaved, actions, onLo
                 <button role="menuitem" onClick={() => actions.duplicate(ref.current)}><b>Duplicate</b><span>Same document, next document code</span></button>
                 <button role="menuitem" onClick={() => actions.another(ref.current)}><b>New for another employee</b><span>Keeps your wording, clears the person's details</span></button>
                 </>}
-                <button role="menuitem" onClick={() => { if (confirm('Put back the official wording of every paragraph? Field values, salary and signatures stay.')) setData((d) => ({ ...d, blocks: clone(t.blocks), values: { ...t.defaults, ...d.values, ref_code: d.values.ref_code || refOf(d.blocks, d.values) } })) }}><b>Reset wording</b><span>Back to the official template text</span></button>
+                <button role="menuitem" onClick={() => { if (confirm('Put back the official wording of every paragraph? Field values, salary and signatures stay.')) setData((d) => ({ ...d, blocks: clone(t.blocks), values: { ...(d.values.ref_code ? { ...t.defaults, ...d.values } : officialValues(t, d.values)), ref_code: d.values.ref_code || refOf(d.blocks, d.values) } })) }}><b>Reset wording</b><span>Back to the official template text</span></button>
                 <button role="menuitem" className="dz-danger" onClick={() => actions.remove(ref.current)}><b>Delete document</b><span>Cannot be undone</span></button>
               </div>
             )}
